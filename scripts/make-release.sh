@@ -15,6 +15,8 @@ APP_ZIP="build/MyDAW.zip"
 SAMPLE_SONGS=(
     "BalloonAdventure_SHORT|Balloon Adventure"
     "FuwariYurari_SHORT|Fuwari-Yurari"
+    "MyFirstFunk_FULL|My First Funk"
+    "PracticalLife_SHORT|Practical Life"
 )
 
 if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
