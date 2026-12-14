@@ -422,3 +422,5 @@
 "The file is in %@; the project is in %@." = "The file is in %@; the project is in %@.";
 "Use File Time Signature" = "Use File Time Signature";
 "Keep Project Time Signature" = "Keep Project Time Signature";
+"Expand Master Automation" = "Expand Master Automation";
+"Collapse Master Automation" = "Collapse Master Automation";

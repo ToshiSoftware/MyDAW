@@ -2,8 +2,7 @@
 # Git pre-commit hook body (the hook in the git dir only calls this).
 # On main: refuses a commit whose sources are newer than build/MyDAW.app
 # (built from older code), then refreshes build/MyDAW.zip (not committed:
-# it goes to GitHub Releases with make-release.sh, and to the website with
-# copy-to-note.sh). Other branches are left alone. Bypass: git commit --no-verify.
+# it goes to GitHub Releases with make-release.sh). Other branches are left alone. Bypass: git commit --no-verify.
 set -e
 
 [ "$(git rev-parse --abbrev-ref HEAD)" = "main" ] || exit 0

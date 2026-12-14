@@ -1,7 +1,7 @@
 #!/bin/bash
 # Checks what goes public (MyDAW.zip and the manual PDFs) for private
 # names and other vendors' product names (word list: see WORDS_FILE).
-# Exit status 1 if anything is found. copy-to-note.sh runs this first.
+# Exit status 1 if anything is found. make-release.sh runs this first.
 # Usage: check-public.sh [zip] (default build/MyDAW.zip)
 set -u
 

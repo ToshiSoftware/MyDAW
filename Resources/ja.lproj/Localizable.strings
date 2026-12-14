@@ -422,3 +422,5 @@
 "The file is in %@; the project is in %@." = "ファイルの拍子は %@、プロジェクトの拍子は %@ です。";
 "Use File Time Signature" = "ファイルの拍子を使う";
 "Keep Project Time Signature" = "プロジェクトの拍子のまま";
+"Expand Master Automation" = "マスターのオートメーションを広げる";
+"Collapse Master Automation" = "マスターのオートメーションをたたむ";

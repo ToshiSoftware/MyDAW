@@ -414,3 +414,5 @@
 426,トランスポートバー／設定ダイアログ,Double-click: smallest height with buttons,ダブルクリック: ボタンが表示される最小の高さに戻す,Double-click: smallest height with buttons,ダブルクリック: ボタンが表示される最小の高さに戻す,,Sources/Views/TransportBarView.swift
 427,メニュー（ウインドウ）,Minimize,しまう,Minimize,しまう,⌘M はクリップのミュートに使うためキーなし,Sources/MyDAWApp.swift
 428,メニュー（ウインドウ）,Zoom,拡大／縮小,Zoom,拡大／縮小,,Sources/MyDAWApp.swift
+429,トラックビュー下の MASTER レーンの▲ボタン（ツールチップ）,Expand Master Automation,マスターのオートメーションを広げる,Expand Master Automation,マスターのオートメーションを広げる,,Sources/Views/ArrangerView.swift
+430,トラックビュー下の MASTER レーンの▼ボタン（ツールチップ）,Collapse Master Automation,マスターのオートメーションをたたむ,Collapse Master Automation,マスターのオートメーションをたたむ,,Sources/Views/ArrangerView.swift

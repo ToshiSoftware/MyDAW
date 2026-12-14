@@ -85,6 +85,14 @@ public struct ArrangerView: View {
     /// Follows [A] alone: observing the automation object would rebuild this
     /// view on every step of a dot's drag.
     @State private var isMasterLaneShown = false
+    /// The master lane folded down to a track's smallest height.
+    @AppStorage("arranger.masterLaneCollapsed") private var isMasterLaneCollapsed = false
+
+    /// Height of the master lane under the tracks; 0 while it is not shown.
+    private var masterLaneHeight: CGFloat {
+        guard isMasterLaneShown else { return 0 }
+        return isMasterLaneCollapsed ? MasterAutomationLane.collapsedHeight : MasterAutomationLane.expandedHeight
+    }
 
     /// Scrolls the tracks' horizontal scroll view to `offset` (clamped to
     /// its content).
@@ -935,7 +943,7 @@ public struct ArrangerView: View {
                             // ruler and scroll bar rows), so a lane dragged
                             // below the last track is not clipped away.
                             .frame(
-                                minHeight: max(0, viewport.size.height - 52 - (isMasterLaneShown ? MasterAutomationLane.height : 0)),
+                                minHeight: max(0, viewport.size.height - 52 - masterLaneHeight),
                                 alignment: .topLeading
                             )
                         }
@@ -965,7 +973,8 @@ public struct ArrangerView: View {
                     clock: audioEngine.transportClock,
                     playheadColor: PlayheadBall.color(for: audioEngine),
                     timelineWidth: timelineWidth,
-                    laneWidth: max(0, viewport.size.width - ArrangerLayout.headerColumnWidth)
+                    laneWidth: max(0, viewport.size.width - ArrangerLayout.headerColumnWidth),
+                    isCollapsed: $isMasterLaneCollapsed
                 )
             }
 
@@ -1546,9 +1555,12 @@ private final class OptionKeyMonitor: ObservableObject {
 /// track do nothing, so a click near the mixer border cannot jump the view.
 /// Shifts the ruler by the scroll position, observing only that.
 /// The master's [A] line, under the tracks. It stays in view however far
-/// they are scrolled, and is there only while [A] is on.
+/// they are scrolled, and is there only while [A] is on. The triangle folds
+/// it down to a track's smallest height (remembered by the app, not the
+/// project).
 private struct MasterAutomationLane: View {
-    static let height: CGFloat = 84
+    static let expandedHeight: CGFloat = 84
+    static let collapsedHeight: CGFloat = TrackHeaderView.minimumRowHeight
 
     let automation: MasterVolumeAutomation
     let projectState: ProjectState
@@ -1556,21 +1568,61 @@ private struct MasterAutomationLane: View {
     let playheadColor: Color
     let timelineWidth: CGFloat
     let laneWidth: CGFloat
+    @Binding var isCollapsed: Bool
+
+    private var height: CGFloat { isCollapsed ? Self.collapsedHeight : Self.expandedHeight }
+
+    private var foldButton: some View {
+        Button {
+            isCollapsed.toggle()
+        } label: {
+            Image(systemName: isCollapsed ? "arrowtriangle.up.fill" : "arrowtriangle.down.fill")
+                .font(.system(size: 9))
+                .foregroundColor(.white.opacity(0.75))
+                .frame(width: 16, height: 16)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PlainButtonStyle())
+        .help(isCollapsed ? "Expand Master Automation" : "Collapse Master Automation")
+    }
+
+    private var title: some View {
+        Text(verbatim: "MASTER")
+            .font(.system(size: 11, weight: .bold))
+            .foregroundColor(.white.opacity(0.85))
+    }
+
+    private var controls: some View {
+        HStack(spacing: 4) {
+            MasterAutomationToggle(automation: automation, projectState: projectState)
+            VolumeAutomationReadout(clock: clock, owner: automation)
+                .help("Automation gain at the playhead")
+        }
+    }
 
     var body: some View {
+        let height = self.height
         HStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(verbatim: "MASTER")
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundColor(.white.opacity(0.85))
-                HStack(spacing: 4) {
-                    MasterAutomationToggle(automation: automation, projectState: projectState)
-                    VolumeAutomationReadout(clock: clock, owner: automation)
-                        .help("Automation gain at the playhead")
+            Group {
+                if isCollapsed {
+                    // One row: the triangle, the name, A and the readout.
+                    HStack(spacing: 4) {
+                        foldButton
+                        title
+                        controls.padding(.leading, 6)
+                    }
+                } else {
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(spacing: 4) {
+                            foldButton
+                            title
+                        }
+                        controls
+                    }
                 }
             }
             .padding(.horizontal, 10)
-            .frame(width: ArrangerLayout.headerColumnWidth, height: Self.height, alignment: .leading)
+            .frame(width: ArrangerLayout.headerColumnWidth, height: height, alignment: .leading)
             .background(Color(red: 0.15, green: 0.16, blue: 0.18))
             .zIndex(1)
 
@@ -1579,21 +1631,21 @@ private struct MasterAutomationLane: View {
                     owner: automation,
                     projectState: projectState,
                     timelineWidth: timelineWidth,
-                    rowHeight: Self.height
+                    rowHeight: height
                 )
                 PlayheadLine(
                     clock: clock,
                     color: playheadColor,
                     pixelsPerSecond: projectState.pixelsPerSecond,
-                    height: Self.height
+                    height: height
                 )
             }
-            .frame(width: timelineWidth, height: Self.height, alignment: .topLeading)
+            .frame(width: timelineWidth, height: height, alignment: .topLeading)
             .modifier(TimelineScrollOffset(
                 scroll: projectState.timelineScroll,
                 pixelsPerSecond: projectState.pixelsPerSecond
             ))
-            .frame(width: laneWidth, height: Self.height, alignment: .leading)
+            .frame(width: laneWidth, height: height, alignment: .leading)
             .clipped()
             .background(Color(red: 0.08, green: 0.09, blue: 0.11))
             // On the part in view, unscrolled, so the click's x is turned
@@ -1607,12 +1659,12 @@ private struct MasterAutomationLane: View {
                         at: CGPoint(x: location.x + offset, y: location.y),
                         owner: automation,
                         projectState: projectState,
-                        rowHeight: Self.height
+                        rowHeight: height
                     )
                 }
             ))
         }
-        .frame(height: Self.height)
+        .frame(height: height)
         .overlay(alignment: .top) {
             Rectangle().fill(Color.white.opacity(0.25)).frame(height: 1).allowsHitTesting(false)
         }
