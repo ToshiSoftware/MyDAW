@@ -67,6 +67,7 @@ public struct MainDAWView: View {
                     .background(Color.white.opacity(0.15))
 
                 // Audio processing load and dropout mark
+                // AppKit: its 10 Hz updates stay out of SwiftUI.
                 AudioLoadIndicator(monitor: projectState.audioEngine.loadMonitor)
 
                 Spacer()

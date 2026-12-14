@@ -711,7 +711,6 @@ public struct ArrangerView: View {
                                     TrackHeaderView(
                                         track: track,
                                         projectState: projectState,
-                                        isSelected: projectState.selectedTrackId == track.id,
                                         isRecording: audioEngine.isRecording
                                     )
                                     // TrackHeaderView sets its own size: it observes

@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import Combine
 
 /// dB conversions and the fader/meter taper shared by every mixer control.
 enum MixerScale {
@@ -87,6 +88,8 @@ struct EditableValueText: View {
     let text: String
     let onCommit: (String) -> Void
     var font: Font = .system(size: 10, weight: .semibold, design: .monospaced)
+    /// Colour of the text when not editing (the edit field stays white on dark).
+    var textColor: Color = .white.opacity(0.9)
     @State private var isEditing = false
     @State private var draft = ""
     @FocusState private var focused: Bool
@@ -105,6 +108,7 @@ struct EditableValueText: View {
                         if !isFocused { finish(commit: true) }
                     }
                     .background(Color.black.opacity(0.6))
+                    .foregroundColor(.white.opacity(0.9))
             } else {
                 Text(text)
                     .font(font)
@@ -119,9 +123,9 @@ struct EditableValueText: View {
                     // A single click stays here too, so it does not reach
                     // the mixer channel behind (and change its selection).
                     .onTapGesture {}
+                    .foregroundColor(textColor)
             }
         }
-        .foregroundColor(.white.opacity(0.9))
     }
 
     private func finish(commit: Bool) {
@@ -228,67 +232,6 @@ struct FaderScale: View {
     }
 }
 
-/// L/R level bars on the same taper as the fader, with peak hold.
-struct StereoMeter: View {
-    let peak: StereoPeak
-    var capHeight: CGFloat = 30
-    @State private var hold = StereoPeak.zero
-    @State private var holdSince = Date()
-
-    var body: some View {
-        GeometryReader { geometry in
-            let travel = max(1, geometry.size.height - capHeight)
-            HStack(spacing: 1) {
-                bar(level: peak.left, hold: hold.left, travel: travel)
-                bar(level: peak.right, hold: hold.right, travel: travel)
-            }
-            .padding(.vertical, capHeight / 2)
-        }
-        .onChange(of: peak) { newPeak in
-            let now = Date()
-            if newPeak.left >= hold.left || newPeak.right >= hold.right || now.timeIntervalSince(holdSince) > 1.5 {
-                hold = now.timeIntervalSince(holdSince) > 1.5 ? newPeak : hold.merged(with: newPeak)
-                holdSince = now
-            }
-        }
-    }
-
-    private func height(_ level: Float, _ travel: CGFloat) -> CGFloat {
-        CGFloat(MixerScale.fraction(forGain: level)) * travel
-    }
-
-    private func bar(level: Float, hold: Float, travel: CGFloat) -> some View {
-        let yellow = MixerScale.fraction(forDecibels: -12)
-        let red = MixerScale.fraction(forDecibels: -6)
-        return ZStack(alignment: .bottom) {
-            Rectangle().fill(Color.black.opacity(0.75))
-            LinearGradient(
-                stops: [
-                    .init(color: .green, location: 0),
-                    .init(color: .green, location: yellow),
-                    .init(color: .yellow, location: yellow),
-                    .init(color: .yellow, location: red),
-                    .init(color: .red, location: red),
-                    .init(color: .red, location: 1)
-                ],
-                startPoint: .bottom,
-                endPoint: .top
-            )
-            .frame(height: travel)
-            .mask(alignment: .bottom) {
-                Rectangle().frame(height: height(level, travel))
-            }
-            if hold > 0.0001 {
-                Rectangle()
-                    .fill(Color.white.opacity(0.85))
-                    .frame(height: 1)
-                    .offset(y: -height(hold, travel))
-            }
-        }
-        .frame(width: 5, height: travel)
-    }
-}
-
 /// Horizontal pan bar: fill grows from the centre, drag sideways,
 /// ⌥-click centres.
 struct PanControl: View {
@@ -390,5 +333,218 @@ struct SendLevelBar: View {
             )
         }
         .frame(height: 6)
+    }
+}
+
+// MARK: - AppKit meters
+
+// The meters are plain AppKit views, outside SwiftUI. They change up to 30
+// times a second; any SwiftUI view changing that often — even one in a
+// hosting view of its own — made SwiftUI lay out the whole main window again
+// (every clip, strip and header). On a large project that kept the main thread
+// busy and clicks answered about half a second late. An AppKit view only
+// redraws itself. SwiftUI gets the meter object as a plain reference, so it
+// does not observe it.
+
+/// A strip's L/R meter: two bars on the fader taper with a peak-hold line.
+/// `showsInput`: the record input on both sides instead of the output.
+final class StereoMeterNSView: NSView {
+    var capHeight: CGFloat = 30
+    var showsInput = false {
+        didSet { if showsInput != oldValue { refresh() } }
+    }
+    var meter: TrackMeter? {
+        didSet {
+            guard meter !== oldValue else { return }
+            subscription = meter?.objectWillChange.sink { [weak self] _ in
+                // objectWillChange comes before the new value is stored.
+                DispatchQueue.main.async { self?.refresh() }
+            }
+            refresh()
+        }
+    }
+    private var subscription: AnyCancellable?
+    private var peak = StereoPeak.zero
+    private var hold = StereoPeak.zero
+    private var holdSince = Date()
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    private func refresh() {
+        guard let meter else { return }
+        let newPeak = showsInput
+            ? StereoPeak(left: meter.inputPeak, right: meter.inputPeak)
+            : meter.outputPeak
+        guard newPeak != peak else { return }
+        peak = newPeak
+        let now = Date()
+        if newPeak.left >= hold.left || newPeak.right >= hold.right || now.timeIntervalSince(holdSince) > 1.5 {
+            hold = now.timeIntervalSince(holdSince) > 1.5 ? newPeak : hold.merged(with: newPeak)
+            holdSince = now
+        }
+        needsDisplay = true
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let travel = max(1, bounds.height - capHeight)
+        let bottom = capHeight / 2
+        let barWidth: CGFloat = 5
+        let left = (bounds.width - (barWidth * 2 + 1)) / 2
+        drawBar(x: left, width: barWidth, bottom: bottom, travel: travel, level: peak.left, hold: hold.left)
+        drawBar(x: left + barWidth + 1, width: barWidth, bottom: bottom, travel: travel, level: peak.right, hold: hold.right)
+    }
+
+    private func drawBar(x: CGFloat, width: CGFloat, bottom: CGFloat, travel: CGFloat, level: Float, hold: Float) {
+        NSColor.black.withAlphaComponent(0.75).setFill()
+        NSRect(x: x, y: bottom, width: width, height: travel).fill()
+        let height = CGFloat(MixerScale.fraction(forGain: level)) * travel
+        let yellow = CGFloat(MixerScale.fraction(forDecibels: -12)) * travel
+        let red = CGFloat(MixerScale.fraction(forDecibels: -6)) * travel
+        let bands: [(from: CGFloat, to: CGFloat, color: NSColor)] = [
+            (0, yellow, .systemGreen), (yellow, red, .systemYellow), (red, travel, .systemRed)
+        ]
+        for band in bands where height > band.from {
+            band.color.setFill()
+            NSRect(x: x, y: bottom + band.from, width: width, height: min(height, band.to) - band.from).fill()
+        }
+        if hold > 0.0001 {
+            NSColor.white.withAlphaComponent(0.85).setFill()
+            let y = bottom + CGFloat(MixerScale.fraction(forGain: hold)) * travel
+            NSRect(x: x, y: min(y, bottom + travel) - 1, width: width, height: 1).fill()
+        }
+    }
+}
+
+struct StereoMeterView: NSViewRepresentable {
+    let meter: TrackMeter
+    var showsInput = false
+
+    func makeNSView(context: Context) -> StereoMeterNSView {
+        let view = StereoMeterNSView()
+        view.meter = meter
+        view.showsInput = showsInput
+        return view
+    }
+
+    func updateNSView(_ view: StereoMeterNSView, context: Context) {
+        view.meter = meter
+        view.showsInput = showsInput
+    }
+}
+
+/// The track header's meter: "OUT" (or "REC IN") and the level in dB above a
+/// horizontal green/yellow/red bar.
+final class LevelMeterNSView: NSView {
+    static let height: CGFloat = 18
+
+    var isRecordArmed = false {
+        didSet { if isRecordArmed != oldValue { refresh(force: true) } }
+    }
+    var meter: TrackMeter? {
+        didSet {
+            guard meter !== oldValue else { return }
+            subscription = meter?.objectWillChange.sink { [weak self] _ in
+                DispatchQueue.main.async { self?.refresh(force: false) }
+            }
+            refresh(force: true)
+        }
+    }
+    private var subscription: AnyCancellable?
+    private var peak: Float = -1
+
+    override var isFlipped: Bool { true }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    private func refresh(force: Bool) {
+        guard let meter else { return }
+        let newPeak = isRecordArmed ? meter.inputPeak : meter.outputPeak.maximum
+        guard force || newPeak != peak else { return }
+        peak = newPeak
+        needsDisplay = true
+    }
+
+    // Meter scale: the top 24 dB get almost half the length, lower levels
+    // are progressively compressed.
+    private static let scale: [(db: Double, fraction: Double)] = [
+        (-60, 0.0), (-50, 0.09), (-45, 0.16), (-40, 0.2267), (-35, 0.2967),
+        (-30, 0.3667), (-24, 0.4567), (-21, 0.5267), (-18, 0.5967), (-15, 0.6633),
+        (-12, 0.73), (-9, 0.7967), (-6, 0.8667), (-3, 0.93), (0, 1.0)
+    ]
+
+    static func fraction(forDecibels db: Double) -> CGFloat {
+        guard db > scale[0].db else { return 0 }
+        guard db < 0 else { return 1 }
+        for (lower, upper) in zip(scale, scale.dropFirst()) where db <= upper.db {
+            let t = (db - lower.db) / (upper.db - lower.db)
+            return CGFloat(lower.fraction + t * (upper.fraction - lower.fraction))
+        }
+        return 1
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let level = max(0, peak)
+        let decibels = level > 0.001 ? 20.0 * log10(Double(level)) : -60.0
+        let label = isRecordArmed ? "REC IN" : "OUT"
+
+        let labelAttributes: [NSAttributedString.Key: Any] = [
+            .font: NSFont.systemFont(ofSize: 7, weight: .bold),
+            .foregroundColor: isRecordArmed ? NSColor.systemRed : NSColor.white.withAlphaComponent(0.4)
+        ]
+        NSAttributedString(string: label, attributes: labelAttributes).draw(at: NSPoint(x: 0, y: 0))
+
+        let valueColor: NSColor = decibels >= -6.0 ? .systemRed : (decibels >= -12.0 ? .systemYellow : .systemGreen)
+        let value = NSAttributedString(
+            string: level > 0.001 ? String(format: "%+.0fdB", decibels) : "-∞dB",
+            attributes: [
+                .font: NSFont.monospacedSystemFont(ofSize: 7, weight: .semibold),
+                .foregroundColor: valueColor
+            ]
+        )
+        value.draw(at: NSPoint(x: bounds.width - value.size().width, y: 0))
+
+        let bar = NSRect(x: 0, y: bounds.height - 7, width: bounds.width, height: 7)
+        NSColor.black.withAlphaComponent(0.7).setFill()
+        NSBezierPath(roundedRect: bar, xRadius: 2, yRadius: 2).fill()
+
+        let fraction = Self.fraction(forDecibels: decibels)
+        let yellowStart = Self.fraction(forDecibels: -12)
+        let redStart = Self.fraction(forDecibels: -6)
+        let segments: [(start: CGFloat, end: CGFloat, color: NSColor)] = [
+            (0, yellowStart, .systemGreen), (yellowStart, redStart, .systemYellow), (redStart, 1, .systemRed)
+        ]
+        let usable = bar.width - 2   // two 1 pt gaps
+        var x = bar.minX
+        for segment in segments {
+            let width = usable * (segment.end - segment.start)
+            let active = min(segment.end - segment.start, max(0, fraction - segment.start)) / (segment.end - segment.start)
+            segment.color.withAlphaComponent(0.18).setFill()
+            NSRect(x: x, y: bar.minY, width: width, height: bar.height).fill()
+            if active > 0 {
+                segment.color.setFill()
+                NSRect(x: x, y: bar.minY, width: width * active, height: bar.height).fill()
+            }
+            x += width + 1
+        }
+    }
+}
+
+struct LevelMeterView: NSViewRepresentable {
+    let meter: TrackMeter
+    var isRecordArmed = false
+
+    func makeNSView(context: Context) -> LevelMeterNSView {
+        let view = LevelMeterNSView()
+        view.meter = meter
+        view.isRecordArmed = isRecordArmed
+        return view
+    }
+
+    func updateNSView(_ view: LevelMeterNSView, context: Context) {
+        view.meter = meter
+        view.isRecordArmed = isRecordArmed
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: LevelMeterNSView, context: Context) -> CGSize? {
+        CGSize(width: proposal.width ?? 100, height: LevelMeterNSView.height)
     }
 }

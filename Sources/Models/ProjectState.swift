@@ -89,18 +89,33 @@ public final class ProjectState: ObservableObject {
     }
     @Published public var fxChannels: [FXChannel] = []
     @Published public var masterPlugins: [TrackPluginDescriptor] = []
-    @Published public var selectedTrackId: UUID? {
-        didSet {
+    /// The current track and the mixer channels added to it. Kept in an
+    /// object of its own: published here, every view observing the project
+    /// (each clip among them) was rebuilt on a click that only changes which
+    /// header and strip are highlighted.
+    public let trackSelection = TrackSelection()
+    public var selectedTrackId: UUID? {
+        get { trackSelection.currentTrackID }
+        set {
+            guard newValue != trackSelection.currentTrackID else { return }
+            trackSelection.currentTrackID = newValue
             // The extra mixer targets go with the current track they were
             // added to.
-            if selectedTrackId != oldValue && !mixerGroupTrackIDs.isEmpty {
-                mixerGroupTrackIDs = []
+            if !trackSelection.mixerGroupTrackIDs.isEmpty {
+                trackSelection.mixerGroupTrackIDs = []
             }
         }
     }
     /// Mixer channels ⇧/⌘-clicked to be operated together with the current
     /// track (which is not in the set).
-    @Published public internal(set) var mixerGroupTrackIDs: Set<UUID> = []
+    public internal(set) var mixerGroupTrackIDs: Set<UUID> {
+        get { trackSelection.mixerGroupTrackIDs }
+        set {
+            if newValue != trackSelection.mixerGroupTrackIDs {
+                trackSelection.mixerGroupTrackIDs = newValue
+            }
+        }
+    }
     /// The mixer control being dragged on several channels at once.
     var mixerGroupEdit: MixerGroupEdit?
     @Published public var clipDragPreview: ClipDragPreview?
@@ -710,12 +725,11 @@ public final class ProjectState: ObservableObject {
                 let outputPeaks = userInfo["outputPeaks"] as? [UUID: StereoPeak] ?? [:]
                 let fxOutputPeaks = userInfo["fxOutputPeaks"] as? [UUID: StereoPeak] ?? [:]
                 for channel in self.fxChannels {
-                    let peak = channel.outputStereoPeak.falling(to: fxOutputPeaks[channel.id] ?? .zero, by: 0.82)
-                    // Assigning an unchanged value would still redraw the strip.
-                    if peak != channel.outputStereoPeak {
-                        channel.outputStereoPeak = peak
-                        channel.currentOutputPeak = peak.maximum
-                    }
+                    // Publishes only what changed.
+                    channel.meter.update(
+                        inputPeak: 0,
+                        outputPeak: channel.outputStereoPeak.falling(to: fxOutputPeaks[channel.id] ?? .zero, by: 0.82)
+                    )
                 }
 
                 // Update track input peak meters
@@ -2863,4 +2877,13 @@ private final class RecordingOptimizeProgress: NSObject {
     @objc private func cancel() {
         onCancel?()
     }
+}
+
+/// The current track and the mixer channels ⇧/⌘-clicked to be operated with
+/// it. Observed only by the views that show them (track headers, mixer
+/// strips); see `ProjectState.trackSelection`.
+@MainActor
+public final class TrackSelection: ObservableObject {
+    @Published public internal(set) var currentTrackID: UUID?
+    @Published public internal(set) var mixerGroupTrackIDs: Set<UUID> = []
 }

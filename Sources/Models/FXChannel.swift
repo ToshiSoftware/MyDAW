@@ -11,8 +11,11 @@ public final class FXChannel: Identifiable, ObservableObject {
     @Published public var isSoloed: Bool
     @Published public var plugins: [TrackPluginDescriptor]
     @Published public var color: Color
-    @Published public var currentOutputPeak: Float = 0.0
-    @Published public var outputStereoPeak: StereoPeak = .zero
+    /// Output levels, apart from the channel so the meter alone redraws
+    /// with them (not the whole FX strip).
+    public let meter = TrackMeter()
+    public var currentOutputPeak: Float { meter.outputPeak.maximum }
+    public var outputStereoPeak: StereoPeak { meter.outputPeak }
 
     public init(
         id: UUID = UUID(),

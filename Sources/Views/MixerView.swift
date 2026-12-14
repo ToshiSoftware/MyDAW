@@ -26,8 +26,14 @@ public struct MixerView: View {
     /// Smallest distance from the divider above the fader section to the
     /// bottom edge of the mixer.
     static let minControlHeight: Double = 240
-    /// Resize bar, title row, the two section dividers and the scroll bar.
-    private static let chromeHeight: Double = 37 + Double(PanelScrollBar.height)
+    /// Resize bar, title row, the two section dividers, the group bar on
+    /// top of each strip and the scroll bar.
+    private static let chromeHeight: Double = 37 + Double(groupLineWidth) + Double(PanelScrollBar.height)
+    /// Width of the folder and bus lines between the strips, and height of
+    /// the same line along the top of a folder's or the buses' strips.
+    static let groupLineWidth: CGFloat = 6
+    /// Colour of the line before the bus strips and along their tops.
+    static let busLineColor = Color(white: 0.55)
 
     /// Lowest mixer height that keeps the fader section `minControlHeight` tall.
     private var minimumMixerHeight: Double {
@@ -40,7 +46,8 @@ public struct MixerView: View {
     }
 
     /// The tracks' strips in order, with a line in the folder's colour where
-    /// each folder starts. Closed folders hide nothing here.
+    /// each folder starts, then a plain line before the bus strips.
+    /// Closed folders hide nothing here.
     private var mixerItems: [MixerItem] {
         let hiddenParents = Set(projectState.tracks.filter(\.areOutputChannelsHidden).map(\.id))
         let items: [MixerItem] = projectState.rows.compactMap { row in
@@ -52,7 +59,9 @@ public struct MixerView: View {
                 return .track(track)
             }
         }
-        return items + projectState.buses.map { .track($0) }
+        let buses = projectState.buses
+        if buses.isEmpty { return items }
+        return items + [.busEdge] + buses.map { .track($0) }
     }
 
     public var body: some View {
@@ -151,11 +160,19 @@ public struct MixerView: View {
                         ForEach(mixerItems) { item in
                             switch item {
                             case .track(let track):
-                                TrackStripView(track: track, projectState: projectState, audioEngine: projectState.audioEngine, layout: layout)
+                                TrackStripView(track: track, projectState: projectState, trackSelection: projectState.trackSelection, audioEngine: projectState.audioEngine, layout: layout)
                                     .id(item.id)
                             case .folderEdge(let folder):
                                 // The stack's spacing leaves 2 pt either side.
                                 FolderEdgeLine(folder: folder)
+                                    .id(item.id)
+                            case .busEdge:
+                                // As wide as a folder's line; buses have no
+                                // colour of their own to pick.
+                                Rectangle()
+                                    .fill(MixerView.busLineColor)
+                                    .frame(width: MixerView.groupLineWidth)
+                                    .frame(maxHeight: .infinity)
                                     .id(item.id)
                             }
                         }
@@ -317,6 +334,9 @@ private struct StripSections<Plugins: View, Sends: View, Controls: View>: View {
     let layout: MixerSectionLayout
     let background: Color
     let border: Color
+    /// Line along the top, above the inserts: a folder's or the buses'
+    /// colour, or clear. Every strip keeps the room so their sections line up.
+    var groupBar: AnyView = AnyView(Color.clear)
     @ViewBuilder let plugins: () -> Plugins
     @ViewBuilder let sends: () -> Sends
     @ViewBuilder let controls: () -> Controls
@@ -324,6 +344,8 @@ private struct StripSections<Plugins: View, Sends: View, Controls: View>: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            groupBar
+                .frame(height: MixerView.groupLineWidth)
             plugins()
                 .frame(height: CGFloat(layout.pluginHeight), alignment: .top)
                 .clipped()
@@ -707,7 +729,7 @@ private struct PluginRow: View {
 /// The master fader, observing the master meter and level so only it
 /// redraws with them.
 private struct MasterFaderColumn: View {
-    @ObservedObject var meter: TrackMeter
+    let meter: TrackMeter
     @ObservedObject var level: MasterVolumeState
     let audioEngine: AudioEngineManager
 
@@ -717,16 +739,16 @@ private struct MasterFaderColumn: View {
                 get: { level.value },
                 set: { audioEngine.masterVolume = $0 }
             ),
-            peak: meter.outputPeak,
+            meter: meter,
             tint: Color(white: 0.9),
             onChange: {}
         )
     }
 }
 
-/// A track's fader, observing the meter levels so only it redraws with them.
+/// A track's fader. The meter observes its levels itself (see FaderColumn).
 private struct TrackFaderColumn: View {
-    @ObservedObject var meter: TrackMeter
+    let meter: TrackMeter
     @Binding var gain: Float
     let isRecordArmed: Bool
     let onChange: () -> Void
@@ -735,9 +757,8 @@ private struct TrackFaderColumn: View {
     var body: some View {
         FaderColumn(
             gain: $gain,
-            peak: isRecordArmed
-                ? StereoPeak(left: meter.inputPeak, right: meter.inputPeak)
-                : meter.outputPeak,
+            meter: meter,
+            showsInput: isRecordArmed,
             tint: isRecordArmed ? .red : Color(white: 0.85),
             onChange: onChange,
             onEnd: onEnd
@@ -748,7 +769,8 @@ private struct TrackFaderColumn: View {
 /// Fader column: dB labels, fader, L/R meter. Heights align across strips.
 private struct FaderColumn: View {
     @Binding var gain: Float
-    let peak: StereoPeak
+    let meter: TrackMeter
+    var showsInput = false
     let tint: Color
     let onChange: () -> Void
     var onEnd: () -> Void = {}
@@ -766,7 +788,9 @@ private struct FaderColumn: View {
             HStack(spacing: 2) {
                 FaderScale().frame(width: 18)
                 VolumeFader(gain: $gain, tint: tint, onChange: onChange, onEnd: onEnd).frame(width: 26)
-                StereoMeter(peak: peak).frame(width: 11)
+                // AppKit: its 30 Hz updates stay out of SwiftUI.
+                StereoMeterView(meter: meter, showsInput: showsInput)
+                    .frame(width: 11)
             }
             .frame(maxHeight: .infinity)
         }
@@ -816,7 +840,8 @@ private struct StripFooter: View {
                     EditableValueText(
                         text: name,
                         onCommit: onRename,
-                        font: .system(size: 9, weight: .semibold)
+                        font: .system(size: 9, weight: .semibold),
+                        textColor: isCurrent ? .black : .white.opacity(0.9)
                     )
                     .help("Double-click to rename")
                 } else {
@@ -838,6 +863,9 @@ private struct StripFooter: View {
 private struct TrackStripView: View {
     @ObservedObject var track: AudioTrack
     @ObservedObject var projectState: ProjectState
+    /// Observed on its own: a selection change redraws the strips, not
+    /// every view observing the project.
+    @ObservedObject var trackSelection: TrackSelection
     // Observed so an insert the engine rejects turns red as soon as it is
     // marked unavailable, not at the next redraw for another reason.
     @ObservedObject var audioEngine: AudioEngineManager
@@ -861,13 +889,23 @@ private struct TrackStripView: View {
         Binding(get: { track.pan }, set: { projectState.setMixerPan($0, for: track) })
     }
 
+    /// The buses' grey, or the colour of the folder the track is in.
+    private var groupBar: AnyView {
+        if track.kind == .bus { return AnyView(MixerView.busLineColor) }
+        if let folder = projectState.folder(withID: track.folderID) {
+            return AnyView(FolderGroupBar(folder: folder))
+        }
+        return AnyView(Color.clear)
+    }
+
     var body: some View {
         StripSections(
             layout: layout,
             background: projectState.isMixerTarget(track.id)
                 ? Color(red: 0.18, green: 0.20, blue: 0.24)
                 : Color(red: 0.13, green: 0.14, blue: 0.16),
-            border: track.color.opacity(0.45)
+            border: track.color.opacity(0.45),
+            groupBar: groupBar
         ) {
             VStack(spacing: 2) {
                 if track.kind == .instrument {
@@ -1044,7 +1082,7 @@ private struct FXStripView: View {
                         .buttonStyle(MixerButtonStyle(active: channel.isSoloed, color: .yellow))
                 }
                 .frame(height: 20)
-                FaderColumn(gain: $channel.volume, peak: channel.outputStereoPeak, tint: channel.color, onChange: applyLevels)
+                FaderColumn(gain: $channel.volume, meter: channel.meter, tint: channel.color, onChange: applyLevels)
                 StripFooter(name: channel.name, color: channel.color) { newName in
                     projectState.renameFXChannel(id: channel.id, to: newName)
                 }
@@ -1137,87 +1175,6 @@ private struct MasterStripView: View {
     }
 }
 
-struct MixerLevelMeter: View {
-    let peak: Float
-    let label: String
-
-    private var decibels: Double {
-        peak > 0.001 ? 20.0 * log10(Double(peak)) : -60.0
-    }
-
-    // Meter scale: the top 24 dB get
-    // almost half the length, lower levels are progressively compressed.
-    private static let scale: [(db: Double, fraction: Double)] = [
-        (-60, 0.0), (-50, 0.09), (-45, 0.16), (-40, 0.2267), (-35, 0.2967),
-        (-30, 0.3667), (-24, 0.4567), (-21, 0.5267), (-18, 0.5967), (-15, 0.6633),
-        (-12, 0.73), (-9, 0.7967), (-6, 0.8667), (-3, 0.93), (0, 1.0)
-    ]
-
-    static func fraction(forDecibels db: Double) -> CGFloat {
-        guard db > scale[0].db else { return 0 }
-        guard db < 0 else { return 1 }
-        for (lower, upper) in zip(scale, scale.dropFirst()) where db <= upper.db {
-            let t = (db - lower.db) / (upper.db - lower.db)
-            return CGFloat(lower.fraction + t * (upper.fraction - lower.fraction))
-        }
-        return 1
-    }
-
-    private static let yellowStart = fraction(forDecibels: -12)
-    private static let redStart = fraction(forDecibels: -6)
-
-    private var meterFraction: CGFloat {
-        Self.fraction(forDecibels: decibels)
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack {
-                Text(label)
-                    .font(.system(size: 7, weight: .bold))
-                    .foregroundColor(label == "REC IN" ? .red : .white.opacity(0.4))
-                Spacer()
-                Text(peak > 0.001 ? String(format: "%+.0fdB", decibels) : "-∞dB")
-                    .font(.system(size: 7, weight: .semibold, design: .monospaced))
-                    .foregroundColor(decibels >= -6.0 ? .red : (decibels >= -12.0 ? .yellow : .green))
-            }
-
-            GeometryReader { geometry in
-                ZStack(alignment: .leading) {
-                    RoundedRectangle(cornerRadius: 2)
-                        .fill(Color.black.opacity(0.7))
-
-                    HStack(spacing: 1) {
-                        meterSegment(.green, fraction: Self.yellowStart, activeFraction: meterFraction, totalWidth: geometry.size.width)
-                        meterSegment(.yellow, fraction: Self.redStart - Self.yellowStart, activeFraction: meterFraction, startFraction: Self.yellowStart, totalWidth: geometry.size.width)
-                        meterSegment(.red, fraction: 1 - Self.redStart, activeFraction: meterFraction, startFraction: Self.redStart, totalWidth: geometry.size.width)
-                    }
-                    .frame(width: geometry.size.width)
-                }
-            }
-            .frame(height: 7)
-        }
-        .frame(height: 18)
-    }
-
-    private func meterSegment(
-        _ color: Color,
-        fraction: CGFloat,
-        activeFraction: CGFloat,
-        startFraction: CGFloat = 0.0,
-        totalWidth: CGFloat
-    ) -> some View {
-        let activeWidth = min(fraction, max(0.0, activeFraction - startFraction)) / fraction
-        return ZStack(alignment: .leading) {
-            color.opacity(0.18)
-            color.opacity(activeWidth > 0.0 ? 1.0 : 0.18)
-                .frame(width: totalWidth * fraction * activeWidth)
-                .animation(.easeOut(duration: 0.06), value: activeFraction)
-        }
-        .frame(width: totalWidth * fraction, height: 7)
-    }
-}
-
 private struct PluginNameButton: View {
     @State private var suppressTapUntil: Date?
     let name: String
@@ -1292,11 +1249,16 @@ private struct MixerButtonStyle: ButtonStyle {
 private enum MixerItem: Identifiable {
     case track(AudioTrack)
     case folderEdge(TrackFolder)
+    /// The line between the track strips and the bus strips.
+    case busEdge
+
+    private static let busEdgeID = UUID()
 
     var id: UUID {
         switch self {
         case .track(let track): return track.id
         case .folderEdge(let folder): return folder.id
+        case .busEdge: return Self.busEdgeID
         }
     }
 }
@@ -1309,6 +1271,16 @@ private struct FolderEdgeLine: View {
 
     var body: some View {
         MixerEdgeLine(color: $folder.color, help: "Change folder color")
+    }
+}
+
+/// The folder's line along the top of its tracks' strips. Observes the
+/// folder so a colour picked on the folder's line shows here at once.
+private struct FolderGroupBar: View {
+    @ObservedObject var folder: TrackFolder
+
+    var body: some View {
+        folder.color
     }
 }
 

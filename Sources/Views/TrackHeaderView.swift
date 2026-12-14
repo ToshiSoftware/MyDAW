@@ -62,7 +62,9 @@ public struct TrackHeaderView: View {
     @EnvironmentObject var timelineGeometry: TimelineGeometry
     @ObservedObject public var track: AudioTrack
     @ObservedObject public var projectState: ProjectState
-    public let isSelected: Bool
+    /// Observed on its own: a selection change redraws the headers only.
+    @ObservedObject var trackSelection: TrackSelection
+    private var isSelected: Bool { trackSelection.currentTrackID == track.id }
     /// True while the transport records; an armed track's channel mode is
     /// then fixed, since it sets how many input channels are captured.
     public let isRecording: Bool
@@ -71,10 +73,10 @@ public struct TrackHeaderView: View {
     @State private var isEditingName: Bool = false
     @State private var resizeStartHeight: CGFloat?
 
-    public init(track: AudioTrack, projectState: ProjectState, isSelected: Bool, isRecording: Bool = false) {
+    public init(track: AudioTrack, projectState: ProjectState, isRecording: Bool = false) {
         self.track = track
         self.projectState = projectState
-        self.isSelected = isSelected
+        self.trackSelection = projectState.trackSelection
         self.isRecording = isRecording
     }
 
@@ -313,7 +315,8 @@ public struct TrackHeaderView: View {
                     }
                 }
 
-                TrackHeaderMeter(meter: track.meter, isRecordArmed: track.isAudioRecordArmed)
+                // AppKit: its 30 Hz updates stay out of SwiftUI.
+                LevelMeterView(meter: track.meter, isRecordArmed: track.isAudioRecordArmed)
                 }
 
             }
@@ -460,19 +463,6 @@ struct HeaderToggleLabel: View {
                     : (isOn ? color : Color.white.opacity(0.08))
             )
             .cornerRadius(3)
-    }
-}
-
-/// The header's level meter, observing only the meter levels.
-private struct TrackHeaderMeter: View {
-    @ObservedObject var meter: TrackMeter
-    let isRecordArmed: Bool
-
-    var body: some View {
-        MixerLevelMeter(
-            peak: isRecordArmed ? meter.inputPeak : meter.outputPeak.maximum,
-            label: isRecordArmed ? "REC IN" : "OUT"
-        )
     }
 }
 
