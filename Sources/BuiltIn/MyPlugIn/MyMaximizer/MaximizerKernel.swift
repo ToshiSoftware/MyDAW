@@ -25,6 +25,10 @@ public struct MaximizerReadings: Equatable, Sendable {
 /// THRESHOLD are pressed through a soft knee toward OUTPUT, which nothing
 /// exceeds. THRESHOLD at OUTPUT (the default) is a plain brickwall.
 ///
+/// UPWARD and the limiter come in two versions, CLASSIC and MODERN (MODE),
+/// with the same latency. Only the chosen one runs; a switch first runs the
+/// other for 20 ms, then crossfades in 10 ms.
+///
 /// The output lags the input by the look-ahead (10 ms), reported as
 /// latency, also while bypassed (then the input comes out delayed), so
 /// switching bypass does not shift the sound in time; it crossfades in
@@ -37,6 +41,8 @@ public struct MaximizerReadings: Equatable, Sendable {
 public final class MaximizerKernel: MyFXKernel {
     private static let glideSeconds = 0.02
     private static let fadeSeconds = 0.01
+    /// How long a chain runs unheard before it is faded in.
+    private static let warmUpSeconds = 0.02
 
     public private(set) var sampleRate = 48_000.0
     public let history = MaximizerHistoryRing()
@@ -53,6 +59,15 @@ public final class MaximizerKernel: MyFXKernel {
     // Render-thread state.
     private let upward = MaximizerUpward()
     private let limiter = MaximizerLimiter()
+    private let modernUpward = MaximizerModernUpward()
+    private let modernLimiter = MaximizerModernLimiter()
+    /// The chain being heard, and whether the other one is coming in.
+    private var isModern = true
+    private var isSwitching = false
+    private var warmUpLeft = 0
+    private var warmUpFrames = 0
+    /// 0 = the old chain, 1 = the new one, while switching.
+    private var switchMix: Float = 0
     private var column = MaximizerColumnBuilder()
     /// The input delayed by the look-ahead, for bypass.
     private var dryLeft: [Float] = [0]
@@ -130,7 +145,7 @@ public final class MaximizerKernel: MyFXKernel {
     }
 
     /// Times the final clip had to catch a sample (should stay 0).
-    var safetyClips: Int { limiter.safetyClips }
+    var safetyClips: Int { limiter.safetyClips + modernLimiter.safetyClips }
 
     // MARK: Setup (not while rendering)
 
@@ -138,6 +153,12 @@ public final class MaximizerKernel: MyFXKernel {
         self.sampleRate = sampleRate
         upward.prepare(sampleRate: sampleRate)
         limiter.prepare(sampleRate: sampleRate)
+        // MODERN's two look-aheads add up to the same latency.
+        let upwardAhead = max(0, min(Int((MaximizerModernUpward.lookAheadSeconds * sampleRate).rounded()),
+                                     limiter.lookAhead - 1))
+        modernUpward.prepare(sampleRate: sampleRate, lookAhead: upwardAhead)
+        modernLimiter.prepare(sampleRate: sampleRate, lookAhead: limiter.lookAhead - upwardAhead)
+        warmUpFrames = Int(Self.warmUpSeconds * sampleRate)
         let window = limiter.lookAhead + 1
         dryLeft = [Float](repeating: 0, count: window)
         dryRight = [Float](repeating: 0, count: window)
@@ -152,8 +173,11 @@ public final class MaximizerKernel: MyFXKernel {
         limiter.setAttack(milliseconds: target(.attack))
         limiter.setRelease(milliseconds: target(.release))
         upward.setTimes(attackMilliseconds: target(.attack), releaseMilliseconds: target(.release))
-        upward.reset()
-        limiter.reset()
+        resetChain(modern: false)
+        resetChain(modern: true)
+        isModern = target(.mode) >= 0.5
+        isSwitching = false
+        switchMix = 0
         for index in dryLeft.indices {
             dryLeft[index] = 0
             dryRight[index] = 0
@@ -165,6 +189,17 @@ public final class MaximizerKernel: MyFXKernel {
         bypassMix = isBypassed ? 1 : 0
         column.reset(length: MaximizerHistory.columnFrames(sampleRate: sampleRate))
         handledResets = resetRequests.pointee
+    }
+
+    private func resetChain(modern: Bool) {
+        if modern {
+            modernLimiter.setCharacter(target(.character))
+            modernUpward.reset(amount: target(.upward))
+            modernLimiter.reset()
+        } else {
+            upward.reset()
+            limiter.reset()
+        }
     }
 
     // MARK: Render
@@ -191,7 +226,19 @@ public final class MaximizerKernel: MyFXKernel {
         limiter.setAttack(milliseconds: target(.attack))
         limiter.setRelease(milliseconds: target(.release))
         upward.setTimes(attackMilliseconds: target(.attack), releaseMilliseconds: target(.release))
-        let runsUpward = !upward.isIdle(amount: amount)
+        modernLimiter.setCharacter(target(.character))
+        let wantsModern = target(.mode) >= 0.5
+        if wantsModern != isModern && !isSwitching {
+            isSwitching = true
+            warmUpLeft = warmUpFrames
+            switchMix = 0
+            resetChain(modern: wantsModern)
+        } else if wantsModern == isModern && isSwitching && switchMix == 0 {
+            // Switched back before anything was heard.
+            isSwitching = false
+        }
+        let modernLift = MaximizerModernUpward.lift(amount)
+        let runsUpward = !upward.isIdle(amount: amount) || (isSwitching && !isModern)
         let window = dryLeft.count
 
         var inputGain = self.inputGain
@@ -213,20 +260,36 @@ public final class MaximizerKernel: MyFXKernel {
             var left = inLeft * inputGain
             var right = inRight * inputGain
 
-            // UPWARD.
-            var boost: Float = 0
-            if runsUpward {
-                let gain = upward.gain(level: max(abs(left), abs(right)), amount: amount)
-                left *= gain
-                right *= gain
-                boost = upward.boost
-            }
-
-            // Limiter.
+            // UPWARD and the limiter, CLASSIC or MODERN.
             ceiling += (ceilingTarget - ceiling) * smoothing
             threshold += (thresholdTarget - threshold) * smoothing
-            limiter.process(&left, &right, ceiling: ceiling, threshold: threshold)
-            let gain = limiter.gain
+            var boost: Float = 0
+            var gain: Float = 1
+            if isSwitching {
+                var newLeft = left
+                var newRight = right
+                let old = runChain(modern: isModern, &left, &right, amount: amount, modernLift: modernLift,
+                                   runsUpward: runsUpward, ceiling: ceiling, threshold: threshold)
+                let new = runChain(modern: !isModern, &newLeft, &newRight, amount: amount, modernLift: modernLift,
+                                   runsUpward: runsUpward, ceiling: ceiling, threshold: threshold)
+                if warmUpLeft > 0 {
+                    warmUpLeft -= 1
+                } else {
+                    switchMix = min(1, switchMix + fadeStep)
+                }
+                left += (newLeft - left) * switchMix
+                right += (newRight - right) * switchMix
+                gain = old.gain + (new.gain - old.gain) * switchMix
+                boost = old.boost + (new.boost - old.boost) * switchMix
+                if switchMix == 1 {
+                    isSwitching = false
+                    switchMix = 0
+                    isModern.toggle()
+                }
+            } else {
+                (gain, boost) = runChain(modern: isModern, &left, &right, amount: amount, modernLift: modernLift,
+                                         runsUpward: runsUpward, ceiling: ceiling, threshold: threshold)
+            }
 
             // Bypass: the input, delayed as much as the limiter delays.
             let readIndex = dryIndex + 1 == window ? 0 : dryIndex + 1
@@ -263,6 +326,27 @@ public final class MaximizerKernel: MyFXKernel {
         readings[1] += boostSum
         readings[2] += Float(frameCount)
         meterPeaks.recordOutput(outputLeft, outputRight ?? outputLeft, frameCount)
+    }
+
+    /// One frame through UPWARD and the limiter of one chain.
+    @inline(__always)
+    private func runChain(modern: Bool, _ left: inout Float, _ right: inout Float, amount: Float, modernLift: Float,
+                          runsUpward: Bool, ceiling: Float, threshold: Float) -> (gain: Float, boost: Float) {
+        var boost: Float = 0
+        if modern {
+            modernUpward.process(&left, &right, liftTarget: modernLift)
+            if modernUpward.gain > 1 { boost = 20 * log10(modernUpward.gain) }
+            modernLimiter.process(&left, &right, ceiling: ceiling, threshold: threshold)
+            return (modernLimiter.gain, boost)
+        }
+        if runsUpward {
+            let gain = upward.gain(level: max(abs(left), abs(right)), amount: amount)
+            left *= gain
+            right *= gain
+            boost = upward.boost
+        }
+        limiter.process(&left, &right, ceiling: ceiling, threshold: threshold)
+        return (limiter.gain, boost)
     }
 
     private static func linear(_ decibels: Float) -> Float {

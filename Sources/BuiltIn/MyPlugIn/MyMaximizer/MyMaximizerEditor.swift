@@ -6,7 +6,8 @@ import MyPlugInCore
 
 // MyMaximizer's editor, 300 x 460: header, channel name, IN/OUT meters with
 // CLIP lamps, the history graph and the faders (INPUT, UPWARD, then the
-// limiter's THRESH, ATTACK, RELEASE and OUTPUT). Built from MyPlugInCore's parts so
+// limiter's THRESH, ATTACK, RELEASE and OUTPUT; in MODERN, CHAR replaces
+// ATTACK and RELEASE). The header switches CLASSIC / MODERN. Built from MyPlugInCore's parts so
 // it matches the other effects; type names start with "Maximizer" because
 // MyDAW compiles this file into its own module.
 
@@ -60,11 +61,25 @@ struct MaximizerEditorView: View {
                 .font(.system(size: 11, weight: .bold))
                 .foregroundColor(.white.opacity(0.75))
             Spacer()
+            modeButton(0, help: "The original limiter, with ATTACK and RELEASE")
+            modeButton(1, help: "Louder and cleaner: CHAR goes from loud (0) to smooth (10)")
+            Spacer()
             MyFXSubtitle(String(format: "LIMITER %.0f ms", display.latencyMilliseconds))
                 .help("Look-ahead: the output lags by this much; the host compensates")
         }
         .padding(.horizontal, 2)
         .frame(height: 20)
+    }
+
+    private var isModern: Bool {
+        model.value(MaximizerParameter.mode.address) >= 0.5
+    }
+
+    private func modeButton(_ index: Int, help: String) -> some View {
+        MyFXToggleButton(MaximizerParameter.modeNames[index], isOn: isModern == (index == 1), width: 56,
+                         help: help) {
+            model.setOnce(MaximizerParameter.mode.address, Float(index))
+        }
     }
 
     private var meters: some View {
@@ -135,8 +150,12 @@ struct MaximizerEditorView: View {
                 fader(.inputGain)
                 fader(.upward, nameColor: MaximizerColors.upward)
                 fader(.threshold)
-                fader(.attack)
-                fader(.release)
+                if isModern {
+                    fader(.character)
+                } else {
+                    fader(.attack)
+                    fader(.release)
+                }
                 fader(.outputLevel)
             }
             .padding(.horizontal, 2)

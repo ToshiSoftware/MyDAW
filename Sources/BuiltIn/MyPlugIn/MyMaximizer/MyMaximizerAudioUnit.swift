@@ -38,6 +38,19 @@ public final class MyMaximizerAudioUnit: MyFXAudioUnit, @unchecked Sendable {
         )
     }
 
+    /// Projects saved before MODERN existed have no mode: they keep the sound
+    /// they were mixed with (CLASSIC), whatever a new instance starts in.
+    public override var fullState: [String: Any]? {
+        get { super.fullState }
+        set {
+            super.fullState = newValue
+            let mode = MaximizerParameter.mode
+            guard let values = newValue?["MyMaximizerParameters"] as? [String: Any],
+                  values[mode.identifier] == nil else { return }
+            parameterTree?.parameter(withAddress: mode.address)?.value = 0
+        }
+    }
+
     public override func makeEditorView(model: MyFXEditorModel) -> AnyView {
         let display = MaximizerDisplayModel(kernel: maximizerKernel, isVisible: { [weak model] in
             model?.isVisible() ?? false

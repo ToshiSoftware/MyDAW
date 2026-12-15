@@ -134,7 +134,7 @@ open class MyFXAudioUnit: AUAudioUnit, MyFXMetering, @unchecked Sendable {
 
     /// Parameter values by identifier, on top of the base class's state, so
     /// a project restores them regardless of the host.
-    public override var fullState: [String: Any]? {
+    open override var fullState: [String: Any]? {
         get {
             var state = super.fullState ?? [:]
             var values: [String: NSNumber] = [:]

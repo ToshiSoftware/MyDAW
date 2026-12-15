@@ -83,7 +83,7 @@ MyDAW は、Apple Silicon Mac 向けのマルチトラック・オーディオ�
 
 ### プラグイン
 - Audio Unit と VST3 のエフェクトを、トラック・FX・マスターに任意の順で挿入。
-- **内蔵エフェクト**（一覧では「MyDAW: 〜」）：**MyReverb**（プレートリバーブ。WIDTH で響きの広がりを調整）、**MyDelay**、**MyChorusPan**（Chorus Pedal・Flanger Pedal・Auto Pan の 3 モード。INIT でモードごとのおすすめ設定）、**MyChannelStrip**（4 バンド EQ＋コンプレッサー）、**MyDeEsser**（FREQ より上の子音の帯域だけを弱めるディエッサー。2 ms 先読み、STEREO LINK、LISTEN）、**MyMaximizer**（10 ms 先読みのマキシマイザー）。チューナーの **MyTuner** も同じ仕組みですが、インサートの一覧ではなくトランスポートバーから開きます。別プロジェクト MyPlugIn のソースを MyDAW に組み込み、プロセス内の Audio Unit として動かします。各画面には、挿さっているチャンネルの名前が表示されます。
+- **内蔵エフェクト**（一覧では「MyDAW: 〜」）：**MyReverb**（プレートリバーブ。WIDTH で響きの広がりを調整）、**MyDelay**、**MyChorusPan**（Chorus Pedal・Flanger Pedal・Auto Pan の 3 モード。INIT でモードごとのおすすめ設定）、**MyChannelStrip**（4 バンド EQ＋コンプレッサー）、**MyDeEsser**（FREQ より上の子音の帯域だけを弱めるディエッサー。2 ms 先読み、STEREO LINK、LISTEN）、**MyMaximizer**（10 ms 先読みのマキシマイザー。CLASSIC／MODERN の 2 モード）。チューナーの **MyTuner** も同じ仕組みですが、インサートの一覧ではなくトランスポートバーから開きます。別プロジェクト MyPlugIn のソースを MyDAW に組み込み、プロセス内の Audio Unit として動かします。各画面には、挿さっているチャンネルの名前が表示されます。
 - プラグイン名をほかのチャンネルのインサートへドラッグすると、同じ設定のコピーを挿入します（元はそのまま）。一覧の空いているところに落とすと、いちばん下に入ります。
 - プラグインの画面とメイン画面は、別のウインドウが前にあっても 1 回目のクリックで操作できます。プラグインの画面が前にあっても Space・R・← が使えます。
 - VST3 はオーディオグラフ内でリアルタイム処理され、GUI での変更がすぐに音に反映されます。
