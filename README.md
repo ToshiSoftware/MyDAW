@@ -7,8 +7,8 @@ MyDAW is a multitrack audio recording, editing and mixing DAW (Digital Audio Wor
 [NOTE]
 This project was automatically generated using AI (Copilot, Antigravity). Please refer to the article below for details.
 
-* [Japanese, original] https://note.com/tokada375/n/n8582557559d5
-* [English, translated] https://note.com/tokada375/n/n8582557559d5?hl=en
+* [Japanese, original] https://note.com/tokada375/n/nf83e8a860512
+* [English, translated] https://note.com/tokada375/n/nf83e8a860512?hl=en
 
 ## Download
 
