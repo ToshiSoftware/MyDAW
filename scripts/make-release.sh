@@ -1,5 +1,6 @@
 #!/bin/bash
 # Publishes build/MyDAW.zip as a GitHub Release of the current commit.
+# The manual PDFs are attached too.
 # The sample song projects in SAMPLE_SONGS (build/<name>.zip) are attached too; a missing one is skipped with a warning.
 # Before upload, Finder leftovers (__MACOSX/, .DS_Store, ._*) are deleted from those zips in place.
 # The tag is v<version>, e.g. v4.0.20261107.1530, from the app's Info.plist. Runs check-public.sh first and stops if it finds anything.
@@ -11,12 +12,14 @@ PROJECT_DIR="$( cd "$SCRIPT_DIR/.." && pwd )"
 cd "$PROJECT_DIR"
 APP_BUNDLE="build/MyDAW.app"
 APP_ZIP="build/MyDAW.zip"
-# Sample song projects: "zip base name|song title". Each zip holds <name>/<name>.mydaw and its Recordings folder.
+# Sample song projects, in the order of the release notes: "zip base name|description".
+# Each zip holds a folder with the .mydaw file and its Recordings folder.
 SAMPLE_SONGS=(
-    "BalloonAdventure_SHORT|Balloon Adventure"
-    "FuwariYurari_SHORT|Fuwari-Yurari"
-    "MyFirstFunk_FULL|My First Funk"
-    "PracticalLife_SHORT|Practical Life"
+    "BlueNightGlass|15 tracks, Contemporary Jazz"
+    "MyFirstFunk_FULL|22 tracks, Funk Instrumental"
+    "PracticalLife_SHORT|10 tracks, Piano Instrumental"
+    "FuwariYurari_SHORT|17 tracks, Vocal Song"
+    "BalloonAdventure_SHORT|13 tracks, Guitar Instrumental"
 )
 
 if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
@@ -31,10 +34,12 @@ PLIST="$APP_BUNDLE/Contents/Info.plist"
 VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$PLIST")
 TAG="v$VERSION"
 
-NOTES="MyDAW $VERSION for Apple Silicon Macs (macOS 13 or later).
+NOTES="MyDAW $VERSION for Apple Silicon Macs (macOS 13 or later):
+
+- MyDAW.zip: The application itself is packaged in a ZIP file.
 
 The app is not notarized: after unzipping, allow it in System Settings > Privacy & Security (Open Anyway).
-Manuals: OperationManual_en.pdf / OperationManual_jp.pdf in the repository."
+Manuals: OperationManual_en.pdf (English) / OperationManual_jp.pdf (Japanese), attached below."
 
 # Deletes Finder leftovers (__MACOSX/, .DS_Store, ._*) from a zip in place, only when it has any.
 clean_zip() {
@@ -44,17 +49,17 @@ clean_zip() {
     fi
 }
 
-ASSETS=("$APP_ZIP")
+ASSETS=("$APP_ZIP" OperationManual_en.pdf OperationManual_jp.pdf)
 SAMPLE_LINES=""
 for entry in "${SAMPLE_SONGS[@]}"; do
     name="${entry%%|*}"
-    title="${entry#*|}"
+    description="${entry#*|}"
     zip="build/$name.zip"
     if [ -f "$zip" ]; then
         clean_zip "$zip"
         ASSETS+=("$zip")
         SAMPLE_LINES="$SAMPLE_LINES
-- $name.zip: \"$title\""
+- $name.zip: ($description)"
     else
         echo "make-release: $zip not found, releasing without it" >&2
     fi
@@ -66,6 +71,10 @@ Sample song projects:$SAMPLE_LINES
 
 Unzip one anywhere and open the .mydaw file inside with File > Open Project… in MyDAW. Keep the Recordings folder next to the .mydaw file."
 fi
+NOTES="$NOTES
+
+Link:
+- [Windows version](https://github.com/ToshiSoftware/MyDAW-Windows/releases)"
 
 gh release create "$TAG" "${ASSETS[@]}" --target "$(git rev-parse HEAD)" \
     --title "MyDAW $VERSION" --notes "$NOTES" "$@"
