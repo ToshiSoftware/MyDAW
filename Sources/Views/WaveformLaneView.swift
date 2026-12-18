@@ -133,6 +133,18 @@ public struct WaveformLaneView: View {
         // Clips have their own gestures; these fire only on empty lane space.
         .contentShape(Rectangle())
         .gesture(timeSelectionGesture)
+        // Double-click on empty space of an instrument lane: a new MIDI clip.
+        // Only there: next to a double tap, a single tap waits for the
+        // double-click interval, and audio lanes need not wait.
+        .gesture(
+            SpatialTapGesture(count: 2).onEnded { value in
+                projectState.clearSelection()
+                if midiClip(atX: value.location.x) == nil {
+                    projectState.createMIDIClip(trackId: track.id, atTime: Double(value.location.x / projectState.pixelsPerSecond))
+                }
+            },
+            including: track.kind == .instrument ? .all : .subviews
+        )
         .onTapGesture {
             projectState.clearSelection()
         }

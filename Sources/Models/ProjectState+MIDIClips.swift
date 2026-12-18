@@ -56,6 +56,45 @@ extension ProjectState {
         }
     }
 
+    // MARK: Creating
+
+    /// Double-click on an empty part of an instrument lane: a new empty clip,
+    /// one bar long, from the start of the bar clicked (as a MIDI recording
+    /// starts one), selected and opened in the piano roll. One undo step.
+    public func createMIDIClip(trackId: UUID, atTime time: Double) {
+        createMIDIClip(trackId: trackId, atTick: MIDITiming.ticks(seconds: max(0.0, time), bpm: audioEngine.bpm))
+    }
+
+    /// Double-click outside the open clip in the piano roll: the track's
+    /// clip at `tick` (timeline ticks) opens there; with none, a new one as
+    /// `createMIDIClip` makes.
+    public func openOrCreateMIDIClip(trackId: UUID, atTick tick: Int) {
+        guard !audioEngine.isRecording,
+              let track = tracks.first(where: { $0.id == trackId }) else { return }
+        // The topmost clip there (later clips lie on top).
+        if let clip = track.midiClips.last(where: { tick >= $0.startTick && tick < $0.endTick }) {
+            selectMIDIClip(trackId: track.id, clipId: clip.id)
+            openPianoRoll(trackId: track.id, clipId: clip.id)
+            return
+        }
+        createMIDIClip(trackId: trackId, atTick: tick)
+    }
+
+    func createMIDIClip(trackId: UUID, atTick tick: Int) {
+        guard !audioEngine.isRecording,
+              let track = tracks.first(where: { $0.id == trackId }),
+              track.kind == .instrument else { return }
+        let ticksPerBar = audioEngine.meter.ticksPerBar
+        let startTick = max(0, tick) / ticksPerBar * ticksPerBar
+        let clip = MIDIClip(startTick: startTick, lengthTicks: ticksPerBar)
+        beginClipEdit()
+        track.restoreMIDIClip(clip)
+        endClipEdit()
+        audioEngine.syncAfterClipEdit(tracks, fxChannels: fxChannels)
+        selectMIDIClip(trackId: track.id, clipId: clip.id)
+        openPianoRoll(trackId: track.id, clipId: clip.id)
+    }
+
     // MARK: Dragging
 
     /// Starts moving the selected MIDI clips; with `copy` (Option-drag)

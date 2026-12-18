@@ -1425,6 +1425,14 @@ final class PianoRollCanvas: NSView {
                                  startPitch: pitch(atY: point.y), startRow: row(atY: point.y), lastPitchDelta: 0)
                 }
             } else if event.clickCount == 2 {
+                // Outside the clip (shaded): the track's clip there, or a new
+                // one, as a double-click on the arranger's lane.
+                if mouseTick < clip.startTick || mouseTick >= clip.endTick,
+                   let projectState, let track = controller.track {
+                    drag = .none
+                    projectState.openOrCreateMIDIClip(trackId: track.id, atTick: mouseTick)
+                    return
+                }
                 addNote(at: point, in: clip)
             } else {
                 drag = .rubberBand(start: point, current: point, base: shift ? controller.selection : [])

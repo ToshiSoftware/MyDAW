@@ -1,6 +1,6 @@
-# MyDAW ソースコード仕様書（v4.0）
+# MyDAW ソースコード仕様書（v4.1）
 
-> 対象バージョン: **4.0**（2026-11-06 時点）／ 英語版: [SOURCE_SPECIFICATION_en.md](SOURCE_SPECIFICATION_en.md)
+> 対象バージョン: **4.1**（2026-12-18 時点）／ 英語版: [SOURCE_SPECIFICATION_en.md](SOURCE_SPECIFICATION_en.md)
 > システム全体の構成・信号経路・設計判断: [PROJECT_ANALYSIS_jp.md](PROJECT_ANALYSIS_jp.md)
 
 本書は `Sources/` と `VST3Host/` の各ファイル（MyPlugIn からコピーした `Sources/BuiltIn` の内蔵エフェクトは 3 章で概要のみ）について、責務、型、主要なプロパティとメソッドの契約、スレッド上の前提、副作用を記載します。private なメソッドは、処理の流れを理解するのに必要なものだけを掲載します。
@@ -260,7 +260,7 @@ GUI 言語（`english = "en"`／`japanese = "ja"`）。`displayName` は各言�
 SMF（Format 0/1、拍単位の分解能）を読み、960 PPQ に直す。`tracks`（ノートかイベントのあるトラックだけ。複数チャンネルの Format 0 はチャンネルごとに分ける）、`tempo`（最初のテンポ、BPM）、`meter`（最初の拍子）。ランニングステータス、ベロシティ 0 のノートオン（ノートオフ扱い）、閉じていないノート（トラックの終わりで閉じる）に対応。SMPTE 時間のファイルは `ReadError.unsupportedTiming`。
 
 ### `ProjectState+MIDIClips.swift`（V4.0 新規）
-アレンジャーでの MIDI クリップ操作。`selectMIDIClip(trackId:clipId:toggle:)`、ドラッグ（`beginMIDIClipDrag(copy:)`、`updateMIDIClipDrag(deltaTicks:)`、`endMIDIClipDrag(trackDelta:)`。上下の移動はインストゥルメントトラックの間だけ、`midiDragVerticalOffset` の間はアレンジャーが全レーンの上に描く）、トリム（`trimMIDIClipStart/End`、最短 1/16）、右クリックの対象（選択に入っていればその選択）に対する `toggleMuteMIDIClips`、`duplicateMIDIClips`（再生位置へ）、`splitMIDIClips`、`deleteMIDIClips`、`mergeSelectedMIDIClips()`（トラックごとに 1 つへ。鳴っている内容のまま、ミュートしたクリップのノートはミュートノートに）、クリップボード（`copySelectedMIDIClips`、`pasteMIDIClipboard`）。いずれも `beginClipEdit`／`endClipEdit` で UNDO に入る。
+アレンジャーでの MIDI クリップ操作。`selectMIDIClip(trackId:clipId:toggle:)`、`createMIDIClip(trackId:atTime:)`（インストゥルメントトラックのレーンの空き部分のダブルクリック。その小節から 1 小節の空のクリップを作って選択し、ピアノロールで開く。録音中は何もしない）、`openOrCreateMIDIClip(trackId:atTick:)`（ピアノロールのクリップの外のダブルクリック。そこにあるクリップを開き、なければ `createMIDIClip`）、ドラッグ（`beginMIDIClipDrag(copy:)`、`updateMIDIClipDrag(deltaTicks:)`、`endMIDIClipDrag(trackDelta:)`。上下の移動はインストゥルメントトラックの間だけ、`midiDragVerticalOffset` の間はアレンジャーが全レーンの上に描く）、トリム（`trimMIDIClipStart/End`、最短 1/16）、右クリックの対象（選択に入っていればその選択）に対する `toggleMuteMIDIClips`、`duplicateMIDIClips`（再生位置へ）、`splitMIDIClips`、`deleteMIDIClips`、`mergeSelectedMIDIClips()`（トラックごとに 1 つへ。鳴っている内容のまま、ミュートしたクリップのノートはミュートノートに）、クリップボード（`copySelectedMIDIClips`、`pasteMIDIClipboard`）。いずれも `beginClipEdit`／`endClipEdit` で UNDO に入る。
 
 ### `DrumMap.swift`（V4.0 新規）
 
@@ -566,11 +566,11 @@ AU のパラメータツリーからスライダー一覧を生成する汎用 U
 ### `PianoRollView.swift`（V4.0 新規）
 - **ドラム表示**: `controller.drumKit` があるとき、`PianoRollCanvas` は `drumLayout` で行を決め、鍵盤の代わりに幅 164 の列を描く。↑↓ は `moveSelectionToVariation`（⌥ で `crossesDrums`）。ドラッグは行単位で、移動中はレイアウトを固定する。インスペクターの移調とオクターブ移動は隠す。
 - **`PianoRollView`**: インスペクター（`PianoRollInspector`：デフォルト値／ノート長調整／ベロシティ調整／移調／オクターブ移動／スウィング調整。数値は `NumberField`＝Return か欄を離れたときに確定、範囲外は端、数でなければ元に戻す）、ツールバー（`PianoRollToolbar`：ツール、試聴、Qtz とモード、スナップ、追従、ズーム）、キャンバス（`PianoRollCanvasHost` が `PianoRollCanvas` を包み、クリップ・トラック・コントローラーの変化で再描画）。
-- **`PianoRollCanvas: NSView`**: 鍵盤（幅 52）・ルーラー（高さ 22）・ノート・ベロシティレーン（高さ 80）を 1 つのビューで描く。スクロール（`scrollTick`、`scrollY`）とズームは自前（ホイール、⌘ホイール・ルーラー上のホイールで横、⌥ホイールで縦。下に横スクロールバー `PanelScrollBar`（`PianoRollController.scrollPosition`、範囲はクリップの終わり＋半画面まで）。ベロシティ欄の上にタブ（`PianoRollController.lane`：ベロシティ／ピッチベンド／モジュレーション CC1／アフタータッチ＝チャンネルプレッシャー。値の対応は `Lane.shows`・`value(of:)`・`event(tick:value:channel:)`）。コントローラーの欄は `clip.events` を点と線で描き、鉛筆（`laneDraw`、⌥で `laneLine`。`setLaneLine` が範囲の同種・同チャンネルのイベントを 3pt ごとの直線に置き換える）、消しゴム（`laneErase`）、矢印（`lanePoint`）で編集。マウスは `Drag` の状態で処理（移動・左右の端・枠選択・消しゴム・鍵盤・ベロシティのフリーハンドと ⌥ の直線・ルーラー）。`menu(for:)`／`rightMouseDown` で自前の右クリックメニュー。キー（↑↓、Q。Delete はメインウインドウのキー処理から `handle(delete:)` で届く）。ファーストレスポンダーの間は `hasKeyFocus`、キャンバスの外のクリックで外す。30 Hz の Timer で再生位置と、追従中はアレンジャーの範囲に合わせる。ノートの上ではポインターの横に音名とベロシティを描く。
+- **`PianoRollCanvas: NSView`**: 鍵盤（幅 52）・ルーラー（高さ 22）・ノート・ベロシティレーン（高さ 80）を 1 つのビューで描く。スクロール（`scrollTick`、`scrollY`）とズームは自前（ホイール、⌘ホイール・ルーラー上のホイールで横、⌥ホイールで縦。下に横スクロールバー `PanelScrollBar`（`PianoRollController.scrollPosition`、範囲はクリップの終わり＋半画面まで）。ベロシティ欄の上にタブ（`PianoRollController.lane`：ベロシティ／ピッチベンド／モジュレーション CC1／アフタータッチ＝チャンネルプレッシャー。値の対応は `Lane.shows`・`value(of:)`・`event(tick:value:channel:)`）。コントローラーの欄は `clip.events` を点と線で描き、鉛筆（`laneDraw`、⌥で `laneLine`。`setLaneLine` が範囲の同種・同チャンネルのイベントを 3pt ごとの直線に置き換える）、消しゴム（`laneErase`）、矢印（`lanePoint`）で編集。マウスは `Drag` の状態で処理（移動・左右の端・枠選択・消しゴム・鍵盤・ベロシティのフリーハンドと ⌥ の直線・ルーラー）。`menu(for:)`／`rightMouseDown` で自前の右クリックメニュー。キー（↑↓、Q。Delete はメインウインドウのキー処理から `handle(delete:)` で届く）。ファーストレスポンダーの間は `hasKeyFocus`、キャンバスの外のクリックで外す。30 Hz の Timer で再生位置と、追従中はアレンジャーの範囲に合わせる。ノートの上ではポインターの横に音名とベロシティを描く。矢印ツールの空き部分のダブルクリックはノートの追加。ただしクリップの外（暗い所）では `ProjectState.openOrCreateMIDIClip` で、そこにあるクリップを開くか、なければ 1 小節の空のクリップを作って開く。
 
 ### V4.0（MIDI）で変わった既存のビュー
 - **`TrackHeaderView`**: インストゥルメントトラックでは、モノ／ステレオと I を出さず、入力の代わりに `InstrumentSelector`（音源名で GUI、▼で差し替え）。メーターは `isAudioRecordArmed` で入力／出力を切り替える。
-- **`WaveformLaneView`**: `MIDIClipView`（クリック・⇧、ドラッグ・⌥、上下でトラック移動、両端のトリム、選択中のクリップのダブルクリックでピアノロール。選択はマウスを押した時点で行う（`onPress`。選択済みのクリップは離した時点で単独選択にして、複数選択のままドラッグできるようにする。タップジェスチャーは離すまで、ダブルタップと並べると判定時間まで待つため使わない）。オーディオクリップ（`AudioClipView`）も同じく押した時点で選択（⌘ は ⌘ドラッグの範囲選択と区別するため離した時点））、`MIDIClipPreview`（ノートの縮小図）、`MIDIClipDragImage`。右クリックは `LaneMenu.midiClipMenu`。.mid のドロップは SMF の読み込み。
+- **`WaveformLaneView`**: `MIDIClipView`（クリック・⇧、ドラッグ・⌥、上下でトラック移動、両端のトリム、選択中のクリップのダブルクリックでピアノロール。インストゥルメントトラックのレーンの空き部分のダブルクリックで `createMIDIClip`（`SpatialTapGesture(count: 2)`。オーディオトラックでは `including: .subviews` で無効にし、空き部分のシングルタップを待たせない）。選択はマウスを押した時点で行う（`onPress`。選択済みのクリップは離した時点で単独選択にして、複数選択のままドラッグできるようにする。タップジェスチャーは離すまで、ダブルタップと並べると判定時間まで待つため使わない）。オーディオクリップ（`AudioClipView`）も同じく押した時点で選択（⌘ は ⌘ドラッグの範囲選択と区別するため離した時点））、`MIDIClipPreview`（ノートの縮小図）、`MIDIClipDragImage`。右クリックは `LaneMenu.midiClipMenu`。.mid のドロップは SMF の読み込み。
 - **`ArrangerView`**: 「インストゥルメントトラックを追加」（＋とヘッダーの右クリック）、別トラックへドラッグ中の MIDI クリップの描画（`midiClipDragPreviews`）、曲の長さに MIDI クリップを含める。
 - **`MixerView`**: 下部パネルの `BottomPanelTab`（ミキサー／ピアノロール）、インストゥルメントの欄（`InstrumentRow`）。パネル全体の右クリック（FX を追加）はミキサー表示のときだけ。
 - **`TransportBarView`**: MIDI 録音の重ね録り／置き換えボタン。録音ボタンの点灯はインストゥルメントトラックの R も数える。
