@@ -74,6 +74,26 @@ void MyDAWVST3SetResizeCallback(
 
 void MyDAWVST3RemoveEditor(MyDAWVST3Instance* instance);
 
+/// Parameters (for external control). Call on the main thread.
+int MyDAWVST3GetParameterCount(MyDAWVST3Instance* instance);
+/// title / units: UTF-8, NUL-terminated, cut to the buffer size.
+int MyDAWVST3GetParameterInfo(
+    MyDAWVST3Instance* instance,
+    int index,
+    unsigned int* paramID,
+    char* title,
+    int titleSize,
+    char* units,
+    int unitsSize,
+    int* stepCount,
+    double* defaultNormalized,
+    int* flags
+);
+double MyDAWVST3GetParamNormalized(MyDAWVST3Instance* instance, unsigned int paramID);
+/// Sets the controller's value and hands it to the processor on the next block.
+int MyDAWVST3SetParamNormalized(MyDAWVST3Instance* instance, unsigned int paramID, double value);
+int MyDAWVST3ParamToString(MyDAWVST3Instance* instance, unsigned int paramID, double normalized, char* text, int textSize);
+
 void MyDAWVST3FreeState(void* data);
 void MyDAWVST3Destroy(MyDAWVST3Instance* instance);
 

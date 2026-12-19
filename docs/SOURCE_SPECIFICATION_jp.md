@@ -1,6 +1,6 @@
-# MyDAW ソースコード仕様書（v4.1）
+# MyDAW ソースコード仕様書（v4.2）
 
-> 対象バージョン: **4.1**（2026-12-18 時点）／ 英語版: [SOURCE_SPECIFICATION_en.md](SOURCE_SPECIFICATION_en.md)
+> 対象バージョン: **4.2**（2026-12-19 時点）／ 英語版: [SOURCE_SPECIFICATION_en.md](SOURCE_SPECIFICATION_en.md)
 > システム全体の構成・信号経路・設計判断: [PROJECT_ANALYSIS_jp.md](PROJECT_ANALYSIS_jp.md)
 
 本書は `Sources/` と `VST3Host/` の各ファイル（MyPlugIn からコピーした `Sources/BuiltIn` の内蔵エフェクトは 3 章で概要のみ）について、責務、型、主要なプロパティとメソッドの契約、スレッド上の前提、副作用を記載します。private なメソッドは、処理の流れを理解するのに必要なものだけを掲載します。
@@ -589,6 +589,7 @@ CMake（`VST3Host/CMakeLists.txt`）で `MyDAWVST3Bridge` 静的ライブラリ�
 | `MyDAWVST3GetState`／`SetState` | コンポーネント状態の保存・復元（復元時はコントローラにも `setComponentState`） |
 | `MyDAWVST3AttachEditor`／`GetEditorSize`／`SetResizeCallback`／`RemoveEditor` | NSView エディタの接続とサイズ追従 |
 | `MyDAWVST3GetLatencySamples` | 処理遅延 |
+| `MyDAWVST3GetParameterCount`／`GetParameterInfo`／`GetParamNormalized`／`SetParamNormalized`／`ParamToString` | 外部操作用のパラメーター（V4.2）: `IEditController` から情報を得る（名前と単位は UTF-16 から変換）。値は 0〜1。設定ではコンポーネントハンドラーの `performEdit` も呼び、GUI の操作と同じく処理側へ渡す |
 | `MyDAWVST3Destroy` | 処理停止、ハンドラ解除、エディタ・コンポーネント・モジュールの解放（モジュール解放時に `bundleExit`） |
 
 `MyDAWVST3ComponentHandler`: GUI の `performEdit` をパラメータ ID ごとに集約して保持し、オーディオスレッドが `try_lock` で取り出して `ParameterChanges` へ詰めます（待ちは発生しません）。
@@ -614,3 +615,74 @@ CMake（`VST3Host/CMakeLists.txt`）で `MyDAWVST3Bridge` 静的ライブラリ�
 2. シートを閉じた後、`ProjectState.promptRestartForAudioSettings` が保存と再起動を確認（キャンセル無し）。
 3. `relaunch(projectURL:sampleRate:)` がオーディオを止め（デバイスは戻さない）、`open -n` で新しいプロセスを起動 → 新しいプロセスが元の設定を引き継ぎ、既定デバイスとサンプルレートを設定してからエンジンを構築 → `MainDAWView` が通知を送り、引数の `.mydaw` を開く → 旧プロセスが通知を受けて終了。
 4. レートの違うプロジェクトを開いたときも、`prepareSampleRate` から同じ手順で再起動する。
+
+---
+
+## 7. 外部操作とチャット（V4.2）
+
+設計とコマンドの一覧: [AI_CONTROL_PLAN_jp.md](AI_CONTROL_PLAN_jp.md)、[AI_CHAT_PLAN_jp.md](AI_CHAT_PLAN_jp.md)。`system.describe`（または `mydaw-mcp list`）で、すべてのコマンドと引数を表示できる。
+
+### `Sources/Control/ControlProtocol.swift`
+- `ControlProtocol`: ソケットのパス（`~/Library/Application Support/MyDAW/control.sock`）、JSON-RPC 2.0 の区切り（1 行に 1 つの JSON）。
+- `ControlError`: `reason`（`NO_PROJECT`、`NOT_FOUND`、`INVALID_PARAMS`、`ENGINE_RUNNING`、`RECORDING`、`NEEDS_CONFIRMATION`、`BUSY`、`DISABLED`、`METHOD_NOT_FOUND`、`PARSE_ERROR`、`INTERNAL`）、`message`、任意の `data`。
+- `ControlParams`: 型付きの取り出し（`string`、`requiredString`、`int`、`double`、`bool`、`object`、`array` など）。合わなければ `INVALID_PARAMS` を投げる。
+
+### `Sources/Control/ControlServer.swift`
+- `ControlServer`（`@unchecked Sendable`）: Unix ドメインソケット（モード 0600）。1 本のシリアルキュー上の `DispatchSource` で読む。行がそろうたびにメインキューの `onLine` へ届いた順に渡し、返事は同じ接続へ書く。ほかの MyDAW がソケットに応答するときは `ServerError.alreadyRunning`。
+
+### `Sources/Control/CommandRegistry.swift`
+- `ControlCommandAttributes`: `mutating`、`destructive`（`confirm: true` が必要。無ければ `NEEDS_CONFIRMATION`）、`stoppedOnly`、`longRunning`、`needsProject`、`core`（AI クライアントに先に並べる）。
+- `ControlCommand`: 名前、説明、引数のスキーマ、属性、ハンドラー `(ControlContext) throws -> Any`。
+- `CommandRegistry`: `register`、`enqueue`（ソケットからの 1 行）、`run(_:params:state:)`（`batch` も使う）。要求は 1 つずつ実行する。ユーザーのドラッグ中（変更するコマンド）と `state.isExportingMasterMix` の間（変更するコマンドと `transport.*`）は `BUSY` を返す。
+
+### `Sources/Control/ControlCenter.swift`
+- `ControlCenter`（`@MainActor`、`ObservableObject`、シングルトン）: `isEnabled`（UserDefaults）、`setEnabled`、`startServer`（`alreadyRunning` なら 1 秒ごとに 30 回まで再試行）、`shutdown`（終了時と再起動の前）、`serverError`、`claudeCodeRegistrationCommand`、`relayURL`。
+- `ControlActivity`: AI ランプの点灯と最近のコマンド（ランプのポップオーバーに表示）。
+- `ControlLog`: `~/Library/Logs/MyDAW/Control.log`（1 MB を超えたら古い半分を捨てる）。
+
+### `Sources/Control/ControlReferences.swift`
+- `ControlUnits`: 位置（`"小節:拍:tick"`、四分音符の拍数、`{sec|beat|tick|bbt}`）とプロジェクトの拍子での秒・拍・tick の変換。長さ（`"1/8"`、`"1/16t"`、`"1/4."`、拍数、`{tick}`）。音名（C3 = 60）。
+- `ControlReferences`: トラック（ID、アレンジャーの 1 から数えた番号、名前）、FX チャンネル、フォルダを探す。
+
+### `Sources/Control/StateSerializer.swift`
+- `project.get_state` と一覧のコマンド用に、プロジェクトを JSON にする（要約は小さく、`full` でクリップとプラグインも）。
+
+### `Sources/Control/AudioAnalysis.swift`
+- `AudioAnalysis.analyze(url:start:duration:)`: サンプルピーク、RMS、統合ラウドネス（BS.1770-4: K 特性、75 % 重なりの 400 ms ブロック、−70 LUFS の絶対ゲートと −10 LU の相対ゲート）、短期の最大（3 秒の窓）、ラウドネスレンジ、無音区間（−60 dBFS 未満が 0.5 秒以上）。`Task.detached` で実行。
+
+### `Sources/Control/Commands/`
+分野ごとに `register(in:)` を持つ `enum` が 1 つ。`ControlCommands.registerAll` がすべてを登録する。
+
+| ファイル | コマンド |
+| --- | --- |
+| `ControlCommands.swift` | `system.describe`／`list_commands`／`ping`、`batch`（複数のコマンドを 1 回の UNDO に。`atomic` なら失敗時に戻す） |
+| `TransportCommands.swift` | `transport.play`／`stop`／`locate`／`get`、`project.get_state`／`save`、`selection.get` |
+| `TrackCommands.swift` | `track.*`、`folder.*`、`bus.*`、`fx.*`、`send.set`、`mixer.get`／`get_levels`、`master.set_volume` |
+| `ClipCommands.swift` | `clip.*`（import_audio、move、trim、split、delete、duplicate、set、normalize、reverse）、`range.*`、`edit.undo`／`redo`／`can_undo` |
+| `MIDICommands.swift` | `midiclip.*`（create、move、trim、split、delete、duplicate、set_mute、import_smf）、`midi.*`（ノート: get、add、set、edit、delete、transpose、quantize、set_velocity、set_length、drum_map） |
+| `SettingsCommands.swift` | `project.set_tempo`／`set_meter`／`set_song_range`／`set_punch_range`、`transport.set_metronome`／`set_record_options` |
+| `PluginCommands.swift` | `plugin.*`（list_available、list、insert、remove、move、set_enabled、open_ui、close_ui、list_params、get_param、set_param、list_presets、load_preset、get_state、set_state） |
+| `AutomationCommands.swift` | `automation.get`／`set_enabled`／`set_points`／`add_points`／`delete_points` |
+| `ExportCommands.swift` | `export.mix`（裏で実行）／`status`／`cancel`、`transport.record`、`audio.get_devices` |
+| `AnalyzeViewCommands.swift` | `analyze.file`／`clip`、`view.open_piano_roll`／`show_panel`／`zoom`／`screenshot`、`midiclip.export_smf` |
+
+### 外部操作のために変えた既存のコード
+- `ProjectState`: `clipEditHoldDepth`（0 より大きい間は `endClipEdit` が編集を閉じず、バッチを 1 回の UNDO にする）、`undoStepCount`、`saveProject(onError:)`（アラートを出さずに知らせる）。`relaunch` は子を起動する前に `ChatCenter` と `ControlCenter` を止める。`managedRecordingURL`／`convertedRecordingURL` は internal に。
+- `ProjectState+Control.swift`（新規）: UI と同じ処理を、ダイアログや選択の変更なしに行う `control…` メソッド（トラック・フォルダ・FX チャンネル・バス・音源の追加、ミュート／ソロ／音量／パン、1 回の UNDO でのオーディオの取り込み、ボリュームオートメーションの更新）。
+- `ProjectState+Editing`: 1 つのクリップ用の `normalizeGain(of:)` と `reverseAudio(of:)`。
+- `AudioEngineManager`: `controlAudioUnit(for:)`、`controlVST3Instance(for:)`、`controlStateData(for:)`、`controlRestoreState(_:for:)`、`controlOpenPluginWindowIDs`、`controlClosePluginUI(pluginID:)`。
+- `VST3NativeInstance`: `ParameterInfo`、`parameters()`、`normalizedValue(of:)`、`setNormalizedValue(_:of:)`、`displayText(of:normalized:)`。
+- `TransportBarView`: AI ランプ（`ControlLampView`。最近のコマンドのポップオーバー）、チャットボタン、設定の「外部操作（AI）」。
+
+### `Sources/Chat/`
+- `ClaudeLocator`: `claude` の実行ファイルを探す（ログインシェルの PATH、ネイティブインストーラー、VS Code 拡張機能の同梱分）。`shellEnvironment`。
+- `ClaudeProcess`: stream-json での CLI の 1 回の実行。`Options`（実行ファイル、作業ディレクトリ、MCP の設定、追加のシステムプロンプト、再開するセッション、権限のモード、`allowedTools`）。stdout をメインスレッドの外で読み、解読したメッセージをまとめて渡す。`start`、`send(_:)`（ユーザーのメッセージと、許可の要求への制御応答）、`stop`、`kill`。
+- `ChatCenter`（`@MainActor`、シングルトン）: 項目、`isResponding`、モデル、使用量と費用、`draft`、`layout`（`ChatLayout`、UserDefaults `MyDAW.chatLayout`）、`isVisible`。`sendDraft`、`interrupt`、`newConversation`、履歴（`refreshHistory`、`openConversation`、`deleteConversation`）、許可への回答。自動許可の設定（`MyDAW.chatAutoAllowMyDAW`、`MyDAW.chatAutoAllowAll`）を変えると CLI を起動し直す。CLI はプロジェクトのフォルダで動かす。
+- `ChatHistory`: 会話ごとに 1 つの JSON を `~/Library/Application Support/MyDAW/ChatHistory` に保存（最大 200）。
+- `ChatPanelView`: ヘッダー（文字の大きさ、履歴、表示方法のメニュー、新しい会話、閉じる）、会話（`ChatItemView`、`ToolCallView`、`PermissionView`）、入力欄（`NSTextView` の `ChatTextView`。Enter で送信、Shift／Option＋Enter で改行。`ChatInputScrollView` が幅を表示に合わせて折り返させる）、フッター。`ChatOverlayHost` がオーバーレイと固定幅で表示し、`ChatButtonView` がトランスポートバーのボタン（⇧⌘C）。
+- `ChatWindowController`: フローティングウインドウ（位置と大きさは `MyDAW.ChatWindow` に保存。プラグインのウインドウの識別子を使うので、`AudioEngineManager.setPluginWindowsFloating` が重なり方を扱う）。
+- `MainDAWView`: 固定幅はアレンジャーとミキサーの横の HStack に、オーバーレイはトランスポートバーの下に `.overlay(alignment: .topTrailing)` で置く。
+
+### `Tools/mydaw-mcp/`
+- `main.swift`: CLI の形（`ping`、`list`、`call`、`state`）と `MyDAWConnection`（ソケットのクライアント）。
+- `MCPServer.swift`: stdio の MCP（initialize、`system.describe` からの tools/list、tools/call → JSON-RPC）。`Launcher` は MyDAW が動いていなければ、自分が入っている MyDAW.app を起動する。

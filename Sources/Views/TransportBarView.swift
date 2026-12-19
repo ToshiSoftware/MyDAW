@@ -3,6 +3,8 @@ import AppKit
 import CoreAudio
 
 public struct TransportBarView: View {
+    /// Only for the play button's Space shortcut (see ChatInputFocus).
+    @ObservedObject private var chatFocus = ChatCenter.shared.focus
     /// Zoom and track height: observed so this view follows them (see
     /// `ProjectState.timelineGeometry`).
     @EnvironmentObject var timelineGeometry: TimelineGeometry
@@ -132,7 +134,8 @@ public struct TransportBarView: View {
                         )
                 }
                 .buttonStyle(PlainButtonStyle())
-                .keyboardShortcut(.space, modifiers: [])
+                // Not while the chat's input has the keyboard: Space types there.
+                .keyboardShortcut(chatFocus.isFocused ? nil : KeyboardShortcut(.space, modifiers: []))
                 .help("Start / Pause (Spacebar)")
 
                 // Record status indicator / start recording
@@ -493,6 +496,8 @@ public struct TransportBarView: View {
                     .help("Waveform vertical scale")
             }
 
+            ControlLampView(controlCenter: ControlCenter.shared, activity: ControlCenter.shared.activity)
+
             Button(action: {
                 projectState.showsBeats.toggle()
             }) {
@@ -505,6 +510,8 @@ public struct TransportBarView: View {
             }
             .buttonStyle(PlainButtonStyle())
             .help(projectState.showsBeats ? "Show Time Ruler" : "Show Bars and Beats Ruler")
+
+            ChatButtonView(chat: ChatCenter.shared)
 
         }
         .padding(.horizontal, 14)
@@ -740,6 +747,11 @@ private struct BufferSettingsView: View {
     @State private var clickTimingOffsetText: String
     @State private var rollbackBarsText: String
     @State private var selectedLanguage = AppLanguage.current
+    @State private var externalControlEnabled = ControlCenter.shared.isEnabled
+    @State private var chatAutoAllowsMyDAW = ChatCenter.autoAllowsMyDAW
+    @State private var chatAutoAllowsAll = ChatCenter.autoAllowsAll
+    @State private var didCopyRegistrationCommand = false
+    @ObservedObject private var controlCenter = ControlCenter.shared
 
     private let bufferSizes = [128, 256, 512, 1024, 2048, 4096]
     private let sampleRates = [44100.0, 48000.0, 88200.0, 96000.0]
@@ -920,6 +932,39 @@ private struct BufferSettingsView: View {
                 note("In normal recording, the playhead rolls back by this many bars. Recording starts at the current playhead position.")
             }
 
+            Divider()
+
+            VStack(alignment: .leading, spacing: 8) {
+                sectionHeader("External Control (AI)")
+                Toggle("Accept commands from AI and other programs", isOn: $externalControlEnabled)
+                note("Lets AI assistants such as Claude operate MyDAW. Commands come only from programs on this Mac. The AI lamp in the transport bar lights while commands arrive.")
+                Toggle("Chat: operate MyDAW without asking", isOn: $chatAutoAllowsMyDAW)
+                note("The built-in chat runs MyDAW commands without the Allow prompt. Other operations, such as editing files or running commands, still ask.")
+                Toggle("Chat: run commands and edit files without asking", isOn: $chatAutoAllowsAll)
+                note("The built-in chat also runs Terminal commands (Bash) and reads, writes and edits files without asking. Claude can then delete or overwrite files on this Mac on its own: turn this on only if you accept that.")
+                Divider()
+                    .padding(.vertical, 2)
+                note("Only needed to use MyDAW from Claude Code outside MyDAW (Terminal, VS Code and so on); the built-in chat does not need it. Copies the command that registers MyDAW with Claude Code: paste it in Terminal and run it once.")
+                HStack(spacing: 8) {
+                    Button("Copy Command for Claude Code") {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(ControlCenter.claudeCodeRegistrationCommand, forType: .string)
+                        didCopyRegistrationCommand = true
+                    }
+                    if didCopyRegistrationCommand {
+                        Text("Copied. Paste it in Terminal.")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
+                }
+                if let error = controlCenter.serverError {
+                    Text(verbatim: error)
+                        .font(.caption)
+                        .foregroundColor(.red)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
             HStack {
                 Spacer()
                 Button("Cancel") {
@@ -929,6 +974,9 @@ private struct BufferSettingsView: View {
                     commitRecordingCompensation()
                     commitClickTimingOffset()
                     commitRollbackBars()
+                    ControlCenter.shared.setEnabled(externalControlEnabled)
+                    ChatCenter.shared.setAutoAllowMyDAW(chatAutoAllowsMyDAW)
+                    ChatCenter.shared.setAutoAllowAll(chatAutoAllowsAll)
                     let devicesChanged = selectedInputDeviceID != deviceManager.selectedInputDeviceID ||
                         selectedOutputDeviceID != deviceManager.selectedOutputDeviceID
                     let sampleRateChanged = abs(selectedSampleRate - audioEngine.deviceSampleRate) > 0.5
@@ -1032,5 +1080,77 @@ private struct DoubleClickMonitor: NSViewRepresentable {
                 self.monitor = nil
             }
         }
+    }
+}
+
+/// The transport bar's "AI" lamp: shown while external control is on, lit
+/// while commands arrive. A click shows the recent commands. It observes only
+/// the control objects, so a command redraws the lamp and nothing else.
+private struct ControlLampView: View {
+    @ObservedObject var controlCenter: ControlCenter
+    @ObservedObject var activity: ControlActivity
+    @State private var isShowingLog = false
+
+    var body: some View {
+        if controlCenter.isEnabled {
+            Button(action: { isShowingLog.toggle() }) {
+                Text(verbatim: "AI")
+                    .font(.system(size: 10, weight: .heavy, design: .rounded))
+                    .foregroundColor(activity.isLit ? .black : (controlCenter.serverError == nil ? .cyan : .red))
+                    .frame(width: 28, height: 24)
+                    .background(activity.isLit ? Color.cyan : Color.white.opacity(0.08))
+                    .cornerRadius(4)
+            }
+            .buttonStyle(PlainButtonStyle())
+            .help("External control is on. Click to see recent commands.")
+            .popover(isPresented: $isShowingLog, arrowEdge: .bottom) {
+                ControlLogView(activity: activity)
+            }
+        }
+    }
+}
+
+private struct ControlLogView: View {
+    @ObservedObject var activity: ControlActivity
+
+    private static let timeFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "HH:mm:ss"
+        return formatter
+    }()
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Recent External Commands")
+                .font(.headline)
+            if activity.entries.isEmpty {
+                Text("No commands yet.")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            } else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 3) {
+                        ForEach(activity.entries.reversed()) { entry in
+                            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                Text(verbatim: Self.timeFormatter.string(from: entry.date))
+                                    .foregroundColor(.secondary)
+                                Image(systemName: entry.ok ? "checkmark.circle.fill" : "xmark.circle.fill")
+                                    .foregroundColor(entry.ok ? .green : .red)
+                                Text(verbatim: entry.method)
+                                    .fontWeight(.semibold)
+                                Text(verbatim: entry.detail)
+                                    .foregroundColor(.secondary)
+                                    .lineLimit(1)
+                                    .truncationMode(.tail)
+                            }
+                            .font(.system(size: 11, design: .monospaced))
+                        }
+                    }
+                }
+                .frame(maxHeight: 320)
+            }
+        }
+        .padding(14)
+        .frame(width: 460)
     }
 }

@@ -436,3 +436,61 @@
 "Check your internet connection and try again, or look at the release page." = "Check your internet connection and try again, or look at the release page.";
 "Open Release Page" = "Open Release Page";
 "Release Notes" = "Release Notes";
+
+/* External control (AI) */
+"External Control (AI)" = "External Control (AI)";
+"Accept commands from AI and other programs" = "Accept commands from AI and other programs";
+"Lets AI assistants such as Claude operate MyDAW. Commands come only from programs on this Mac. The AI lamp in the transport bar lights while commands arrive." = "Lets AI assistants such as Claude operate MyDAW. Commands come only from programs on this Mac. The AI lamp in the transport bar lights while commands arrive.";
+"External control is on. Click to see recent commands." = "External control is on. Click to see recent commands.";
+"Recent External Commands" = "Recent External Commands";
+"No commands yet." = "No commands yet.";
+"Copy Command for Claude Code" = "Copy Command for Claude Code";
+"Copied. Paste it in Terminal." = "Copied. Paste it in Terminal.";
+
+/* Built-in chat */
+"Chat with Claude (⇧⌘C)" = "Chat with Claude (⇧⌘C)";
+"New Conversation" = "New Conversation";
+"Close Chat" = "Close Chat";
+"External control is off, so Claude cannot operate MyDAW. You can still talk." = "External control is off, so Claude cannot operate MyDAW. You can still talk.";
+"Turn On External Control" = "Turn On External Control";
+"Claude Code is needed" = "Claude Code is needed";
+"The chat uses Claude Code with your Claude plan (Pro, Max, Team or Enterprise). Install Claude Code, sign in once, then press Check Again." = "The chat uses Claude Code with your Claude plan (Pro, Max, Team or Enterprise). Install Claude Code, sign in once, then press Check Again.";
+"In Terminal:" = "In Terminal:";
+"The Claude Code extension for VS Code also works." = "The Claude Code extension for VS Code also works.";
+"Open Terminal" = "Open Terminal";
+"Check Again" = "Check Again";
+"Ask Claude to do something in MyDAW, for example: \"Play from bar 5 to bar 7.\"" = "Ask Claude to do something in MyDAW, for example: \"Play from bar 5 to bar 7.\"";
+"Usage of your Claude plan in this window" = "Usage of your Claude plan in this window";
+"Thinking" = "Thinking";
+"Claude wants to use %@" = "Claude wants to use %@";
+"Allow" = "Allow";
+"Always Allow in This Conversation" = "Always Allow in This Conversation";
+"Deny" = "Deny";
+"Allowed" = "Allowed";
+"Always allowed in this conversation" = "Always allowed in this conversation";
+"Denied" = "Denied";
+"Message Claude (Enter to send, Shift+Enter for a new line)" = "Message Claude (Enter to send, Shift+Enter for a new line)";
+"Stop" = "Stop";
+"Send" = "Send";
+"The project changed, so a new conversation starts." = "The project changed, so a new conversation starts.";
+"Could not start Claude Code: %@" = "Could not start Claude Code: %@";
+"Claude Code stopped (status %lld)." = "Claude Code stopped (status %lld).";
+"Claude Code reported an error." = "Claude Code reported an error.";
+
+/* Chat: history and text size */
+"Smaller Text (⌘−)" = "Smaller Text (⌘−)";
+"Larger Text (⌘=)" = "Larger Text (⌘=)";
+"Past Conversations" = "Past Conversations";
+"No past conversations yet." = "No past conversations yet.";
+"Delete from History" = "Delete from History";
+"This conversation was in another project, so Claude starts afresh from here." = "This conversation was in another project, so Claude starts afresh from here.";
+"Chat: operate MyDAW without asking" = "Chat: operate MyDAW without asking";
+"The built-in chat runs MyDAW commands without the Allow prompt. Other operations, such as editing files or running commands, still ask." = "The built-in chat runs MyDAW commands without the Allow prompt. Other operations, such as editing files or running commands, still ask.";
+"Chat: run commands and edit files without asking" = "Chat: run commands and edit files without asking";
+"The built-in chat also runs Terminal commands (Bash) and reads, writes and edits files without asking. Claude can then delete or overwrite files on this Mac on its own: turn this on only if you accept that." = "The built-in chat also runs Terminal commands (Bash) and reads, writes and edits files without asking. Claude can then delete or overwrite files on this Mac on its own: turn this on only if you accept that.";
+"Overlay" = "Overlay";
+"Side Panel" = "Side Panel";
+"Floating Window" = "Floating Window";
+"Chat" = "Chat";
+"Chat Layout" = "Chat Layout";
+"Only needed to use MyDAW from Claude Code outside MyDAW (Terminal, VS Code and so on); the built-in chat does not need it. Copies the command that registers MyDAW with Claude Code: paste it in Terminal and run it once." = "Only needed to use MyDAW from Claude Code outside MyDAW (Terminal, VS Code and so on); the built-in chat does not need it. Copies the command that registers MyDAW with Claude Code: paste it in Terminal and run it once.";

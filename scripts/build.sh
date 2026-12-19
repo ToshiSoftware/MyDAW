@@ -11,7 +11,7 @@ echo " Building MyDAW (Mac / Apple Silicon)   "
 echo "========================================"
 
 APP_NAME="MyDAW"
-BASE_VERSION="4.1"
+BASE_VERSION="4.2"
 BUILD_VERSION="${BASE_VERSION}.$(date +%Y%m%d.%H%M)"
 BUILD_DIR="$PROJECT_DIR/build"
 APP_BUNDLE="$BUILD_DIR/$APP_NAME.app"
@@ -90,6 +90,22 @@ echo "Compiling Swift sources..."
     -framework CoreFoundation \
     -framework Foundation \
     -o "$MACOS_DIR/$APP_NAME"
+
+# The external-control relay (MCP server and mydawctl CLI), outside Sources
+# because everything in Sources is compiled into the app.
+echo "Compiling mydaw-mcp..."
+HELPERS_DIR="$CONTENTS_DIR/Helpers"
+mkdir -p "$HELPERS_DIR"
+rm -rf "$CACHE_DIR/Tools"
+mkdir -p "$CACHE_DIR/Tools"
+cp -R Tools/mydaw-mcp "$CACHE_DIR/Tools/"
+"$SWIFTC_CMD" \
+    -module-cache-path "$CACHE_DIR" \
+    -sdk "$SDK_PATH" \
+    -target arm64-apple-macosx13.0 \
+    -O \
+    $(find "$CACHE_DIR/Tools/mydaw-mcp" -name "*.swift") \
+    -o "$HELPERS_DIR/mydaw-mcp"
 
 echo "Copying Info.plist and app icon..."
 cp "Info.plist" "$CONTENTS_DIR/Info.plist"

@@ -612,3 +612,112 @@ void MyDAWVST3Destroy(MyDAWVST3Instance* instance) {
     Steinberg::Vst::PluginContextFactory::instance().setPluginContext(nullptr);
     delete instance;
 }
+
+// MARK: Parameters (external control)
+
+namespace {
+void copyUTF8(const Steinberg::Vst::TChar* source, char* destination, int size) {
+    if (!destination || size <= 0) {
+        return;
+    }
+    std::string text;
+    for (int i = 0; source && source[i] != 0 && i < 128; ++i) {
+        uint32_t code = static_cast<uint16_t>(source[i]);
+        if (code >= 0xD800 && code <= 0xDBFF && i + 1 < 128 && source[i + 1] != 0) {
+            uint32_t low = static_cast<uint16_t>(source[i + 1]);
+            if (low >= 0xDC00 && low <= 0xDFFF) {
+                code = 0x10000 + ((code - 0xD800) << 10) + (low - 0xDC00);
+                ++i;
+            }
+        }
+        if (code < 0x80) {
+            text += static_cast<char>(code);
+        } else if (code < 0x800) {
+            text += static_cast<char>(0xC0 | (code >> 6));
+            text += static_cast<char>(0x80 | (code & 0x3F));
+        } else if (code < 0x10000) {
+            text += static_cast<char>(0xE0 | (code >> 12));
+            text += static_cast<char>(0x80 | ((code >> 6) & 0x3F));
+            text += static_cast<char>(0x80 | (code & 0x3F));
+        } else {
+            text += static_cast<char>(0xF0 | (code >> 18));
+            text += static_cast<char>(0x80 | ((code >> 12) & 0x3F));
+            text += static_cast<char>(0x80 | ((code >> 6) & 0x3F));
+            text += static_cast<char>(0x80 | (code & 0x3F));
+        }
+    }
+    // Cut on a character boundary.
+    size_t length = std::min(text.size(), static_cast<size_t>(size - 1));
+    while (length > 0 && length < text.size() && (static_cast<unsigned char>(text[length]) & 0xC0) == 0x80) {
+        --length;
+    }
+    std::memcpy(destination, text.data(), length);
+    destination[length] = 0;
+}
+}
+
+int MyDAWVST3GetParameterCount(MyDAWVST3Instance* instance) {
+    if (!instance || !instance->controller) {
+        return 0;
+    }
+    return instance->controller->getParameterCount();
+}
+
+int MyDAWVST3GetParameterInfo(
+    MyDAWVST3Instance* instance,
+    int index,
+    unsigned int* paramID,
+    char* title,
+    int titleSize,
+    char* units,
+    int unitsSize,
+    int* stepCount,
+    double* defaultNormalized,
+    int* flags
+) {
+    if (!instance || !instance->controller) {
+        return -1;
+    }
+    Steinberg::Vst::ParameterInfo info{};
+    if (instance->controller->getParameterInfo(index, info) != Steinberg::kResultOk) {
+        return -2;
+    }
+    if (paramID) *paramID = info.id;
+    copyUTF8(info.title, title, titleSize);
+    copyUTF8(info.units, units, unitsSize);
+    if (stepCount) *stepCount = info.stepCount;
+    if (defaultNormalized) *defaultNormalized = info.defaultNormalizedValue;
+    if (flags) *flags = info.flags;
+    return 0;
+}
+
+double MyDAWVST3GetParamNormalized(MyDAWVST3Instance* instance, unsigned int paramID) {
+    if (!instance || !instance->controller) {
+        return 0.0;
+    }
+    return instance->controller->getParamNormalized(paramID);
+}
+
+int MyDAWVST3SetParamNormalized(MyDAWVST3Instance* instance, unsigned int paramID, double value) {
+    if (!instance || !instance->controller) {
+        return -1;
+    }
+    const double clamped = std::max(0.0, std::min(1.0, value));
+    instance->controller->setParamNormalized(paramID, clamped);
+    // As a GUI edit: the processor gets it on the next block.
+    instance->componentHandler.performEdit(paramID, clamped);
+    return 0;
+}
+
+int MyDAWVST3ParamToString(MyDAWVST3Instance* instance, unsigned int paramID, double normalized, char* text, int textSize) {
+    if (!instance || !instance->controller || !text || textSize <= 0) {
+        return -1;
+    }
+    Steinberg::Vst::String128 string{};
+    if (instance->controller->getParamStringByValue(paramID, normalized, string) != Steinberg::kResultOk) {
+        text[0] = 0;
+        return -2;
+    }
+    copyUTF8(string, text, textSize);
+    return 0;
+}

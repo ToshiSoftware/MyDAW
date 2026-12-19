@@ -497,6 +497,11 @@ public final class ProjectState: ObservableObject {
     private var undoStack: [ClipEditSnapshot] = []
     private var redoStack: [ClipEditSnapshot] = []
     private var activeClipEditSnapshot: ClipEditSnapshot?
+    /// While above zero, endClipEdit keeps the edit open: an external
+    /// `batch` makes all its edits one Undo step.
+    var clipEditHoldDepth = 0
+    /// Undo steps recorded so far (an external `batch` checks it).
+    var undoStepCount: Int { undoStack.count }
     private var transportStateObservation: AnyCancellable?
 
     public init(audioEngine: AudioEngineManager? = nil, deviceManager: AudioDeviceManager? = nil, pluginManager: PluginManager? = nil) {
@@ -623,7 +628,7 @@ public final class ProjectState: ObservableObject {
     }
 
     public func endClipEdit() {
-        guard let snapshot = activeClipEditSnapshot else { return }
+        guard clipEditHoldDepth == 0, let snapshot = activeClipEditSnapshot else { return }
         activeClipEditSnapshot = nil
         // A press on a handle without moving it leaves the clips unchanged;
         // don't push an undo step for it.
@@ -1188,7 +1193,7 @@ public final class ProjectState: ObservableObject {
         isShowingMasterExportDialog = false
     }
 
-    private func managedRecordingURL(for sourceURL: URL) throws -> URL {
+    func managedRecordingURL(for sourceURL: URL) throws -> URL {
         let recordingsURL = audioEngine.recordingsDirectory.standardizedFileURL
         let sourceStandardizedURL = sourceURL.standardizedFileURL
         let recordingsPath = recordingsURL.path.hasSuffix("/")
@@ -1211,7 +1216,7 @@ public final class ProjectState: ObservableObject {
 
     /// Writes a 24-bit WAV copy of `sourceURL` at `sampleRate` into the
     /// recordings folder and returns its URL.
-    private func convertedRecordingURL(for sourceURL: URL, sampleRate: Double) throws -> URL {
+    func convertedRecordingURL(for sourceURL: URL, sampleRate: Double) throws -> URL {
         let recordingsURL = audioEngine.recordingsDirectory.standardizedFileURL
         try FileManager.default.createDirectory(at: recordingsURL, withIntermediateDirectories: true)
         let destinationURL = importDestinationURL(for: sourceURL, in: recordingsURL)
@@ -1597,7 +1602,8 @@ public final class ProjectState: ObservableObject {
     }
 
     @discardableResult
-    public func saveProject() -> Bool {
+    /// `onError` gets the message instead of an alert (external control).
+    public func saveProject(onError: ((String) -> Void)? = nil) -> Bool {
         guard !audioEngine.isPlaying && !audioEngine.isRecordingLocked else { return false }
         guard let projectURL = currentProjectURL,
               let projectFolderURL else {
@@ -1609,7 +1615,7 @@ public final class ProjectState: ObservableObject {
             try FileManager.default.createDirectory(at: recordingsURL, withIntermediateDirectories: true)
             audioEngine.recordingsDirectory = recordingsURL.standardizedFileURL
         } catch {
-            presentProjectError(String(localized: "Could not prepare project folder: \(error.localizedDescription)"))
+            (onError ?? presentProjectError)(String(localized: "Could not prepare project folder: \(error.localizedDescription)"))
             return false
         }
 
@@ -1700,7 +1706,7 @@ public final class ProjectState: ObservableObject {
             RecentProjects.shared.noteSaved(projectURL)
             return true
         } catch {
-            presentProjectError(String(localized: "Could not save project: \(error.localizedDescription)"))
+            (onError ?? presentProjectError)(String(localized: "Could not save project: \(error.localizedDescription)"))
             return false
         }
     }
@@ -1862,6 +1868,9 @@ public final class ProjectState: ObservableObject {
         launchArguments += ["--parent-pid", String(pid)]
 
         audioEngine.shutdown(restoresDevices: false)
+        // The new copy takes over the external-control socket and the chat.
+        ChatCenter.shared.shutdown()
+        ControlCenter.shared.shutdown()
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/open")
         process.arguments = ["-n", Bundle.main.bundleURL.path, "--args"] + launchArguments

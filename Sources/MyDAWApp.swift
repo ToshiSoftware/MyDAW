@@ -99,8 +99,14 @@ struct MyDAWApp: App {
                 )
                 .onAppear {
                     applicationDelegate.shutdownAudioEngine = {
+                        ChatCenter.shared.shutdown()
+                        ControlCenter.shared.shutdown()
                         projectState.audioEngine.shutdown()
                     }
+                    // External command control (off unless turned on in
+                    // the settings).
+                    ControlCenter.shared.attach(projectState)
+                    ChatCenter.shared.attach(projectState)
                     applicationDelegate.confirmQuit = {
                         projectState.confirmQuit()
                     }
@@ -123,7 +129,7 @@ struct MyDAWApp: App {
                 Button("About MyDAW") {
                     let version = Bundle.main.object(
                         forInfoDictionaryKey: "CFBundleShortVersionString"
-                    ) as? String ?? "4.1"
+                    ) as? String ?? "4.2"
                     NSApplication.shared.orderFrontStandardAboutPanel(options: [
                         .applicationVersion: version
                     ])

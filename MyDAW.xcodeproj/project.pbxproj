@@ -20,6 +20,7 @@
 		DAWB00A20000000000000001 /* ProjectState+Editing.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00A20000000000000001 /* ProjectState+Editing.swift */; };
 		DAWB00AE0000000000000001 /* ProjectState+MIDIClips.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00AE0000000000000001 /* ProjectState+MIDIClips.swift */; };
 		DAWB00A30000000000000001 /* ProjectState+Folders.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00A30000000000000001 /* ProjectState+Folders.swift */; };
+		DAWB0E010000000000000001 /* ProjectState+Control.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF0E010000000000000001 /* ProjectState+Control.swift */; };
 		DAWB00A90000000000000001 /* ProjectState+MixerGroup.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00A90000000000000001 /* ProjectState+MixerGroup.swift */; };
 		DAWB00A90000000000000003 /* ProjectState+OutputRouting.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00A90000000000000003 /* ProjectState+OutputRouting.swift */; };
 		DAWB00A90000000000000002 /* ProjectState+InstrumentOutputs.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00A90000000000000002 /* ProjectState+InstrumentOutputs.swift */; };
@@ -73,6 +74,29 @@
 		DAWB00E30000000000000001 /* VolumeAutomationAudioUnit.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00E30000000000000001 /* VolumeAutomationAudioUnit.swift */; };
 		DAWB00920000000000000001 /* AppIcon.icns in Resources */ = {isa = PBXBuildFile; fileRef = DAWF00920000000000000001 /* AppIcon.icns */; };
 		DAWB00A80000000000000001 /* DocumentIcon.icns in Resources */ = {isa = PBXBuildFile; fileRef = DAWF00A80000000000000001 /* DocumentIcon.icns */; };
+		DAWB0C010000000000000001 /* ControlProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF0C010000000000000001 /* ControlProtocol.swift */; };
+		DAWB0C020000000000000001 /* ControlReferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF0C020000000000000001 /* ControlReferences.swift */; };
+		DAWB0C030000000000000001 /* CommandRegistry.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF0C030000000000000001 /* CommandRegistry.swift */; };
+		DAWB0C040000000000000001 /* ControlServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF0C040000000000000001 /* ControlServer.swift */; };
+		DAWB0C050000000000000001 /* ControlCenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF0C050000000000000001 /* ControlCenter.swift */; };
+		DAWB0C060000000000000001 /* StateSerializer.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF0C060000000000000001 /* StateSerializer.swift */; };
+		DAWB0C110000000000000001 /* AudioAnalysis.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF0C110000000000000001 /* AudioAnalysis.swift */; };
+		DAWB0C070000000000000001 /* ControlCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF0C070000000000000001 /* ControlCommands.swift */; };
+		DAWB0C080000000000000001 /* TransportCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF0C080000000000000001 /* TransportCommands.swift */; };
+		DAWB0C090000000000000001 /* TrackCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF0C090000000000000001 /* TrackCommands.swift */; };
+		DAWB0C0A0000000000000001 /* ClipCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF0C0A0000000000000001 /* ClipCommands.swift */; };
+		DAWB0C0B0000000000000001 /* MIDICommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF0C0B0000000000000001 /* MIDICommands.swift */; };
+		DAWB0C0C0000000000000001 /* SettingsCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF0C0C0000000000000001 /* SettingsCommands.swift */; };
+		DAWB0C0D0000000000000001 /* PluginCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF0C0D0000000000000001 /* PluginCommands.swift */; };
+		DAWB0C0E0000000000000001 /* AutomationCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF0C0E0000000000000001 /* AutomationCommands.swift */; };
+		DAWB0C0F0000000000000001 /* ExportCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF0C0F0000000000000001 /* ExportCommands.swift */; };
+		DAWB0C100000000000000001 /* AnalyzeViewCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF0C100000000000000001 /* AnalyzeViewCommands.swift */; };
+		DAWB0D010000000000000001 /* ClaudeLocator.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF0D010000000000000001 /* ClaudeLocator.swift */; };
+		DAWB0D020000000000000001 /* ClaudeProcess.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF0D020000000000000001 /* ClaudeProcess.swift */; };
+		DAWB0D030000000000000001 /* ChatCenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF0D030000000000000001 /* ChatCenter.swift */; };
+		DAWB0D040000000000000001 /* ChatPanelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF0D040000000000000001 /* ChatPanelView.swift */; };
+		DAWB0D050000000000000001 /* ChatHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF0D050000000000000001 /* ChatHistory.swift */; };
+		DAWB0D060000000000000001 /* ChatWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF0D060000000000000001 /* ChatWindowController.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -89,6 +113,7 @@
 		DAWF00A20000000000000001 /* ProjectState+Editing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ProjectState+Editing.swift"; sourceTree = "<group>"; };
 		DAWF00AE0000000000000001 /* ProjectState+MIDIClips.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ProjectState+MIDIClips.swift"; sourceTree = "<group>"; };
 		DAWF00A30000000000000001 /* ProjectState+Folders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ProjectState+Folders.swift"; sourceTree = "<group>"; };
+		DAWF0E010000000000000001 /* ProjectState+Control.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ProjectState+Control.swift"; sourceTree = "<group>"; };
 		DAWF00A90000000000000001 /* ProjectState+MixerGroup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ProjectState+MixerGroup.swift"; sourceTree = "<group>"; };
 		DAWF00A90000000000000003 /* ProjectState+OutputRouting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ProjectState+OutputRouting.swift"; sourceTree = "<group>"; };
 		DAWF00A90000000000000002 /* ProjectState+InstrumentOutputs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ProjectState+InstrumentOutputs.swift"; sourceTree = "<group>"; };
@@ -145,6 +170,29 @@
 		DAWF00910000000000000001 /* MyDAW.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = MyDAW.entitlements; sourceTree = "<group>"; };
 		DAWF00920000000000000001 /* AppIcon.icns */ = {isa = PBXFileReference; lastKnownFileType = image.icns; path = AppIcon.icns; sourceTree = "<group>"; };
 		DAWF00A80000000000000001 /* DocumentIcon.icns */ = {isa = PBXFileReference; lastKnownFileType = image.icns; path = DocumentIcon.icns; sourceTree = "<group>"; };
+		DAWF0C010000000000000001 /* ControlProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ControlProtocol.swift; sourceTree = "<group>"; };
+		DAWF0C020000000000000001 /* ControlReferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ControlReferences.swift; sourceTree = "<group>"; };
+		DAWF0C030000000000000001 /* CommandRegistry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommandRegistry.swift; sourceTree = "<group>"; };
+		DAWF0C040000000000000001 /* ControlServer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ControlServer.swift; sourceTree = "<group>"; };
+		DAWF0C050000000000000001 /* ControlCenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ControlCenter.swift; sourceTree = "<group>"; };
+		DAWF0C060000000000000001 /* StateSerializer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StateSerializer.swift; sourceTree = "<group>"; };
+		DAWF0C110000000000000001 /* AudioAnalysis.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioAnalysis.swift; sourceTree = "<group>"; };
+		DAWF0C070000000000000001 /* ControlCommands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ControlCommands.swift; sourceTree = "<group>"; };
+		DAWF0C080000000000000001 /* TransportCommands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransportCommands.swift; sourceTree = "<group>"; };
+		DAWF0C090000000000000001 /* TrackCommands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackCommands.swift; sourceTree = "<group>"; };
+		DAWF0C0A0000000000000001 /* ClipCommands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipCommands.swift; sourceTree = "<group>"; };
+		DAWF0C0B0000000000000001 /* MIDICommands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MIDICommands.swift; sourceTree = "<group>"; };
+		DAWF0C0C0000000000000001 /* SettingsCommands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsCommands.swift; sourceTree = "<group>"; };
+		DAWF0C0D0000000000000001 /* PluginCommands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PluginCommands.swift; sourceTree = "<group>"; };
+		DAWF0C0E0000000000000001 /* AutomationCommands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutomationCommands.swift; sourceTree = "<group>"; };
+		DAWF0C0F0000000000000001 /* ExportCommands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExportCommands.swift; sourceTree = "<group>"; };
+		DAWF0C100000000000000001 /* AnalyzeViewCommands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnalyzeViewCommands.swift; sourceTree = "<group>"; };
+		DAWF0D010000000000000001 /* ClaudeLocator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClaudeLocator.swift; sourceTree = "<group>"; };
+		DAWF0D020000000000000001 /* ClaudeProcess.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClaudeProcess.swift; sourceTree = "<group>"; };
+		DAWF0D030000000000000001 /* ChatCenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatCenter.swift; sourceTree = "<group>"; };
+		DAWF0D040000000000000001 /* ChatPanelView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatPanelView.swift; sourceTree = "<group>"; };
+		DAWF0D050000000000000001 /* ChatHistory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatHistory.swift; sourceTree = "<group>"; };
+		DAWF0D060000000000000001 /* ChatWindowController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatWindowController.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -177,6 +225,8 @@
 				DAW000041000000000000001 /* Models */,
 				DAW000042000000000000001 /* Audio */,
 				DAW000043000000000000001 /* Views */,
+				DAW000044000000000000001 /* Control */,
+				DAW000046000000000000001 /* Chat */,
 			);
 			path = Sources;
 			sourceTree = "<group>";
@@ -185,6 +235,7 @@
 			isa = PBXGroup;
 			children = (
 				DAWF00A30000000000000001 /* ProjectState+Folders.swift */,
+				DAWF0E010000000000000001 /* ProjectState+Control.swift */,
 				DAWF00AE0000000000000001 /* ProjectState+MIDIClips.swift */,
 				DAWF00A90000000000000001 /* ProjectState+MixerGroup.swift */,
 				DAWF00A90000000000000003 /* ProjectState+OutputRouting.swift */,
@@ -271,6 +322,51 @@
 				DAW000070000000000000001 /* MyDAW.app */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		DAW000044000000000000001 /* Control */ = {
+			isa = PBXGroup;
+			children = (
+				DAWF0C010000000000000001 /* ControlProtocol.swift */,
+				DAWF0C020000000000000001 /* ControlReferences.swift */,
+				DAWF0C030000000000000001 /* CommandRegistry.swift */,
+				DAWF0C040000000000000001 /* ControlServer.swift */,
+				DAWF0C050000000000000001 /* ControlCenter.swift */,
+				DAWF0C060000000000000001 /* StateSerializer.swift */,
+				DAWF0C110000000000000001 /* AudioAnalysis.swift */,
+				DAW000045000000000000001 /* Commands */,
+			);
+			path = Control;
+			sourceTree = "<group>";
+		};
+		DAW000045000000000000001 /* Commands */ = {
+			isa = PBXGroup;
+			children = (
+				DAWF0C070000000000000001 /* ControlCommands.swift */,
+				DAWF0C080000000000000001 /* TransportCommands.swift */,
+				DAWF0C090000000000000001 /* TrackCommands.swift */,
+				DAWF0C0A0000000000000001 /* ClipCommands.swift */,
+				DAWF0C0B0000000000000001 /* MIDICommands.swift */,
+				DAWF0C0C0000000000000001 /* SettingsCommands.swift */,
+				DAWF0C0D0000000000000001 /* PluginCommands.swift */,
+				DAWF0C0E0000000000000001 /* AutomationCommands.swift */,
+				DAWF0C0F0000000000000001 /* ExportCommands.swift */,
+				DAWF0C100000000000000001 /* AnalyzeViewCommands.swift */,
+			);
+			path = Commands;
+			sourceTree = "<group>";
+		};
+		DAW000046000000000000001 /* Chat */ = {
+			isa = PBXGroup;
+			children = (
+				DAWF0D010000000000000001 /* ClaudeLocator.swift */,
+				DAWF0D020000000000000001 /* ClaudeProcess.swift */,
+				DAWF0D030000000000000001 /* ChatCenter.swift */,
+				DAWF0D040000000000000001 /* ChatPanelView.swift */,
+				DAWF0D050000000000000001 /* ChatHistory.swift */,
+				DAWF0D060000000000000001 /* ChatWindowController.swift */,
+			);
+			path = Chat;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -392,6 +488,7 @@
 				DAWB00AC0000000000000001 /* InstrumentHost.swift in Sources */,
 				DAWB00A20000000000000001 /* ProjectState+Editing.swift in Sources */,
 				DAWB00A30000000000000001 /* ProjectState+Folders.swift in Sources */,
+				DAWB0E010000000000000001 /* ProjectState+Control.swift in Sources */,
 				DAWB00AE0000000000000001 /* ProjectState+MIDIClips.swift in Sources */,
 				DAWB00A90000000000000001 /* ProjectState+MixerGroup.swift in Sources */,
 				DAWB00A90000000000000003 /* ProjectState+OutputRouting.swift in Sources */,
@@ -439,6 +536,29 @@
 				DAWB00280000000000000001 /* VST3AudioUnit.swift in Sources */,
 				DAWB00290000000000000001 /* InputMonitorAudioUnit.swift in Sources */,
 				DAWB00AA0000000000000001 /* TunerHost.swift in Sources */,
+				DAWB0D010000000000000001 /* ClaudeLocator.swift in Sources */,
+				DAWB0D020000000000000001 /* ClaudeProcess.swift in Sources */,
+				DAWB0D030000000000000001 /* ChatCenter.swift in Sources */,
+				DAWB0D040000000000000001 /* ChatPanelView.swift in Sources */,
+				DAWB0D050000000000000001 /* ChatHistory.swift in Sources */,
+				DAWB0D060000000000000001 /* ChatWindowController.swift in Sources */,
+				DAWB0C010000000000000001 /* ControlProtocol.swift in Sources */,
+				DAWB0C020000000000000001 /* ControlReferences.swift in Sources */,
+				DAWB0C030000000000000001 /* CommandRegistry.swift in Sources */,
+				DAWB0C040000000000000001 /* ControlServer.swift in Sources */,
+				DAWB0C050000000000000001 /* ControlCenter.swift in Sources */,
+				DAWB0C060000000000000001 /* StateSerializer.swift in Sources */,
+				DAWB0C110000000000000001 /* AudioAnalysis.swift in Sources */,
+				DAWB0C070000000000000001 /* ControlCommands.swift in Sources */,
+				DAWB0C080000000000000001 /* TransportCommands.swift in Sources */,
+				DAWB0C090000000000000001 /* TrackCommands.swift in Sources */,
+				DAWB0C0A0000000000000001 /* ClipCommands.swift in Sources */,
+				DAWB0C0B0000000000000001 /* MIDICommands.swift in Sources */,
+				DAWB0C0C0000000000000001 /* SettingsCommands.swift in Sources */,
+				DAWB0C0D0000000000000001 /* PluginCommands.swift in Sources */,
+				DAWB0C0E0000000000000001 /* AutomationCommands.swift in Sources */,
+				DAWB0C0F0000000000000001 /* ExportCommands.swift in Sources */,
+				DAWB0C100000000000000001 /* AnalyzeViewCommands.swift in Sources */,
 				DAWB00930000000000000001 /* MonoDownmixAudioUnit.swift in Sources */,
 				DAWB0F010000000000000001 /* PluginSwitchAudioUnit.swift in Sources */,
 				DAWB0F020000000000000001 /* ObjCExceptionCatcher.swift in Sources */,

@@ -1,6 +1,6 @@
-# MyDAW Project Analysis (v4.1)
+# MyDAW Project Analysis (v4.2)
 
-> Version covered: **4.1** (as of 2026-12-18; the MIDI plan and history in [MIDI_PLAN_en.md](MIDI_PLAN_en.md))
+> Version covered: **4.2** (as of 2026-12-19; the MIDI plan and history in [MIDI_PLAN_en.md](MIDI_PLAN_en.md); external control in [AI_CONTROL_PLAN_en.md](AI_CONTROL_PLAN_en.md), the chat in [AI_CHAT_PLAN_en.md](AI_CHAT_PLAN_en.md))
 > Japanese edition: [PROJECT_ANALYSIS_jp.md](PROJECT_ANALYSIS_jp.md)
 > Type- and function-level details: [SOURCE_SPECIFICATION_en.md](SOURCE_SPECIFICATION_en.md)
 
@@ -40,6 +40,7 @@ MyDAW is a multitrack audio recording, editing and mixing DAW for Apple Silicon 
 - **Languages**: the GUI is available in English and Japanese (default: the macOS language), switched in Settings and applied after a restart.
 - **Devices**: separate input and output devices. While running, MyDAW switches the macOS default input/output and restores them on quit. The sample rate is saved per project; while running the devices are set to it and restored on quit. The buffer size is kept in UserDefaults and set again at launch. Device or sample-rate changes ask to save and restart (no Cancel).
 - **MIDI** (V4.0): instrument tracks (AU instruments, their GUI, saved state), MIDI keyboard thru to armed instrument tracks, MIDI recording (overdub / replace, with punch and rollback), SMF 0/1 import, empty MIDI clips by double-click (on an empty part of an instrument lane or outside the clip in the piano roll, V4.1), MIDI clip editing (move, move between tracks, Option-copy, trim, split, duplicate, merge, mute, delete, copy/paste, undo), piano roll (in the bottom panel, switched with the mixer; arrow, pencil and eraser, a lower lane with tabs for velocity, pitch bend, modulation and aftertouch, a horizontal scroll bar, audition, following the track view), quantize (start / end / start keeping length), fixed length, remove overlaps, velocity (fixed, scale, offset), transpose, octave shift and swing.
+- **External control and chat** (V4.2): JSON-RPC 2.0 over a Unix domain socket, off by default, for AI clients (an MCP relay `mydaw-mcp` in `Contents/Helpers`) and scripts; about 110 commands over transport, tracks, mixer, clips, MIDI, tempo and meter, plug-ins and parameters (AU and VST3), automation, export and analysis. A built-in Claude chat runs the user's Claude Code CLI (overlay, side panel or floating window; history; permission settings).
 - **Song flags**: optional start / end flags on the ruler. Rewind goes to the start flag (again: to 0), playback and recording stop at the end flag, and the flags set the export range (the punch range instead while P is on).
 - **Other**: BPM / bars-and-beats ruler with a bouncing playhead ball, metronome (can be switched on/off while playing or recording), master export (dialog with file name / folder / format; WAV 16/24-bit or MP3 CBR/VBR at 44.1/48/96 kHz, sample-accurate range), project save/load, WAV import (with sample-rate / bit-depth conversion), optimizing recordings for sharing (one minimum-format WAV per clip holding only the part it plays; sample rate, bit depth and channel conversion can each be chosen, and nothing is converted up), moving unused recordings to `Recordings/Unused`, track colours, the operation manual (PDF on the web) from the Help menu.
 
@@ -111,8 +112,15 @@ MyDAW/
 │       ├── PianoRollView.swift       Piano roll (SwiftUI inspector and toolbar, AppKit canvas, V4.0)
 │       ├── MixerControls.swift       Fader, pan, meter, dB scale
 │       └── WindowCloseHandler.swift  Closing the window quits (the save prompt is in the quit handler); title-bar double-click zooms
+│   ├── Control/                External control (V4.2): ControlServer (socket), ControlProtocol (JSON-RPC, errors, params),
+│   │                           CommandRegistry (attributes, one-at-a-time execution), ControlCenter (setting, lamp, log),
+│   │                           ControlReferences (units, track lookup), StateSerializer, AudioAnalysis (LUFS etc.),
+│   │                           Commands/ (one file per domain)
+│   ├── Chat/                   Built-in Claude chat (V4.2): ChatCenter, ClaudeProcess (CLI in stream-json), ClaudeLocator,
+│   │                           ChatHistory, ChatPanelView, ChatWindowController (floating window)
 │   └── BuiltIn/MyPlugIn/       Built-in effects: a copy of ../MyPlugIn/Sources (MyPlugInCore, MyReverb, MyDelay,
 │                               MyChorusPan, MyChannelStrip, MyMaximizer, MyDeEsser, MyTuner, MyPlugInCatalog); edit them in MyPlugIn, not here
+├── Tools/mydaw-mcp/            MCP stdio relay and CLI for the control socket (built by build.sh into Contents/Helpers)
 ├── VST3Host/                   C++ VST3 host bridge (static library via CMake)
 ├── ThirdParty/vst3sdk/         Steinberg VST3 SDK
 ├── Resources/                  Translations (Localizable.strings and InfoPlist.strings in en.lproj / ja.lproj)
@@ -263,6 +271,8 @@ VST3s are inserted into the AVAudioEngine graph as in-app AUv3 units.
 | Child process | VST3 scan | stdout (JSON) |
 | CoreMIDI input thread (V4.0) | Puts keyboard messages into the feeders of armed instruments, and while recording keeps them with their times | `liveMIDILock` (`NSLock`). Inside a feeder an `os_unfair_lock`; the render thread only `trylock`s it (a busy cycle sends on the next) |
 | MIDI recording Timer (30 Hz, V4.0) | Moves the recorded keyboard messages into the take clips and draws held notes growing | `liveMIDILock` |
+| Control server queue (V4.2) | `ControlServer`: accepts connections and reads/writes lines (`DispatchSource` on one serial queue) | Each line is handed to the main queue; commands run there one at a time, in arrival order |
+| Chat CLI pipes (V4.2) | `ClaudeProcess`: reads the CLI's stdout/stderr and decodes stream-json lines | Batches handed to the main thread; writes to stdin from the main thread |
 
 ### 3.5 Persistence
 
@@ -420,6 +430,24 @@ VST3s are inserted into the AVAudioEngine graph as in-app AUv3 units.
 - At the end of an edit the clip widens to hold notes, but only those the edit added or changed (notes a trim hides stay hidden). Without a change the playback plan is not rebuilt (so a click while playing does not cut notes).
 - While the piano roll has the keyboard (the canvas is first responder) the app-wide key handler passes Cmd-X/C/V/A, Esc and Cmd-M to it (the clip keys Cmd-T/D/J do nothing meanwhile). Clicking outside the canvas resigns it (the SwiftUI arranger takes no focus).
 
+### 4.17 External control (V4.2)
+
+- `ControlCenter` owns the setting (`MyDAW.externalControlEnabled`, off by default), starts `ControlServer` on `~/Library/Application Support/MyDAW/control.sock` (mode 0600; nothing reaches the network) and shows the AI lamp. A relaunch for another sample rate shuts the server down before the child starts; the child retries for 30 s while the old socket is held.
+- `CommandRegistry` runs commands one at a time on the main actor. Attributes: mutating, destructive (needs `confirm: true`), stopped-only, long-running, needs-project. While the user drags something, mutating commands answer `BUSY`; during an export started by `export.mix`, mutating and transport commands do too.
+- Rules: MyDAW shows no dialog for a command (the AI confirms with the user); commands never change the on-screen selection (`selection.get` only reads it); errors carry a reason code and a message for the AI.
+- Units: positions as `"bar:beat:tick"` (960 PPQ), quarter-note beats or `{sec|beat|tick|bbt}`; tracks by ID, 1-based arranger index or name; pitches by number or name (C3 = 60).
+- Undo: clip, MIDI and automation edits use `beginClipEdit` / `endClipEdit`; `batch` raises `ProjectState.clipEditHoldDepth` so the whole batch is one Undo step (rolled back on failure when `atomic`). Track, mixer and plug-in changes are not undoable, as in the UI.
+- VST3 parameters go through new bridge functions (`MyDAWVST3GetParameterCount` …); a set calls `IEditController::setParamNormalized` and `performEdit`, which queues it for the processor like a GUI edit.
+- `analyze.*` (`AudioAnalysis`) reads the file off the main thread: sample peak, RMS, integrated loudness with BS.1770-4 gating, short-term max and loudness range, silences.
+- `mydaw-mcp` lists the commands as MCP tools (`transport.play` → `transport_play`) and passes calls through; it can also start MyDAW.
+
+### 4.18 Built-in chat (V4.2)
+
+- `ChatCenter` starts the user's Claude Code CLI (`ClaudeLocator`; MyDAW does not ship it) with `-p --input-format stream-json --output-format stream-json`, `--permission-prompt-tool stdio` (permission questions come back as control requests and show in the chat), `--mcp-config` pointing at the bundled relay, and `--resume` for the session. The working directory is the project folder, as sessions are stored per directory.
+- Optional settings add `--allowedTools`: `mcp__mydaw` (MyDAW without asking) and the file/command tools (Bash, Read, Edit, Write …). A setting change restarts the CLI at the next quiet moment.
+- Conversations are saved as JSON in `~/Library/Application Support/MyDAW/ChatHistory` (up to 200) and can be reopened; one from another project starts a new CLI session.
+- Layouts (`ChatLayout`): overlay, side panel (in `MainDAWView`'s HStack) and a floating window (`ChatWindowController`, sharing the plug-in window identifier so it stacks like plug-in windows). The input field's focus disables the play button's Space shortcut only in the main window.
+
 ## 5. Design decisions and lessons learned
 
 AVAudioEngine and plug-in pitfalls found while building v1.4–1.9, and how they were solved. Keep these in mind when changing the engine.
@@ -506,7 +534,7 @@ AUv3 app-extension instruments always run out of process (`.loadInProcess` has n
 - **AU plug-in windows**: the close button only hides the window, so the window (and the plug-in's view) stays in memory until the plug-in is removed or the project is closed.
 - **Track meter stalls**: in the case where all track meters stopped (while sound, master and FX were fine), the splitter taps were no longer called after a plug-in insert on an FX channel (a third-party reverb), and reinstalling them did not help. The root cause is unknown and a standalone test does not reproduce it. Track meters no longer use taps; they are measured inside the dry path's delay unit as it renders. If such a unit stops rendering, it is logged to `~/Library/Logs/MyDAW/MeterRecovery.log`.
 - **Instruments** (V4.0): AU instruments (`aumu`) only; VST3 instruments and music effects (`aumf`) are not supported. Multiple outputs arrive on child channels (`.instrumentOutput`). A channel's destination is MASTER or a bus, changed only while stopped. FX sends of channels going to a bus arrive early by the latency of the bus's inserts. Instruments are replaced only while stopped.
-- **MIDI editing** (V4.0): only pitch bend, modulation (CC1) and aftertouch (channel pressure) can be edited; other CCs, polyphonic pressure and program changes are saved and played but have no editor. No editing of MIDI clips through a time range (Cmd-drag), no undo of an SMF import, no SMF export. One tempo and one meter per project (1–16 over 4 or 8), with no changes during a song.
+- **MIDI editing** (V4.0): only pitch bend, modulation (CC1) and aftertouch (channel pressure) can be edited; other CCs, polyphonic pressure and program changes are saved and played but have no editor. No editing of MIDI clips through a time range (Cmd-drag), no undo of an SMF import; SMF export only through external control (`midiclip.export_smf`, V4.2). One tempo and one meter per project (1–16 over 4 or 8), with no changes during a song.
 - **MIDI recording timing** (V4.0): the correction comes from the output and master plug-in latency (there is no manual offset). Keyboard thru sounds at the start of the next render cycle (jitter of one buffer).
 - **Input monitoring latency**: depends on buffer size (about 25–30 ms round trip at 48 kHz / 512 frames). Use 128–256 for guitar. Using the interface's direct monitoring at the same time makes the signal sound doubled.
 - **Graph changes while playing**: inserting, removing, reordering and copying plug-ins is only allowed while stopped.
@@ -518,6 +546,7 @@ AUv3 app-extension instruments always run out of process (`.loadInProcess` has n
 - **Plug-ins turned off**: a plug-in keeps running while off, so the CPU load does not go down. Its pass-through is delayed by its latency (up to 1 s; a longer latency is out of time while off). If a plug-in changes its latency, the delay is updated at the next on/off or rewiring.
 - **Edits during playback**: the renderer re-reads from two blocks past the playhead (about 0.1–0.2 s ahead), so an edit is heard that much later.
 - **Read-ahead and the disk**: about 4 s per track is read ahead. If the disk cannot keep up, silence plays and the stop logs it (`[Playback] … render cycles found no audio read ahead`).
+- **External control** (V4.2): no commands to create, open, close or save-as projects (they involve dialogs and the sample-rate relaunch) or to change audio devices; `analyze.*` measures sample peak, not true peak; MIDI CC lanes other than CC1, swing and strip-silence are not available as commands. The chat needs Claude Code and a Claude plan; other AIs are not supported yet.
 
 ---
 

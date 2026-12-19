@@ -1019,6 +1019,56 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
         }
     }
 
+    // MARK: External control
+
+    /// The live Audio Unit of an AU plug-in or instrument (nil for VST3 and
+    /// while it is being built).
+    func controlAudioUnit(for pluginID: UUID) -> AUAudioUnit? {
+        guard pluginDescriptors[pluginID]?.kind != .vst3,
+              let unit = pluginAudioUnits[pluginID]?.auAudioUnit,
+              !(unit is VST3AudioUnit) else { return nil }
+        return unit
+    }
+
+    func controlVST3Instance(for pluginID: UUID) -> VST3NativeInstance? {
+        vst3Instances[pluginID]
+    }
+
+    func controlStateData(for pluginID: UUID) -> Data? {
+        currentStateData(for: pluginID)
+    }
+
+    /// Applies a state taken by `controlStateData`; false when it does not fit.
+    func controlRestoreState(_ data: Data, for pluginID: UUID) -> Bool {
+        if let instance = vst3Instances[pluginID] {
+            guard instance.restoreState(data) else { return false }
+            savedPluginStates[pluginID] = data
+            return true
+        }
+        guard let unit = controlAudioUnit(for: pluginID),
+              let state = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: Any] else {
+            return false
+        }
+        let applied = guardedEngineCall("restore state of \(unit.audioUnitName ?? "plug-in")") {
+            unit.fullStateForDocument = state
+        }
+        if applied { savedPluginStates[pluginID] = data }
+        return applied
+    }
+
+    var controlOpenPluginWindowIDs: Set<UUID> {
+        Set(pluginWindows.compactMap { $0.value.isVisible ? $0.key : nil })
+    }
+
+    func controlClosePluginUI(pluginID: UUID) {
+        if pluginDescriptors[pluginID]?.kind == .vst3 {
+            closePluginWindow(pluginID: pluginID)
+        } else {
+            // As the AU window's close button: hidden, kept for the next open.
+            pluginWindows[pluginID]?.orderOut(nil)
+        }
+    }
+
     /// A plug-in's state as `capturePluginStates` stores it, or the saved
     /// one when it has no live instance.
     private func currentStateData(for pluginID: UUID) -> Data? {

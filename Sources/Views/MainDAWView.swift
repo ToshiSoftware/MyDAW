@@ -7,6 +7,8 @@ public struct MainDAWView: View {
     /// Current height of the tracks area, which the mixer may take from
     /// down to `minimumArrangerHeight` when it is resized upward.
     @State private var arrangerHeight: CGFloat = 0
+    /// The chat overlay starts below the transport bar.
+    @State private var transportBarHeight: CGFloat = 44
 
     static let minimumArrangerHeight: CGFloat = 180
 
@@ -22,8 +24,15 @@ public struct MainDAWView: View {
                 projectState: projectState
             )
             .environmentObject(projectState.timelineGeometry)
+            .background(GeometryReader { geometry in
+                Color.clear
+                    .onAppear { transportBarHeight = geometry.size.height }
+                    .onChange(of: geometry.size.height) { transportBarHeight = $0 }
+            })
 
-            // 2. Center Arranger & Tracks View
+            // 2. Center Arranger & Tracks View (and the chat as a side panel)
+            HStack(spacing: 0) {
+            VStack(spacing: 0) {
             ArrangerView(
                 projectState: projectState,
                 audioEngine: projectState.audioEngine
@@ -42,6 +51,9 @@ public struct MainDAWView: View {
                 growthLimit: Double(max(0, arrangerHeight - Self.minimumArrangerHeight))
             )
                 .layoutPriority(1)
+            }
+            ChatOverlayHost(chat: ChatCenter.shared, layout: .docked)
+            }
 
             // 3. Bottom Status Bar
             HStack(spacing: 16) {
@@ -161,6 +173,11 @@ public struct MainDAWView: View {
                     }
                 )
             }
+        }
+        // The built-in chat, over the right side below the transport bar.
+        .overlay(alignment: .topTrailing) {
+            ChatOverlayHost(chat: ChatCenter.shared, layout: .overlay)
+                .padding(.top, transportBarHeight)
         }
         // SwiftUI registers tooltip areas when the layout changes. Removing a
         // full-window overlay (start screen, plug-in scan log) leaves the

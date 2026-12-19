@@ -24,6 +24,16 @@ private func myDAWVST3SetResizeCallback(_ instance: UnsafeMutableRawPointer?, _ 
 private func myDAWVST3RemoveEditor(_ instance: UnsafeMutableRawPointer?)
 @_silgen_name("MyDAWVST3Destroy")
 private func myDAWVST3Destroy(_ instance: UnsafeMutableRawPointer?)
+@_silgen_name("MyDAWVST3GetParameterCount")
+private func myDAWVST3GetParameterCount(_ instance: UnsafeMutableRawPointer?) -> Int32
+@_silgen_name("MyDAWVST3GetParameterInfo")
+private func myDAWVST3GetParameterInfo(_ instance: UnsafeMutableRawPointer?, _ index: Int32, _ paramID: UnsafeMutablePointer<UInt32>, _ title: UnsafeMutablePointer<CChar>, _ titleSize: Int32, _ units: UnsafeMutablePointer<CChar>, _ unitsSize: Int32, _ stepCount: UnsafeMutablePointer<Int32>, _ defaultNormalized: UnsafeMutablePointer<Double>, _ flags: UnsafeMutablePointer<Int32>) -> Int32
+@_silgen_name("MyDAWVST3GetParamNormalized")
+private func myDAWVST3GetParamNormalized(_ instance: UnsafeMutableRawPointer?, _ paramID: UInt32) -> Double
+@_silgen_name("MyDAWVST3SetParamNormalized")
+private func myDAWVST3SetParamNormalized(_ instance: UnsafeMutableRawPointer?, _ paramID: UInt32, _ value: Double) -> Int32
+@_silgen_name("MyDAWVST3ParamToString")
+private func myDAWVST3ParamToString(_ instance: UnsafeMutableRawPointer?, _ paramID: UInt32, _ normalized: Double, _ text: UnsafeMutablePointer<CChar>, _ textSize: Int32) -> Int32
 
 public final class VST3NativeInstance: @unchecked Sendable {
     private var handle: UnsafeMutableRawPointer?
@@ -138,6 +148,57 @@ public final class VST3NativeInstance: @unchecked Sendable {
 
     public func removeEditor() {
         myDAWVST3RemoveEditor(handle)
+    }
+
+    // MARK: Parameters (external control; main thread)
+
+    public struct ParameterInfo {
+        public let id: UInt32
+        public let title: String
+        public let units: String
+        /// 0: continuous; n: n + 1 discrete values.
+        public let stepCount: Int
+        public let defaultNormalized: Double
+        public let flags: Int32
+
+        /// kIsReadOnly, kIsHidden (ParameterInfo::ParameterFlags).
+        public var isReadOnly: Bool { flags & (1 << 1) != 0 }
+        public var isHidden: Bool { flags & (1 << 4) != 0 }
+        public var isBypass: Bool { flags & (1 << 16) != 0 }
+    }
+
+    public func parameters() -> [ParameterInfo] {
+        guard let handle else { return [] }
+        let count = Int(myDAWVST3GetParameterCount(handle))
+        var result: [ParameterInfo] = []
+        var title = [CChar](repeating: 0, count: 512)
+        var units = [CChar](repeating: 0, count: 128)
+        for index in 0..<count {
+            var id: UInt32 = 0
+            var steps: Int32 = 0
+            var defaultValue = 0.0
+            var flags: Int32 = 0
+            guard myDAWVST3GetParameterInfo(handle, Int32(index), &id, &title, Int32(title.count), &units, Int32(units.count),
+                                            &steps, &defaultValue, &flags) == 0 else { continue }
+            result.append(ParameterInfo(id: id, title: String(cString: title), units: String(cString: units),
+                                        stepCount: Int(steps), defaultNormalized: defaultValue, flags: flags))
+        }
+        return result
+    }
+
+    public func normalizedValue(of id: UInt32) -> Double {
+        myDAWVST3GetParamNormalized(handle, id)
+    }
+
+    @discardableResult
+    public func setNormalizedValue(_ value: Double, of id: UInt32) -> Bool {
+        myDAWVST3SetParamNormalized(handle, id, value) == 0
+    }
+
+    public func displayText(of id: UInt32, normalized: Double) -> String? {
+        var text = [CChar](repeating: 0, count: 256)
+        guard myDAWVST3ParamToString(handle, id, normalized, &text, Int32(text.count)) == 0 else { return nil }
+        return String(cString: text)
     }
 
     deinit {

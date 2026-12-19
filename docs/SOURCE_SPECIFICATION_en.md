@@ -1,6 +1,6 @@
-# MyDAW Source Code Specification (v4.1)
+# MyDAW Source Code Specification (v4.2)
 
-> Version covered: **4.1** (as of 2026-12-18) / Japanese edition: [SOURCE_SPECIFICATION_jp.md](SOURCE_SPECIFICATION_jp.md)
+> Version covered: **4.2** (as of 2026-12-19) / Japanese edition: [SOURCE_SPECIFICATION_jp.md](SOURCE_SPECIFICATION_jp.md)
 > System structure, signal paths and design decisions: [PROJECT_ANALYSIS_en.md](PROJECT_ANALYSIS_en.md)
 
 For every file under `Sources/` and `VST3Host/` (except the built-in effects in `Sources/BuiltIn`, which are copied from MyPlugIn and only summarised in section 3), this document describes responsibilities, types, the contracts of the main properties and methods, threading assumptions and side effects. Private methods are listed only where they are needed to follow the processing flow.
@@ -589,6 +589,7 @@ CMake (`VST3Host/CMakeLists.txt`) builds the static library `MyDAWVST3Bridge`, w
 | `MyDAWVST3GetState` / `SetState` | Save/restore component state (restore also calls the controller's `setComponentState`) |
 | `MyDAWVST3AttachEditor` / `GetEditorSize` / `SetResizeCallback` / `RemoveEditor` | NSView editor attachment and size tracking |
 | `MyDAWVST3GetLatencySamples` | Processing latency |
+| `MyDAWVST3GetParameterCount` / `GetParameterInfo` / `GetParamNormalized` / `SetParamNormalized` / `ParamToString` | Parameters for external control (V4.2): info from `IEditController` (title and unit converted from UTF-16), values 0–1; a set also calls the component handler's `performEdit`, so the processor gets it like a GUI edit |
 | `MyDAWVST3Destroy` | Stops processing, clears the handler, releases editor, component and module (module release runs `bundleExit`) |
 
 `MyDAWVST3ComponentHandler`: collects the GUI's `performEdit` calls per parameter ID; the audio thread takes them with `try_lock` and fills `ParameterChanges` (it never waits).
@@ -614,3 +615,74 @@ CMake (`VST3Host/CMakeLists.txt`) builds the static library `MyDAWVST3Bridge`, w
 2. After the sheet closes, `ProjectState.promptRestartForAudioSettings` asks to save and restart (no Cancel).
 3. `relaunch(projectURL:sampleRate:)` stops the audio (leaving the devices as they are) and starts a new process with `open -n` → the new process takes over the original settings, sets the default devices and the sample rate, then builds its engine → `MainDAWView` posts the notification and opens the `.mydaw` passed as an argument → the old process quits on the notification.
 4. Opening a project at another rate relaunches the same way from `prepareSampleRate`.
+
+---
+
+## 7. External control and chat (V4.2)
+
+Design and the full command list: [AI_CONTROL_PLAN_en.md](AI_CONTROL_PLAN_en.md) and [AI_CHAT_PLAN_en.md](AI_CHAT_PLAN_en.md). `system.describe` (or `mydaw-mcp list`) prints every command with its parameters.
+
+### `Sources/Control/ControlProtocol.swift`
+- `ControlProtocol`: socket path (`~/Library/Application Support/MyDAW/control.sock`), JSON-RPC 2.0 framing (one JSON object per line).
+- `ControlError`: `reason` (`NO_PROJECT`, `NOT_FOUND`, `INVALID_PARAMS`, `ENGINE_RUNNING`, `RECORDING`, `NEEDS_CONFIRMATION`, `BUSY`, `DISABLED`, `METHOD_NOT_FOUND`, `PARSE_ERROR`, `INTERNAL`), `message`, optional `data`.
+- `ControlParams`: typed accessors (`string`, `requiredString`, `int`, `double`, `bool`, `object`, `array` …) that throw `INVALID_PARAMS`.
+
+### `Sources/Control/ControlServer.swift`
+- `ControlServer` (`@unchecked Sendable`): a Unix domain socket (mode 0600) with `DispatchSource` readers on one serial queue. Each complete line goes to `onLine` on the main queue in arrival order; replies are written back on the same connection. `ServerError.alreadyRunning` when another MyDAW answers on the socket.
+
+### `Sources/Control/CommandRegistry.swift`
+- `ControlCommandAttributes`: `mutating`, `destructive` (needs `confirm: true`, else `NEEDS_CONFIRMATION`), `stoppedOnly`, `longRunning`, `needsProject`, `core` (listed first for AI clients).
+- `ControlCommand`: name, description, parameter schema, attributes, handler `(ControlContext) throws -> Any`.
+- `CommandRegistry`: `register`, `enqueue` (a line from the socket), `run(_:params:state:)` (also used by `batch`). Runs one request at a time; answers `BUSY` while the user drags (mutating commands) and while `state.isExportingMasterMix` (mutating and `transport.*`).
+
+### `Sources/Control/ControlCenter.swift`
+- `ControlCenter` (`@MainActor`, `ObservableObject`, singleton): `isEnabled` (UserDefaults), `setEnabled`, `startServer` (retries every 1 s, up to 30 times, on `alreadyRunning`), `shutdown` (called on quit and before a relaunch), `serverError`, `claudeCodeRegistrationCommand`, `relayURL`.
+- `ControlActivity`: the AI lamp's lit state and the last commands (shown in the lamp's popover).
+- `ControlLog`: `~/Library/Logs/MyDAW/Control.log` (trimmed past 1 MB).
+
+### `Sources/Control/ControlReferences.swift`
+- `ControlUnits`: positions (`"bar:beat:tick"`, quarter-note beats, `{sec|beat|tick|bbt}`) ↔ seconds / beats / ticks with the project's meter; lengths (`"1/8"`, `"1/16t"`, `"1/4."`, beats, `{tick}`); pitch names (C3 = 60).
+- `ControlReferences`: finds tracks (ID, 1-based arranger index, name), FX channels and folders.
+
+### `Sources/Control/StateSerializer.swift`
+- The project as JSON for `project.get_state` and the list commands (small summary; `full` adds clips and plug-ins).
+
+### `Sources/Control/AudioAnalysis.swift`
+- `AudioAnalysis.analyze(url:start:duration:)`: sample peak, RMS, integrated loudness (BS.1770-4: K-weighting, 400 ms blocks with 75 % overlap, −70 LUFS absolute and −10 LU relative gates), short-term maximum (3 s windows), loudness range, silences (≥ 0.5 s below −60 dBFS). Runs in `Task.detached`.
+
+### `Sources/Control/Commands/`
+One `enum` per domain with `register(in:)`; `ControlCommands.registerAll` registers them all.
+
+| File | Commands |
+| --- | --- |
+| `ControlCommands.swift` | `system.describe` / `list_commands` / `ping`, `batch` (several commands as one Undo step; `atomic` rolls back on failure) |
+| `TransportCommands.swift` | `transport.play` / `stop` / `locate` / `get`, `project.get_state` / `save`, `selection.get` |
+| `TrackCommands.swift` | `track.*`, `folder.*`, `bus.*`, `fx.*`, `send.set`, `mixer.get` / `get_levels`, `master.set_volume` |
+| `ClipCommands.swift` | `clip.*` (import_audio, move, trim, split, delete, duplicate, set, normalize, reverse), `range.*`, `edit.undo` / `redo` / `can_undo` |
+| `MIDICommands.swift` | `midiclip.*` (create, move, trim, split, delete, duplicate, set_mute, import_smf), `midi.*` (notes: get, add, set, edit, delete, transpose, quantize, set_velocity, set_length, drum_map) |
+| `SettingsCommands.swift` | `project.set_tempo` / `set_meter` / `set_song_range` / `set_punch_range`, `transport.set_metronome` / `set_record_options` |
+| `PluginCommands.swift` | `plugin.*` (list_available, list, insert, remove, move, set_enabled, open_ui, close_ui, list_params, get_param, set_param, list_presets, load_preset, get_state, set_state) |
+| `AutomationCommands.swift` | `automation.get` / `set_enabled` / `set_points` / `add_points` / `delete_points` |
+| `ExportCommands.swift` | `export.mix` (background job) / `status` / `cancel`, `transport.record`, `audio.get_devices` |
+| `AnalyzeViewCommands.swift` | `analyze.file` / `clip`, `view.open_piano_roll` / `show_panel` / `zoom` / `screenshot`, `midiclip.export_smf` |
+
+### Existing code changed for external control
+- `ProjectState`: `clipEditHoldDepth` (while > 0, `endClipEdit` keeps the edit open, so a batch is one Undo step), `undoStepCount`, `saveProject(onError:)` (reports instead of showing an alert), `relaunch` shuts down `ChatCenter` and `ControlCenter` before starting the child; `managedRecordingURL` / `convertedRecordingURL` are internal.
+- `ProjectState+Control.swift` (new): `control…` methods that do what the UI does without dialogs or selection changes (adding tracks, folders, FX channels and buses, instruments, mute/solo/volume/pan, importing audio as one Undo step, volume automation updates).
+- `ProjectState+Editing`: `normalizeGain(of:)` and `reverseAudio(of:)` for a single clip.
+- `AudioEngineManager`: `controlAudioUnit(for:)`, `controlVST3Instance(for:)`, `controlStateData(for:)`, `controlRestoreState(_:for:)`, `controlOpenPluginWindowIDs`, `controlClosePluginUI(pluginID:)`.
+- `VST3NativeInstance`: `ParameterInfo`, `parameters()`, `normalizedValue(of:)`, `setNormalizedValue(_:of:)`, `displayText(of:normalized:)`.
+- `TransportBarView`: the AI lamp (`ControlLampView`, popover with recent commands), the chat button, and the External Control (AI) section of Settings.
+
+### `Sources/Chat/`
+- `ClaudeLocator`: finds the `claude` executable (PATH from the login shell, the native installer, VS Code extension bundles); `shellEnvironment`.
+- `ClaudeProcess`: one CLI run in stream-json mode. `Options` (executable, working directory, MCP config, appended system prompt, resume session, permission mode, `allowedTools`). Reads stdout off the main thread and hands decoded messages over in batches; `start`, `send(_:)` (user messages and control responses to permission requests), `stop`, `kill`.
+- `ChatCenter` (`@MainActor`, singleton): items, `isResponding`, model, usage and cost, `draft`, `layout` (`ChatLayout`, UserDefaults `MyDAW.chatLayout`), `isVisible`; `sendDraft`, `interrupt`, `newConversation`, history (`refreshHistory`, `openConversation`, `deleteConversation`); permission answers; auto-allow settings (`MyDAW.chatAutoAllowMyDAW`, `MyDAW.chatAutoAllowAll`) restart the CLI. The CLI runs in the project folder.
+- `ChatHistory`: one JSON file per conversation in `~/Library/Application Support/MyDAW/ChatHistory` (at most 200).
+- `ChatPanelView`: header (text size, history, layout menu, new conversation, close), the conversation (`ChatItemView`, `ToolCallView`, `PermissionView`), the input (`ChatTextView` on an `NSTextView`: Enter sends, Shift/Option-Enter breaks the line; `ChatInputScrollView` keeps it as wide as the view so lines wrap) and the footer. `ChatOverlayHost` shows it as the overlay or the side panel; `ChatButtonView` is the transport bar button (⇧⌘C).
+- `ChatWindowController`: the floating window (frame autosaved as `MyDAW.ChatWindow`; plug-in window identifier, so `AudioEngineManager.setPluginWindowsFloating` stacks it).
+- `MainDAWView`: the side panel sits in an HStack beside the arranger and mixer; the overlay in `.overlay(alignment: .topTrailing)` below the transport bar.
+
+### `Tools/mydaw-mcp/`
+- `main.swift`: CLI mode (`ping`, `list`, `call`, `state`) and `MyDAWConnection` (socket client).
+- `MCPServer.swift`: MCP over stdio (initialize, tools/list from `system.describe`, tools/call → JSON-RPC); `Launcher` starts the MyDAW.app it sits in when MyDAW is not running.

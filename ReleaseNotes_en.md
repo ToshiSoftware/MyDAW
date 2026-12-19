@@ -6,7 +6,16 @@ Download: [Releases](https://github.com/ToshiSoftware/MyDAW/releases) (`MyDAW.zi
 
 Release dates before 4.0 are estimated from the development records.
 
-## Changes in 4.1 (Latest)
+## Changes in 4.2 (Latest)
+
+Released: 2026-12-19
+
+- New: a chat with Claude, the AI, built into MyDAW. Click the chat button at the right end of the transport bar (⇧⌘C) and ask in plain words, for example "Put test.wav on Audio 1 at bar 9" or "Set the tempo to 100", and Claude operates MyDAW. It uses Claude Code with your own Claude plan (Pro, Max, Team or Enterprise); MyDAW charges nothing. The chat can be shown over the window, as a panel at its right or as a separate window. Past conversations are kept, and the text size can be changed.
+- New: external control. With **Accept commands from AI and other programs** turned on in Settings (off at first), Claude and other programs on this Mac can operate almost every MyDAW function: tracks, the mixer, audio and MIDI clips, notes, tempo and time signature, plug-ins and their settings, volume automation, export, and loudness measurement. An **AI** lamp in the transport bar lights while commands arrive. MyDAW shows no dialogs for these commands; Claude asks you in the chat before anything hard to undo. Clip, MIDI and automation edits can be undone with ⌘Z.
+- Claude Code in Terminal or VS Code can also operate MyDAW: copy the registration command in Settings and run it once in Terminal.
+- The operation manual has a new chapter 18, "Operating MyDAW with AI (Claude chat)".
+
+## Changes in 4.1
 
 Released: 2026-12-18
 

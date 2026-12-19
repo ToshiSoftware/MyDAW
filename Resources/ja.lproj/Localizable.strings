@@ -436,3 +436,61 @@
 "Check your internet connection and try again, or look at the release page." = "インターネットへの接続を確かめてもう一度試すか、リリースのページを見てください。";
 "Open Release Page" = "リリースのページを開く";
 "Release Notes" = "リリースノート";
+
+/* External control (AI) */
+"External Control (AI)" = "外部操作（AI）";
+"Accept commands from AI and other programs" = "AI などのプログラムからの操作を受け付ける";
+"Lets AI assistants such as Claude operate MyDAW. Commands come only from programs on this Mac. The AI lamp in the transport bar lights while commands arrive." = "Claude などの AI アシスタントから MyDAW を操作できるようにします。操作を受け付けるのはこの Mac のプログラムからだけです。操作を受けている間、トランスポートバーの AI ランプが点灯します。";
+"External control is on. Click to see recent commands." = "外部操作が ON です。クリックすると最近の操作を表示します。";
+"Recent External Commands" = "最近の外部操作";
+"No commands yet." = "まだ操作はありません。";
+"Copy Command for Claude Code" = "Claude Code 用の登録コマンドをコピー";
+"Copied. Paste it in Terminal." = "コピーしました。ターミナルに貼り付けてください。";
+
+/* Built-in chat */
+"Chat with Claude (⇧⌘C)" = "Claude とチャット（⇧⌘C）";
+"New Conversation" = "新しい会話";
+"Close Chat" = "チャットを閉じる";
+"External control is off, so Claude cannot operate MyDAW. You can still talk." = "外部操作が OFF なので、Claude は MyDAW を操作できません。会話はできます。";
+"Turn On External Control" = "外部操作を ON にする";
+"Claude Code is needed" = "Claude Code が必要です";
+"The chat uses Claude Code with your Claude plan (Pro, Max, Team or Enterprise). Install Claude Code, sign in once, then press Check Again." = "チャットは、お使いの Claude のプラン（Pro、Max、Team、Enterprise）で Claude Code を使います。Claude Code を入れて一度ログインしてから、「もう一度確認」を押してください。";
+"In Terminal:" = "ターミナルで：";
+"The Claude Code extension for VS Code also works." = "VS Code の Claude Code 拡張機能でも使えます。";
+"Open Terminal" = "ターミナルを開く";
+"Check Again" = "もう一度確認";
+"Ask Claude to do something in MyDAW, for example: \"Play from bar 5 to bar 7.\"" = "MyDAW での操作を Claude に頼んでみてください。例：「5 小節目から 7 小節目まで再生して」";
+"Usage of your Claude plan in this window" = "この期間の Claude のプランの使用量";
+"Thinking" = "考えている内容";
+"Claude wants to use %@" = "Claude が %@ を使おうとしています";
+"Allow" = "許可";
+"Always Allow in This Conversation" = "この会話では常に許可";
+"Deny" = "拒否";
+"Allowed" = "許可しました";
+"Always allowed in this conversation" = "この会話では常に許可しています";
+"Denied" = "拒否しました";
+"Message Claude (Enter to send, Shift+Enter for a new line)" = "Claude へのメッセージ（Enter で送信、Shift+Enter で改行）";
+"Stop" = "停止";
+"Send" = "送信";
+"The project changed, so a new conversation starts." = "プロジェクトが変わったので、新しい会話を始めます。";
+"Could not start Claude Code: %@" = "Claude Code を起動できませんでした：%@";
+"Claude Code stopped (status %lld)." = "Claude Code が止まりました（終了コード %lld）。";
+"Claude Code reported an error." = "Claude Code がエラーを返しました。";
+
+/* Chat: history and text size */
+"Smaller Text (⌘−)" = "文字を小さく (⌘−)";
+"Larger Text (⌘=)" = "文字を大きく (⌘=)";
+"Past Conversations" = "過去の会話";
+"No past conversations yet." = "過去の会話はまだありません。";
+"Delete from History" = "履歴から削除";
+"This conversation was in another project, so Claude starts afresh from here." = "この会話は別のプロジェクトで行われたため、ここから Claude は新しく始めます。";
+"Chat: operate MyDAW without asking" = "チャット：MyDAW の操作を確認せずに行う";
+"The built-in chat runs MyDAW commands without the Allow prompt. Other operations, such as editing files or running commands, still ask." = "内蔵チャットからの MyDAW の操作で「許可」の確認を出しません。ファイルの編集やコマンドの実行など、ほかの操作では従来どおり確認します。";
+"Chat: run commands and edit files without asking" = "チャット：コマンドの実行とファイルの編集も確認せずに行う";
+"The built-in chat also runs Terminal commands (Bash) and reads, writes and edits files without asking. Claude can then delete or overwrite files on this Mac on its own: turn this on only if you accept that." = "内蔵チャットが、ターミナルのコマンド（Bash）の実行や、ファイルの読み書き・編集も確認せずに行います。Claude が自分の判断でこの Mac のファイルを削除したり上書きしたりできるようになるため、それを承知のうえでオンにしてください。";
+"Overlay" = "オーバーレイ";
+"Side Panel" = "固定幅（右側）";
+"Floating Window" = "フローティングウインドウ";
+"Chat" = "チャット";
+"Chat Layout" = "チャットの表示方法";
+"Only needed to use MyDAW from Claude Code outside MyDAW (Terminal, VS Code and so on); the built-in chat does not need it. Copies the command that registers MyDAW with Claude Code: paste it in Terminal and run it once." = "MyDAW の外の Claude Code（ターミナルや VS Code など）から MyDAW を操作するときだけ使います。内蔵チャットには不要です。MyDAW を Claude Code に登録するコマンドをコピーするので、ターミナルに貼り付けて一度だけ実行してください。";

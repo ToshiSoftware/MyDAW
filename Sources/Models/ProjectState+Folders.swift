@@ -127,7 +127,7 @@ extension ProjectState {
 
     /// Index right after the last track of `folder` (or after its header when
     /// it has none).
-    private func endOfFolderIndex(_ folder: TrackFolder) -> Int {
+    func endOfFolderIndex(_ folder: TrackFolder) -> Int {
         guard var index = rows.firstIndex(where: { $0.id == folder.id }) else { return rows.count }
         index += 1
         while index < rows.count, rows[index].track?.folderID == folder.id {
@@ -163,7 +163,7 @@ extension ProjectState {
         insertNewFolder(at: index)
     }
 
-    private func insertNewFolder(at index: Int) {
+    func insertNewFolder(at index: Int) {
         let number = folders.count + 1
         let folder = TrackFolder(
             name: String(localized: "Folder \(number)"),

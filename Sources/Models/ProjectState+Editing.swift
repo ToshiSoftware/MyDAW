@@ -538,18 +538,23 @@ extension ProjectState {
     public func normalizeClips(trackId: UUID, clipId: UUID) {
         editMenuTargets(trackId: trackId, clipId: clipId) { clip in
             do {
-                // Measure the whole recording, including parts hidden by trimming.
-                let peak = try ClipAudioProcessing.peakAmplitude(
-                    of: clip.fileURL,
-                    sourceStartTime: 0.0,
-                    duration: max(clip.originalDuration, clip.sourceStartTime + clip.duration)
-                )
-                guard peak > 0 else { return }
-                clip.setGainDB(-20.0 * log10(Double(peak)))
+                try normalizeGain(of: clip)
             } catch {
                 print("Failed to normalize \(clip.fileURL.lastPathComponent): \(error)")
             }
         }
+    }
+
+    /// Normalize for one clip (also used by external control).
+    func normalizeGain(of clip: AudioClip) throws {
+        // Measure the whole recording, including parts hidden by trimming.
+        let peak = try ClipAudioProcessing.peakAmplitude(
+            of: clip.fileURL,
+            sourceStartTime: 0.0,
+            duration: max(clip.originalDuration, clip.sourceStartTime + clip.duration)
+        )
+        guard peak > 0 else { return }
+        clip.setGainDB(-20.0 * log10(Double(peak)))
     }
 
     /// Replaces each clip's audio with a reversed copy written next to the
@@ -557,35 +562,41 @@ extension ProjectState {
     /// in place, so Undo simply points the clip back at it.
     public func reverseClips(trackId: UUID, clipId: UUID) {
         editMenuTargets(trackId: trackId, clipId: clipId) { clip in
-            let trackName = tracks.first { $0.clips.contains { $0 === clip } }?.name ?? ""
-            let destination = RecordingFileName.nextURL(
-                in: audioEngine.recordingsDirectory,
-                stem: "Reverse_" + RecordingFileName.cleanTrackName(trackName)
-            )
             do {
-                try FileManager.default.createDirectory(
-                    at: audioEngine.recordingsDirectory,
-                    withIntermediateDirectories: true
-                )
-                try ClipAudioProcessing.writeReversed(
-                    from: clip.fileURL,
-                    sourceStartTime: clip.sourceStartTime,
-                    duration: clip.duration,
-                    to: destination
-                )
+                try reverseAudio(of: clip)
             } catch {
                 print("Failed to reverse \(clip.fileURL.lastPathComponent): \(error)")
-                return
             }
-            let fadeIn = (clip.fadeInDuration, clip.fadeInCurve)
-            let fadeOut = (clip.fadeOutDuration, clip.fadeOutCurve)
-            clip.setTrim(startTime: clip.startTime, sourceStartTime: 0.0, duration: clip.duration)
-            clip.replaceFile(with: destination)
-            clip.setFadeInDuration(fadeOut.0)
-            clip.fadeInCurve = fadeOut.1
-            clip.setFadeOutDuration(fadeIn.0)
-            clip.fadeOutCurve = fadeIn.1
         }
+    }
+
+    /// Reverse for one clip (also used by external control).
+    func reverseAudio(of clip: AudioClip) throws {
+        let trackName = tracks.first { $0.clips.contains { $0 === clip } }?.name ?? ""
+        let destination = RecordingFileName.nextURL(
+            in: audioEngine.recordingsDirectory,
+            stem: "Reverse_" + RecordingFileName.cleanTrackName(trackName)
+        )
+        do {
+            try FileManager.default.createDirectory(
+                at: audioEngine.recordingsDirectory,
+                withIntermediateDirectories: true
+            )
+            try ClipAudioProcessing.writeReversed(
+                from: clip.fileURL,
+                sourceStartTime: clip.sourceStartTime,
+                duration: clip.duration,
+                to: destination
+            )
+        }
+        let fadeIn = (clip.fadeInDuration, clip.fadeInCurve)
+        let fadeOut = (clip.fadeOutDuration, clip.fadeOutCurve)
+        clip.setTrim(startTime: clip.startTime, sourceStartTime: 0.0, duration: clip.duration)
+        clip.replaceFile(with: destination)
+        clip.setFadeInDuration(fadeOut.0)
+        clip.fadeInCurve = fadeOut.1
+        clip.setFadeOutDuration(fadeIn.0)
+        clip.fadeOutCurve = fadeIn.1
     }
 
     /// Removes runs of silence (every sample at or below the chosen level, as
