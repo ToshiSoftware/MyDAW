@@ -12,7 +12,7 @@ Released: 2026-12-18
 
 - MIDI clips can be made without recording: double-click an empty part of an instrument track to make an empty one-bar clip at that bar and open it in the piano roll. In the piano roll, double-clicking outside the clip (the shaded part) opens the clip there, or makes a new one.
 - The operation manual has a new "Installing" section in chapter 2. It explains step by step how to allow the app on first launch (System Settings > Privacy & Security > Open Anyway).
-- MyDAW > Check for Updates… looks for a newer version on GitHub. MyDAW also checks once a day at launch and speaks up only when a new version is out. The notice opens these release notes and the download page.
+- MyDAW > Check for Updates… looks for a newer version on GitHub. MyDAW also checks once a day at launch and, only when a new version is out, shows a notice on the main window while MyDAW is in front. The notice opens these release notes and the download page.
 
 ## Changes in 4.0
 

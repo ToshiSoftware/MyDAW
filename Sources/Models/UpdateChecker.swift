@@ -8,7 +8,10 @@ import AppKit
 /// installed: the user downloads MyDAW.zip from the page, as the first time.
 ///
 /// Besides the menu, MyDAW checks by itself once a day at launch and speaks
-/// up only when there is a newer version (no "latest" or error alerts).
+/// up only when there is a newer version (no "latest" or error alerts). That
+/// notice is a sheet on the main window, shown only while MyDAW is the active
+/// app: an app-modal alert raised behind another app sat unseen and blocked
+/// every action, quitting included (2026-12-19).
 ///
 /// Testing: the default UpdateCheckTestVersion stands in for the app's own
 /// version, and while it is set the launch check runs at every launch:
@@ -67,7 +70,7 @@ enum UpdateChecker {
             UserDefaults.standard.set(Date(), forKey: lastCheckKey)
             switch result {
             case .success(let release):
-                showResult(release, quietIfLatest: false)
+                showResult(release)
             case .failure(let error):
                 showFailure(error)
             }
@@ -92,16 +95,62 @@ enum UpdateChecker {
             // A failed check (offline) is tried again at the next launch.
             guard case .success(let release) = result else { return }
             UserDefaults.standard.set(Date(), forKey: lastCheckKey)
-            await waitUntilNoModalWindow()
-            showResult(release, quietIfLatest: true)
+            let latest = version(of: release)
+            guard isNewer(latest, than: currentVersion) else { return }
+            guard let window = await waitForMainWindowReady() else { return }
+            showNewVersionSheet(release, on: window)
         }
     }
 
-    /// Waits while a save panel, alert or other modal session is up, so the
-    /// notice does not land on top of it.
-    private static func waitUntilNoModalWindow() async {
-        while NSApp.modalWindow != nil {
+    /// The main window (its title starts with "MyDAW - "; plug-in windows'
+    /// titles do not).
+    private static var mainWindow: NSWindow? {
+        NSApp.windows.first { $0.title.hasPrefix("MyDAW - ") && $0.isVisible }
+    }
+
+    /// Waits until MyDAW is the active app, no modal session (save panel,
+    /// alert) is running and the main window has no sheet, so the notice is
+    /// seen and does not land on top of something else. Nil if the main
+    /// window is gone.
+    private static func waitForMainWindowReady() async -> NSWindow? {
+        while true {
+            guard let window = mainWindow else { return nil }
+            if NSApp.isActive && NSApp.modalWindow == nil && window.attachedSheet == nil {
+                return window
+            }
             try? await Task.sleep(nanoseconds: 2_000_000_000)
+        }
+    }
+
+    private static func version(of release: Release) -> String {
+        release.tagName.hasPrefix("v") ? String(release.tagName.dropFirst()) : release.tagName
+    }
+
+    private static func newVersionAlert(_ release: Release) -> NSAlert {
+        let alert = NSAlert()
+        alert.messageText = String(localized: "A new version of MyDAW is available.")
+        alert.informativeText = String(localized: "Latest version: \(version(of: release))\nYour version: \(currentVersion)")
+            + "\n\n" + String(localized: "Download MyDAW.zip from the release page and replace the app with it. Your projects and settings are kept.")
+        alert.addButton(withTitle: String(localized: "Open Download Page"))
+        alert.addButton(withTitle: String(localized: "Release Notes"))
+        alert.addButton(withTitle: String(localized: "Later"))
+        return alert
+    }
+
+    /// The launch notice as a sheet. Release Notes opens the page and shows
+    /// the sheet again, so the download page can still be opened after reading.
+    private static func showNewVersionSheet(_ release: Release, on window: NSWindow) {
+        newVersionAlert(release).beginSheetModal(for: window) { response in
+            if response == .alertFirstButtonReturn {
+                NSWorkspace.shared.open(release.htmlURL)
+            } else if response == .alertSecondButtonReturn {
+                NSWorkspace.shared.open(releaseNotesPage)
+                DispatchQueue.main.async {
+                    if window.isVisible && window.attachedSheet == nil {
+                        showNewVersionSheet(release, on: window)
+                    }
+                }
+            }
         }
     }
 
@@ -144,17 +193,12 @@ enum UpdateChecker {
         return false
     }
 
-    private static func showResult(_ release: Release, quietIfLatest: Bool) {
-        let latest = release.tagName.hasPrefix("v") ? String(release.tagName.dropFirst()) : release.tagName
+    /// The menu command's answer: an alert, as the user has just asked.
+    private static func showResult(_ release: Release) {
+        let latest = version(of: release)
         let current = currentVersion
-        let alert = NSAlert()
         if isNewer(latest, than: current) {
-            alert.messageText = String(localized: "A new version of MyDAW is available.")
-            alert.informativeText = String(localized: "Latest version: \(latest)\nYour version: \(current)")
-                + "\n\n" + String(localized: "Download MyDAW.zip from the release page and replace the app with it. Your projects and settings are kept.")
-            alert.addButton(withTitle: String(localized: "Open Download Page"))
-            alert.addButton(withTitle: String(localized: "Release Notes"))
-            alert.addButton(withTitle: String(localized: "Later"))
+            let alert = newVersionAlert(release)
             // Release Notes opens the page and keeps the notice up, so the
             // download page can still be opened after reading them.
             while true {
@@ -167,7 +211,8 @@ enum UpdateChecker {
                 }
                 break
             }
-        } else if !quietIfLatest {
+        } else {
+            let alert = NSAlert()
             alert.messageText = String(localized: "You are using the latest version.")
             alert.informativeText = String(localized: "MyDAW \(current) is the latest version.")
             alert.addButton(withTitle: String(localized: "OK"))
