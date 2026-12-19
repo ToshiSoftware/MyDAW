@@ -22,9 +22,9 @@ SAMPLE_SONGS=(
     "BalloonAdventure_SHORT|13 tracks, Guitar Instrumental"
 )
 
-# The "Changes in X.Y:" section of the release notes comes from ReleaseNotes_en.md:
-# its first "## Changes in X.Y (Latest)" list. ReleaseNotes_{en,jp}.md hold every
-# version's changes, newest first, and are linked from the notes and from Check for Updates.
+# The release notes link to ReleaseNotes_{en,jp}.md, which hold every version's changes,
+# newest first (also opened from Check for Updates); the changes are not copied here.
+# The first "## Changes in X.Y (Latest)" heading of ReleaseNotes_en.md must match the version.
 if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
     echo "make-release: commit your changes first" >&2
     exit 1
@@ -44,21 +44,12 @@ NOTES="MyDAW $VERSION for Apple Silicon Macs (macOS 13 or later):
 The app is not notarized: after unzipping, allow it in System Settings > Privacy & Security (Open Anyway).
 Manuals: OperationManual_en.pdf (English) / OperationManual_jp.pdf (Japanese), attached below."
 
-CHANGES_HEADING=$(grep -m1 '^## Changes in ' ReleaseNotes_en.md | sed 's/^## //; s/ (Latest)$//')
-CHANGES_LIST=$(awk '/^## / {if (on) exit; if (/^## Changes in /) on=1; next} on && /^- /' ReleaseNotes_en.md)
-if [ -z "$CHANGES_LIST" ]; then
-    echo "make-release: no \"## Changes in\" list in ReleaseNotes_en.md" >&2
-    exit 1
-fi
-if [ "$CHANGES_HEADING" != "Changes in ${VERSION%.*.*}" ]; then
-    echo "make-release: ReleaseNotes_en.md says \"$CHANGES_HEADING\" but the version is $VERSION" >&2
+LATEST_HEADING=$(grep -m1 '^## Changes in ' ReleaseNotes_en.md | sed 's/^## //; s/ (Latest)$//')
+if [ "$LATEST_HEADING" != "Changes in ${VERSION%.*.*}" ]; then
+    echo "make-release: ReleaseNotes_en.md says \"$LATEST_HEADING\" but the version is $VERSION" >&2
     exit 1
 fi
 NOTES="$NOTES
-
-$CHANGES_HEADING:
-
-$CHANGES_LIST
 
 Release notes: [English](https://github.com/ToshiSoftware/MyDAW/blob/main/ReleaseNotes_en.md) / [日本語](https://github.com/ToshiSoftware/MyDAW/blob/main/ReleaseNotes_jp.md)"
 
