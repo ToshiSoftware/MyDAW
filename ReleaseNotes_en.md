@@ -1,0 +1,95 @@
+# MyDAW Release Notes
+
+[日本語](ReleaseNotes_jp.md)
+
+Download: [Releases](https://github.com/ToshiSoftware/MyDAW/releases) (`MyDAW.zip`)
+
+Release dates before 4.0 are estimated from the development records.
+
+## Changes in 4.1 (Latest)
+
+Released: 2026-12-18
+
+- MIDI clips can be made without recording: double-click an empty part of an instrument track to make an empty one-bar clip at that bar and open it in the piano roll. In the piano roll, double-clicking outside the clip (the shaded part) opens the clip there, or makes a new one.
+- The operation manual has a new "Installing" section in chapter 2. It explains step by step how to allow the app on first launch (System Settings > Privacy & Security > Open Anyway).
+- MyDAW > Check for Updates… looks for a newer version on GitHub. MyDAW also checks once a day at launch and speaks up only when a new version is out. The notice opens these release notes and the download page.
+
+## Changes in 4.0
+
+Released: 2026-11-10
+
+**MIDI and instruments**
+- Instrument tracks: choose an Audio Unit instrument and play it. Its settings are saved in the project.
+- Play and record from a MIDI keyboard. Each armed instrument track records into a new MIDI clip, also together with audio tracks. A transport button switches between overdub and replace.
+- Import Standard MIDI Files (File menu, or drop one on a lane).
+- MIDI clip editing: select, move or copy (also to other instrument tracks), trim both edges, mute, duplicate, split, delete, cut / copy / paste and merge clips. Undo and redo cover all of it.
+- Piano roll: double-click a MIDI clip to open it in the bottom panel. Pencil, eraser and arrow tools, a velocity lane and lanes for pitch bend, modulation and aftertouch.
+- Quantize and adjustments in the piano roll for the selected notes: start / end quantize, length and velocity adjustment, transpose, octave shift and swing (random variation of velocity and start).
+- Instruments with several outputs can give each output its own mixer channel; those channels can be hidden and shown.
+- For drum instruments the piano roll can group its rows by drum instead of the keyboard (using a drum map).
+- The status bar shows the MIDI devices being received, each with a light that shows while MIDI arrives.
+
+**Mixer and editing**
+- Buses, and an output destination menu under every fader.
+- Volume automation: [A] in a track header or on MASTER shows a blue line; add dots to draw the level. It works as a gain apart from the fader and is included in exports. The MASTER automation lane folds with its triangle button.
+- Time signatures: one per project, 1–16 over 4 or 8. The ruler, snap, metronome, MIDI recording, the piano roll and plug-ins follow it. Older projects open in 4/4.
+- Keyboard shortcuts for the right-click commands: Cmd-T split at the playhead, Cmd-D duplicate to the playhead, Cmd-J merge MIDI clips, Cmd-M mute / unmute clips or notes. Cmd-M no longer minimizes the main window.
+- Delete removes the selected clips or range.
+- Clips are selected at mouse-down. Double-clicking a MIDI clip opens the piano roll only when the clip was already selected.
+- Tracks can shrink to 28 pt, half the old minimum. Double-click the track height slider to return to the smallest height that still shows the buttons.
+- "Add Track" in the track menus is now "Add Audio Track".
+- While P (punch) is on, the export range starts with the punch range.
+
+**Effects**
+- MyMaximizer has two modes. MODERN (new inserts) is louder at the same settings and distorts low notes less; CHAR sets the speed of its limiter. CLASSIC is the previous sound, and projects saved before open in it.
+- Audio Unit plug-ins receive the song position in samples. While stopped they receive the playhead position instead of 0.
+
+**Display and response**
+- The waveform drawn while recording is more accurate.
+- Clicks on track headers and mixer channels react faster in large projects (about 500 ms to about 100 ms on a 23-track, 181-clip song).
+- The recordings folder path and link are removed from the status bar.
+
+**Fixes**
+- Selecting some instruments crashed MyDAW. The screen now pauses briefly while a plug-in loads.
+- Several crashes found in a review of the code are fixed (engine start, restoring plug-in state, typed numbers, project files, damaged audio files and more).
+- Clicking the ruler during playback with an armed track no longer starts recording.
+- The pointer over clip edges changes more reliably.
+
+## Changes in 3.1
+
+Released: 2026-10-11
+
+- Tuner (MyTuner), opened with the tuning-fork button in the transport bar.
+- De-esser (MyDeEsser).
+- Plug-in windows and the tuner stay on screen while another app is in front (behind that app, in front of MyDAW's main window).
+- Tempo sync (SYNC) for MyDelay and MyChorusPan: they follow the project BPM, and Auto Pan locks to the bars. Audio Unit plug-ins receive the tempo, time signature, song position and transport state.
+- MyReverb's sound is tuned to keep its presence at low reverb levels.
+- The sample rate is saved per project. Changing the audio devices or the sample rate restarts MyDAW.
+- Armed tracks: the track gets a light red background, R is lit and blinks while recording. With punch on, P and the punch range blink while waiting and stay lit while recording inside the range.
+- Square LFO edges in MyChorusPan no longer pop.
+
+## Changes in 3.0
+
+Released: 2026-10-09
+
+- Built-in effects MyReverb, MyDelay, MyChannelStrip and MyMaximizer.
+- Dragging a plug-in to another channel's insert list inserts a copy with the same settings.
+- The main window and plug-in windows act on the first click even when another window or app is in front. Space, R and ← work while a plug-in window is active.
+- New effect MyChorusPan (chorus, flanger, auto pan).
+- WIDTH control for MyReverb.
+- A plug-in that is switched off is taken out of the signal path by MyDAW, because some plug-ins turned stereo into mono in their own bypass.
+- MyMaximizer: the history graph shows 0 to −24 dB in finer detail; UPWARD threshold −6 dBFS, amount 0 to +9 dB.
+- Cancel in the master export dialog could crash; fixed.
+- Restoring plug-in state and reconnecting input monitoring are more robust.
+
+## Earlier versions (main features added)
+
+- **2.3** (2026-10-07): Duplicate tracks and folders (with clips, mixer settings, sends and plug-ins). Operate several channels together with Shift / Cmd-click. Unavailable plug-ins shown in red. Optimize recordings to minimum size for sharing.
+- **2.2** (2026-10-06): Master export dialog; export as WAV (16 / 24-bit) or MP3.
+- **2.1** (2026-10-04): Track folders. Rollback recording (playback starts some bars before the playhead). Waveforms drawn from the samples when zoomed in all the way. Folder dividers and colours in the mixer.
+- **2.0** (2026-10-03): A project is a `.mydaw` file saved anywhere, with its recordings in a `Recordings` folder next to it. Strip silence for clips.
+- **1.9** (2026-10-01): Reorder tracks by dragging the track header. Metronome on / off while playing or recording.
+- **1.8** (2026-09-30): Mono / stereo switch on recorded tracks. Right-click commands on several clips. Auto-scroll during playback. Mute and solo for FX channels. Automatic plug-in delay compensation. Song start and end flags. Tidying up unused recordings. The operation manual from the Help menu.
+- **1.7** (2026-09-30): Fades with adjustable curves, normalize, reverse. Multiple clip selection, range selection, cut / copy / paste. Waveforms drawn at the level heard, with zoom. Japanese and English screens. Separate input and output devices. Import of WAV files at other sample rates.
+- **1.5** (2026-09-28): VST3 plug-in support.
+- **Before 1.5** (from 2026-09-22): recording (input per track, 24-bit WAV), punch in / out, input monitoring, clip editing (move, trim, gain, fades, split, duplicate, mute, undo), crossfades between overlapping clips, mixer (inserts, sends, faders, meters, pan, mute / solo), Audio Unit effects, FX channels, BPM and ruler, metronome, master export, project save / load, WAV import, track colours.

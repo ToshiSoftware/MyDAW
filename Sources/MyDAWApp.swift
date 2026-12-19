@@ -26,6 +26,10 @@ final class MyDAWApplicationDelegate: NSObject, NSApplicationDelegate {
         DispatchQueue.main.async { openProjectFile(url) }
     }
 
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        UpdateChecker.checkAtLaunchIfDue()
+    }
+
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         false
     }
@@ -123,6 +127,9 @@ struct MyDAWApp: App {
                     NSApplication.shared.orderFrontStandardAboutPanel(options: [
                         .applicationVersion: version
                     ])
+                }
+                Button("Check for Updates…") {
+                    UpdateChecker.checkForUpdates()
                 }
             }
 

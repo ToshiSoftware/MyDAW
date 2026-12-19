@@ -416,3 +416,19 @@
 428,メニュー（ウインドウ）,Zoom,拡大／縮小,Zoom,拡大／縮小,,Sources/MyDAWApp.swift
 429,トラックビュー下の MASTER レーンの▲ボタン（ツールチップ）,Expand Master Automation,マスターのオートメーションを広げる,Expand Master Automation,マスターのオートメーションを広げる,,Sources/Views/ArrangerView.swift
 430,トラックビュー下の MASTER レーンの▼ボタン（ツールチップ）,Collapse Master Automation,マスターのオートメーションをたたむ,Collapse Master Automation,マスターのオートメーションをたたむ,,Sources/Views/ArrangerView.swift
+431,メニュー（MyDAW）,Check for Updates…,アップデートを確認…,Check for Updates…,アップデートを確認…,,Sources/MyDAWApp.swift
+432,アップデートの確認（新しいバージョンあり）,A new version of MyDAW is available.,新しいバージョンの MyDAW があります。,A new version of MyDAW is available.,新しいバージョンの MyDAW があります。,,Sources/Models/UpdateChecker.swift
+433,アップデートの確認（新しいバージョンあり）,"Latest version: %@
+Your version: %@","最新のバージョン: %@
+使用中のバージョン: %@","Latest version: %@
+Your version: %@","最新のバージョン: %@
+使用中のバージョン: %@",,Sources/Models/UpdateChecker.swift
+434,アップデートの確認（新しいバージョンあり）,Download MyDAW.zip from the release page and replace the app with it. Your projects and settings are kept.,リリースのページから MyDAW.zip をダウンロードし、今の MyDAW と入れ替えてください。プロジェクトや設定はそのまま残ります。,Download MyDAW.zip from the release page and replace the app with it. Your projects and settings are kept.,リリースのページから MyDAW.zip をダウンロードし、今の MyDAW と入れ替えてください。プロジェクトや設定はそのまま残ります。,,Sources/Models/UpdateChecker.swift
+435,アップデートの確認（ボタン）,Open Download Page,ダウンロードページを開く,Open Download Page,ダウンロードページを開く,,Sources/Models/UpdateChecker.swift
+436,アップデートの確認（ボタン）,Later,あとで,Later,あとで,,Sources/Models/UpdateChecker.swift
+437,アップデートの確認（最新）,You are using the latest version.,最新のバージョンを使用しています。,You are using the latest version.,最新のバージョンを使用しています。,,Sources/Models/UpdateChecker.swift
+438,アップデートの確認（最新）,MyDAW %@ is the latest version.,MyDAW %@ が最新のバージョンです。,MyDAW %@ is the latest version.,MyDAW %@ が最新のバージョンです。,,Sources/Models/UpdateChecker.swift
+439,アップデートの確認（失敗）,Could not check for updates.,アップデートを確認できませんでした。,Could not check for updates.,アップデートを確認できませんでした。,,Sources/Models/UpdateChecker.swift
+440,アップデートの確認（失敗）,"Check your internet connection and try again, or look at the release page.",インターネットへの接続を確かめてもう一度試すか、リリースのページを見てください。,"Check your internet connection and try again, or look at the release page.",インターネットへの接続を確かめてもう一度試すか、リリースのページを見てください。,,Sources/Models/UpdateChecker.swift
+441,アップデートの確認（ボタン）,Open Release Page,リリースのページを開く,Open Release Page,リリースのページを開く,,Sources/Models/UpdateChecker.swift
+442,アップデートの確認（ボタン）,Release Notes,リリースノート,Release Notes,リリースノート,,Sources/Models/UpdateChecker.swift

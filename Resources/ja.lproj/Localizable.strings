@@ -424,3 +424,15 @@
 "Keep Project Time Signature" = "プロジェクトの拍子のまま";
 "Expand Master Automation" = "マスターのオートメーションを広げる";
 "Collapse Master Automation" = "マスターのオートメーションをたたむ";
+"Check for Updates…" = "アップデートを確認…";
+"A new version of MyDAW is available." = "新しいバージョンの MyDAW があります。";
+"Latest version: %@\nYour version: %@" = "最新のバージョン: %@\n使用中のバージョン: %@";
+"Download MyDAW.zip from the release page and replace the app with it. Your projects and settings are kept." = "リリースのページから MyDAW.zip をダウンロードし、今の MyDAW と入れ替えてください。プロジェクトや設定はそのまま残ります。";
+"Open Download Page" = "ダウンロードページを開く";
+"Later" = "あとで";
+"You are using the latest version." = "最新のバージョンを使用しています。";
+"MyDAW %@ is the latest version." = "MyDAW %@ が最新のバージョンです。";
+"Could not check for updates." = "アップデートを確認できませんでした。";
+"Check your internet connection and try again, or look at the release page." = "インターネットへの接続を確かめてもう一度試すか、リリースのページを見てください。";
+"Open Release Page" = "リリースのページを開く";
+"Release Notes" = "リリースノート";

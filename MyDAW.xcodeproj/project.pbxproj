@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		DAWB00A00000000000000001 /* AppLanguage.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00A00000000000000001 /* AppLanguage.swift */; };
+		DAWB00E50000000000000001 /* UpdateChecker.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00E50000000000000001 /* UpdateChecker.swift */; };
 		DAWB00A10000000000000001 /* TrackFolder.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00A10000000000000001 /* TrackFolder.swift */; };
 		DAWB00AC0000000000000001 /* InstrumentHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00AC0000000000000001 /* InstrumentHost.swift */; };
 		DAWB00AD0000000000000001 /* StandardMIDIFile.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00AD0000000000000001 /* StandardMIDIFile.swift */; };
@@ -76,6 +77,7 @@
 
 /* Begin PBXFileReference section */
 		DAWF00A00000000000000001 /* AppLanguage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLanguage.swift; sourceTree = "<group>"; };
+		DAWF00E50000000000000001 /* UpdateChecker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateChecker.swift; sourceTree = "<group>"; };
 		DAWF00A10000000000000001 /* TrackFolder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackFolder.swift; sourceTree = "<group>"; };
 		DAWF00AC0000000000000001 /* InstrumentHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstrumentHost.swift; sourceTree = "<group>"; };
 		DAWF00AD0000000000000001 /* StandardMIDIFile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StandardMIDIFile.swift; sourceTree = "<group>"; };
@@ -195,6 +197,7 @@
 				DAWF00AF0000000000000001 /* PianoRollController.swift */,
 				DAWF00AD0000000000000001 /* StandardMIDIFile.swift */,
 				DAWF00A00000000000000001 /* AppLanguage.swift */,
+				DAWF00E50000000000000001 /* UpdateChecker.swift */,
 				DAWF00150000000000000001 /* AudioClip.swift */,
 				DAWF00020000000000000001 /* AudioTrack.swift */,
 				DAWF00250000000000000001 /* ClipLayering.swift */,
@@ -378,6 +381,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				DAWB00A00000000000000001 /* AppLanguage.swift in Sources */,
+				DAWB00E50000000000000001 /* UpdateChecker.swift in Sources */,
 				DAWB00A10000000000000001 /* TrackFolder.swift in Sources */,
 				DAWB00AB0000000000000001 /* MIDIClip.swift in Sources */,
 				DAWB00AF0000000000000003 /* DrumMap.swift in Sources */,

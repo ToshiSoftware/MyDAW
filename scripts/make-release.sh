@@ -22,13 +22,9 @@ SAMPLE_SONGS=(
     "BalloonAdventure_SHORT|13 tracks, Guitar Instrumental"
 )
 
-# "Changes in X.Y:" section of the release notes: only the changes of this version
-# (X.Y = the first two parts of the version). Replace the lines when the version goes up.
-CHANGES=(
-    "MIDI clips can be made without recording: double-click an empty part of an instrument track to make an empty one-bar clip at that bar and open it in the piano roll. In the piano roll, double-clicking outside the clip (the shaded part) opens the clip there, or makes a new one."
-    "The operation manual has a new \"Installing\" section in chapter 2. It explains step by step how to allow the app on first launch (System Settings > Privacy & Security > Open Anyway)."
-)
-
+# The "Changes in X.Y:" section of the release notes comes from ReleaseNotes_en.md:
+# its first "## Changes in X.Y (Latest)" list. ReleaseNotes_{en,jp}.md hold every
+# version's changes, newest first, and are linked from the notes and from Check for Updates.
 if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
     echo "make-release: commit your changes first" >&2
     exit 1
@@ -48,16 +44,23 @@ NOTES="MyDAW $VERSION for Apple Silicon Macs (macOS 13 or later):
 The app is not notarized: after unzipping, allow it in System Settings > Privacy & Security (Open Anyway).
 Manuals: OperationManual_en.pdf (English) / OperationManual_jp.pdf (Japanese), attached below."
 
-if [ ${#CHANGES[@]} -gt 0 ]; then
-    NOTES="$NOTES
-
-Changes in ${VERSION%.*.*}:
-"
-    for change in "${CHANGES[@]}"; do
-        NOTES="$NOTES
-- $change"
-    done
+CHANGES_HEADING=$(grep -m1 '^## Changes in ' ReleaseNotes_en.md | sed 's/^## //; s/ (Latest)$//')
+CHANGES_LIST=$(awk '/^## / {if (on) exit; if (/^## Changes in /) on=1; next} on && /^- /' ReleaseNotes_en.md)
+if [ -z "$CHANGES_LIST" ]; then
+    echo "make-release: no \"## Changes in\" list in ReleaseNotes_en.md" >&2
+    exit 1
 fi
+if [ "$CHANGES_HEADING" != "Changes in ${VERSION%.*.*}" ]; then
+    echo "make-release: ReleaseNotes_en.md says \"$CHANGES_HEADING\" but the version is $VERSION" >&2
+    exit 1
+fi
+NOTES="$NOTES
+
+$CHANGES_HEADING:
+
+$CHANGES_LIST
+
+Release notes: [English](https://github.com/ToshiSoftware/MyDAW/blob/main/ReleaseNotes_en.md) / [日本語](https://github.com/ToshiSoftware/MyDAW/blob/main/ReleaseNotes_jp.md)"
 
 # Deletes Finder leftovers (__MACOSX/, .DS_Store, ._*) from a zip in place, only when it has any.
 clean_zip() {

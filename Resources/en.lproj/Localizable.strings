@@ -424,3 +424,15 @@
 "Keep Project Time Signature" = "Keep Project Time Signature";
 "Expand Master Automation" = "Expand Master Automation";
 "Collapse Master Automation" = "Collapse Master Automation";
+"Check for Updates…" = "Check for Updates…";
+"A new version of MyDAW is available." = "A new version of MyDAW is available.";
+"Latest version: %@\nYour version: %@" = "Latest version: %@\nYour version: %@";
+"Download MyDAW.zip from the release page and replace the app with it. Your projects and settings are kept." = "Download MyDAW.zip from the release page and replace the app with it. Your projects and settings are kept.";
+"Open Download Page" = "Open Download Page";
+"Later" = "Later";
+"You are using the latest version." = "You are using the latest version.";
+"MyDAW %@ is the latest version." = "MyDAW %@ is the latest version.";
+"Could not check for updates." = "Could not check for updates.";
+"Check your internet connection and try again, or look at the release page." = "Check your internet connection and try again, or look at the release page.";
+"Open Release Page" = "Open Release Page";
+"Release Notes" = "Release Notes";
