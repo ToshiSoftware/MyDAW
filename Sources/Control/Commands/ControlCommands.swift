@@ -10,6 +10,7 @@ enum ControlCommands {
         registry.register(TrackCommands.all)
         registry.register(ClipCommands.all)
         registry.register(MIDICommands.all)
+        registry.register(ChordCommands.all)
         registry.register(SettingsCommands.all)
         registry.register(PluginCommands.all)
         registry.register(AutomationCommands.all)
@@ -90,8 +91,9 @@ enum SystemCommands {
     - Lengths: quarter-note beats (0.5 = an eighth), a note value "1/8", "1/16t", "1/4.", or {"tick": n}.
     - Pitches: 0-127 or a name; MyDAW names C3 = 60 (as its piano roll), so C4 = 72.
     - Drums: midi.drum_map gives the kit's note numbers.
+    - Chord names: the chord track under the ruler (one per project). chord.add writes names over spans (one bar by default), chord.list reads them.
     - Several edits as one Undo step: batch.
-    - Track and mixer changes are not in Undo (as in MyDAW's UI); clip, MIDI and automation edits are.
+    - Track and mixer changes are not in Undo (as in MyDAW's UI); clip, MIDI, chord and automation edits are.
 
     Plug-ins
     - Inserts are addressed by "track" / "fx" / "master": true plus "plugin" (ID, slot from 1, or name); a track's instrument by "track" + "instrument": true.

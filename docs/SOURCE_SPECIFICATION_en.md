@@ -280,6 +280,13 @@ Piano roll state and edits (@MainActor, `ObservableObject`). The target is `trac
 
 ## 3. Audio, devices and plug-ins (`Sources/Audio`)
 
+### `ChordTrack.swift`, `ProjectState+ChordTrack.swift`, `ChordTrackView.swift` (new in V4.2)
+
+- `ChordEvent` (`id`, `startBeat`, `lengthBeats`, `name`): position and length in quarter-note beats, so chords stay on their bars when the tempo changes. `ChordTrackDocument` is saved as `ProjectDocument.chordTrack` (nil when there is none) and sorted, with overlaps removed, when read.
+- `ChordTrack` (`ObservableObject`): `chords`, `selectedIDs`, `editingID`. Fixed height `laneHeight` = 26. `ProjectState.chordTrack` holds at most one per project.
+- `ProjectState+ChordTrack`: add/remove (an NSAlert asks when chords exist), `addChord` (one bar, cut at the next chord), `placeChord` (shortens or removes overlapped chords), rename, delete. Snapping uses the meter's beat (4 / denominator). Edits go into undo via `beginClipEdit` / `endClipEdit` (`ClipEditSnapshot.chords`).
+- `ChordTrackLane` (in `ArrangerView` under the ruler, outside the vertical scroll): a header and `ChordLaneCanvas` (NSView) with selection, move/resize (limited to the free gap), double-click to add or rename (NSTextField) and a context menu. Chords and selection are passed as value copies so `updateNSView` runs and AI edits show at once.
+
 ### `VolumeAutomation.swift`, `ProjectState+VolumeAutomation.swift`, `VolumeAutomationAudioUnit.swift`, `VolumeAutomationViews.swift` (new in V4.0)
 
 - `VolumeAutomationPoint` (`time`, `level`) and `VolumeAutomationScale` (level 1 = +12 dB, 0 = -∞; linear in dB from +12 to -60 dB, then down to silence). The line is flat before the first dot and after the last; without dots it lies at 0 dB.
@@ -660,6 +667,7 @@ One `enum` per domain with `register(in:)`; `ControlCommands.registerAll` regist
 | `TrackCommands.swift` | `track.*`, `folder.*`, `bus.*`, `fx.*`, `send.set`, `mixer.get` / `get_levels`, `master.set_volume` |
 | `ClipCommands.swift` | `clip.*` (import_audio, move, trim, split, delete, duplicate, set, normalize, reverse), `range.*`, `edit.undo` / `redo` / `can_undo` |
 | `MIDICommands.swift` | `midiclip.*` (create, move, trim, split, delete, duplicate, set_mute, import_smf), `midi.*` (notes: get, add, set, edit, delete, transpose, quantize, set_velocity, set_length, drum_map) |
+| `ChordCommands.swift` | `chordtrack.add` / `remove`, `chord.list` / `add` (several at once with a `chords` array; creates the track if missing) / `set` / `delete` |
 | `SettingsCommands.swift` | `project.set_tempo` / `set_meter` / `set_song_range` / `set_punch_range`, `transport.set_metronome` / `set_record_options` |
 | `PluginCommands.swift` | `plugin.*` (list_available, list, insert, remove, move, set_enabled, open_ui, close_ui, list_params, get_param, set_param, list_presets, load_preset, get_state, set_state) |
 | `AutomationCommands.swift` | `automation.get` / `set_enabled` / `set_points` / `add_points` / `delete_points` |

@@ -280,6 +280,13 @@ SMF（Format 0/1、拍単位の分解能）を読み、960 PPQ に直す。`trac
 
 ## 3. 音声・デバイス・プラグイン（`Sources/Audio`）
 
+### `ChordTrack.swift`、`ProjectState+ChordTrack.swift`、`ChordTrackView.swift`（V4.2 新規）
+
+- `ChordEvent`（`id`、`startBeat`、`lengthBeats`、`name`）: 位置と長さは四分音符の拍数。テンポを変えても小節に付いたまま。`ChordTrackDocument` は `ProjectDocument.chordTrack`（無ければ nil）に保存し、読むときに並べ替えと重なりの除去をする。
+- `ChordTrack`（`ObservableObject`）: `chords`、`selectedIDs`、`editingID`。高さは `laneHeight` = 26 で固定。`ProjectState.chordTrack` は 1 プロジェクトに 1 つ。
+- `ProjectState+ChordTrack`: 追加・削除（コードがあれば確認の NSAlert）、`addChord`（1 小節、次のコードまでに切り詰め）、`placeChord`（重なるコードは短くするか消す）、名前の変更、削除。スナップは拍子の拍（4 / 分母）。変更は `beginClipEdit`／`endClipEdit` で取り消しに入る（`ClipEditSnapshot.chords`）。
+- `ChordTrackLane`（`ArrangerView` のルーラーの下、縦スクロールの外）: ヘッダーと `ChordLaneCanvas`（NSView）。選択、移動・長さの変更（空いている範囲に制限）、ダブルクリックで追加・名前の編集（NSTextField）、右クリックのメニュー。`updateNSView` が呼ばれるように、コードと選択は値のコピーで渡す（AI からの変更をすぐに描くため）。
+
 ### `VolumeAutomation.swift`、`ProjectState+VolumeAutomation.swift`、`VolumeAutomationAudioUnit.swift`、`VolumeAutomationViews.swift`（V4.0 新規）
 
 - `VolumeAutomationPoint`（`time`、`level`）と `VolumeAutomationScale`（レベル 1 = +12 dB、0 = -∞。+12〜-60 dB は dB で直線、その下は無音へ）。線は最初の点の前と最後の点の後で平ら。点がなければ 0 dB。
@@ -660,6 +667,7 @@ CMake（`VST3Host/CMakeLists.txt`）で `MyDAWVST3Bridge` 静的ライブラリ�
 | `TrackCommands.swift` | `track.*`、`folder.*`、`bus.*`、`fx.*`、`send.set`、`mixer.get`／`get_levels`、`master.set_volume` |
 | `ClipCommands.swift` | `clip.*`（import_audio、move、trim、split、delete、duplicate、set、normalize、reverse）、`range.*`、`edit.undo`／`redo`／`can_undo` |
 | `MIDICommands.swift` | `midiclip.*`（create、move、trim、split、delete、duplicate、set_mute、import_smf）、`midi.*`（ノート: get、add、set、edit、delete、transpose、quantize、set_velocity、set_length、drum_map） |
+| `ChordCommands.swift` | `chordtrack.add`／`remove`、`chord.list`／`add`（`chords` の配列で一度に。トラックが無ければ作る）／`set`／`delete` |
 | `SettingsCommands.swift` | `project.set_tempo`／`set_meter`／`set_song_range`／`set_punch_range`、`transport.set_metronome`／`set_record_options` |
 | `PluginCommands.swift` | `plugin.*`（list_available、list、insert、remove、move、set_enabled、open_ui、close_ui、list_params、get_param、set_param、list_presets、load_preset、get_state、set_state） |
 | `AutomationCommands.swift` | `automation.get`／`set_enabled`／`set_points`／`add_points`／`delete_points` |

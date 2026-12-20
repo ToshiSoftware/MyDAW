@@ -48,7 +48,9 @@ struct ChatOverlayHost: View {
                         if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
                     }
                     .gesture(
-                        DragGesture(minimumDistance: 1)
+                        // Global: the handle itself moves as the width changes, so a
+                        // local translation would chase it.
+                        DragGesture(minimumDistance: 1, coordinateSpace: .global)
                             .onChanged { value in
                                 let start = dragStartWidth ?? width
                                 dragStartWidth = start

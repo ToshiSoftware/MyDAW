@@ -25,6 +25,8 @@ enum StateSerializer {
         if let start = state.songStartTime { songRange["start"] = ControlUnits.positionJSON(seconds: start, in: state) }
         if let end = state.songEndTime { songRange["end"] = ControlUnits.positionJSON(seconds: end, in: state) }
         project["songRange"] = songRange
+        // Null when the project has no chord track.
+        project["chords"] = state.chordTrack == nil ? NSNull() : ChordCommands.chordsJSON(state)
         project["punch"] = [
             "enabled": state.punchRange.enabled,
             "start": ControlUnits.positionJSON(ticks: Int(state.punchRange.startBeat * Double(MIDITiming.ticksPerBeat)), in: state),

@@ -674,6 +674,10 @@ public struct ArrangerView: View {
                             }
                             .disabled(!projectState.canChangeInstrument)
                             Button("Add Folder") { projectState.addFolder() }
+                            Divider()
+                            // One per project.
+                            Button("Add Chord Track") { projectState.addChordTrack() }
+                                .disabled(projectState.chordTrack != nil)
                         } label: {
                             Image(systemName: "plus")
                                 .font(.system(size: 9, weight: .bold))
@@ -706,6 +710,23 @@ public struct ArrangerView: View {
                     ))
                     .frame(width: max(0, viewport.size.width - ArrangerLayout.headerColumnWidth), height: 32, alignment: .leading)
                     .clipped()
+                }
+
+                // Under the ruler, outside the vertical scroll: always in view.
+                if let chordTrack = projectState.chordTrack {
+                    ChordTrackLane(
+                        chordTrack: chordTrack,
+                        scroll: projectState.timelineScroll,
+                        projectState: projectState,
+                        clock: audioEngine.transportClock,
+                        playheadColor: PlayheadBall.color(for: audioEngine),
+                        timelineWidth: timelineWidth,
+                        laneWidth: max(0, viewport.size.width - ArrangerLayout.headerColumnWidth),
+                        pixelsPerSecond: projectState.pixelsPerSecond,
+                        bpm: audioEngine.bpm,
+                        meter: audioEngine.meter,
+                        snapToGrid: projectState.snapToGrid
+                    )
                 }
 
                 ScrollView(.vertical, showsIndicators: true) {
@@ -943,7 +964,7 @@ public struct ArrangerView: View {
                             // ruler and scroll bar rows), so a lane dragged
                             // below the last track is not clipped away.
                             .frame(
-                                minHeight: max(0, viewport.size.height - 52 - masterLaneHeight),
+                                minHeight: max(0, viewport.size.height - 52 - masterLaneHeight - (projectState.chordTrack == nil ? 0 : ChordTrack.laneHeight)),
                                 alignment: .topLeading
                             )
                         }
@@ -1107,6 +1128,7 @@ private struct RulerTicks: View {
 
             var time: Double = 0.0
             var markerIndex = 0
+            var barLabelMaxX: CGFloat = -.greatestFiniteMagnitude
             while (time * Double(pps)) < size.width {
                 let x = CGFloat(time * Double(pps))
                 let isBarStart = projectState.showsBeats && markerIndex % beatsPerBar == 0
@@ -1144,7 +1166,21 @@ private struct RulerTicks: View {
                 let text = Text(timeStr)
                     .font(.system(size: isBarStart ? 12 : 8, weight: isBarStart ? .black : .bold))
                     .foregroundColor(isBarStart ? Color.orange : Color.white.opacity(0.6))
-                context.draw(context.resolve(text), at: CGPoint(x: x + 16, y: 22))
+                let resolved = context.resolve(text)
+                if projectState.showsBeats && !isBarStart {
+                    // Beat numbers sit right above their tick, so they stay
+                    // on it at any zoom; at 25 px/s or less (the zoom value
+                    // in the transport bar) they would crowd, so none. One
+                    // that would touch the bar number is left out too.
+                    let halfWidth = resolved.measure(in: size).width / 2
+                    if Int(pps) > 25, x - halfWidth > barLabelMaxX + 2 {
+                        context.draw(resolved, at: CGPoint(x: x, y: size.height - 16))
+                    }
+                } else {
+                    let center = CGPoint(x: x + 16, y: 22)
+                    context.draw(resolved, at: center)
+                    barLabelMaxX = center.x + resolved.measure(in: size).width / 2
+                }
 
                 time += interval
                 markerIndex += 1
@@ -1451,7 +1487,7 @@ private struct SongRangeOverlay: View {
 /// the ruler. While the transport runs it bounces once per beat, touching
 /// down on each beat; stopped, it rests wherever the playhead is.
 /// The playhead line over the tracks, observing only the playhead.
-private struct PlayheadLine: View {
+struct PlayheadLine: View {
     @ObservedObject var clock: TransportClock
     let color: Color
     let pixelsPerSecond: CGFloat
@@ -1466,7 +1502,7 @@ private struct PlayheadLine: View {
     }
 }
 
-private struct PlayheadBall: View {
+struct PlayheadBall: View {
     @ObservedObject var audioEngine: AudioEngineManager
     @ObservedObject var clock: TransportClock
     let pixelsPerSecond: CGFloat

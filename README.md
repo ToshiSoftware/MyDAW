@@ -62,6 +62,7 @@ The app is published on the [Releases](../../releases) page (`MyDAW.zip`). It is
 - Detailed waveforms: one min–max bar per point, from the samples themselves when zoomed in far, so single cycles are visible.
 - The timeline is as long as the song (clips and end flag, at least 60 s); the part past it is darkened. Ruler clicks and playing on do not lengthen it.
 - View: mouse wheel over the ruler or a pinch zooms horizontally (5–3200 px/s), option+wheel sets track height, option+shift+wheel sets waveform height.
+- **Chord track** (+ → Add Chord Track, one per project): a fixed-height row under the ruler, always in view, for chord names. Double-click to write a chord (one bar long); move and resize the boxes like clips. The AI can write chords too.
 - **Auto-scroll**: the view follows the playhead while playing or recording; turn it on/off with the |→ button at the right end of the transport bar. The horizontal scroll bar moves only when its knob (●) is dragged.
 
 ### MIDI

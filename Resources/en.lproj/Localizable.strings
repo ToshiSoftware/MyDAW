@@ -494,3 +494,14 @@
 "Chat" = "Chat";
 "Chat Layout" = "Chat Layout";
 "Only needed to use MyDAW from Claude Code outside MyDAW (Terminal, VS Code and so on); the built-in chat does not need it. Copies the command that registers MyDAW with Claude Code: paste it in Terminal and run it once." = "Only needed to use MyDAW from Claude Code outside MyDAW (Terminal, VS Code and so on); the built-in chat does not need it. Copies the command that registers MyDAW with Claude Code: paste it in Terminal and run it once.";
+
+/* Chord track */
+"Add Chord Track" = "Add Chord Track";
+"CHORD" = "CHORD";
+"Delete Chord Track" = "Delete Chord Track";
+"Chord track: double-click the lane to add a chord, double-click a chord to type its name." = "Chord track: double-click the lane to add a chord, double-click a chord to type its name.";
+"Edit Chord Name" = "Edit Chord Name";
+"Delete Chord" = "Delete Chord";
+"Add Chord" = "Add Chord";
+"Delete the chord track?" = "Delete the chord track?";
+"Its chords are deleted too. This cannot be undone." = "Its chords are deleted too. This cannot be undone.";

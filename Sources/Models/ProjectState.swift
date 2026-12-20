@@ -61,6 +61,8 @@ public final class ProjectState: ObservableObject {
         let selectedMIDIClipIDs: [UUID: Set<UUID>]
         let volumeAutomationByTrack: [UUID: [VolumeAutomationPoint]]
         let masterVolumeAutomation: [VolumeAutomationPoint]
+        /// Nil when there was no chord track.
+        let chords: [ChordEvent]?
     }
 
     /// Tracks and folder headers in display order; a folder's tracks follow
@@ -182,6 +184,8 @@ public final class ProjectState: ObservableObject {
         }
     }
     @Published public var punchRange = PunchRangeDocument()
+    /// The chord track under the ruler; nil when the project has none.
+    @Published public internal(set) var chordTrack: ChordTrack?
     @Published public var songRange = SongRangeDocument() {
         didSet { audioEngine.songEndTime = songEndTime }
     }
@@ -618,7 +622,8 @@ public final class ProjectState: ObservableObject {
             volumeAutomationByTrack: tracks.reduce(into: [:]) { result, track in
                 result[track.id] = track.volumeAutomation
             },
-            masterVolumeAutomation: audioEngine.masterAutomation.volumeAutomation
+            masterVolumeAutomation: audioEngine.masterAutomation.volumeAutomation,
+            chords: chordTrack?.chords
         )
     }
 
@@ -636,7 +641,8 @@ public final class ProjectState: ObservableObject {
         guard snapshot.clipsByTrack != current.clipsByTrack
             || snapshot.midiClipsByTrack != current.midiClipsByTrack
             || snapshot.volumeAutomationByTrack != current.volumeAutomationByTrack
-            || snapshot.masterVolumeAutomation != current.masterVolumeAutomation else { return }
+            || snapshot.masterVolumeAutomation != current.masterVolumeAutomation
+            || snapshot.chords != current.chords else { return }
         undoStack.append(snapshot)
         redoStack.removeAll()
         updateHistoryAvailability()
@@ -695,6 +701,12 @@ public final class ProjectState: ObservableObject {
         }
         audioEngine.masterAutomation.volumeAutomation = snapshot.masterVolumeAutomation
         audioEngine.updateMasterVolumeAutomation()
+        // Adding or removing the chord track is not undone, only its chords.
+        if let chordTrack, let chords = snapshot.chords {
+            chordTrack.chords = chords
+            chordTrack.selectedIDs.formIntersection(Set(chords.map(\.id)))
+            chordTrack.editingID = nil
+        }
         audioEngine.syncTracks(tracks, fxChannels: fxChannels)
     }
 
@@ -1689,6 +1701,7 @@ public final class ProjectState: ObservableObject {
             pluginStates: audioEngine.capturePluginStates(),
             punchRange: punchRange,
             songRange: songRange,
+            chordTrack: chordTrack?.document,
             masterExportFileName: masterExportFileName,
             masterExportSettings: hasSavedMasterExportSettings ? masterExportSettings : nil,
             masterExportFolderPath: masterExportFolderURL.map { folder in
@@ -2135,6 +2148,7 @@ public final class ProjectState: ObservableObject {
             masterPlugins = uniquePluginInstances(document.masterPlugins)
             punchRange = document.punchRange
             songRange = document.songRange
+            chordTrack = document.chordTrack.map { ChordTrack(chords: $0.chords) }
             masterExportFileName = document.masterExportFileName
             masterExportSettings = document.masterExportSettings ?? ExportSettings()
             hasSavedMasterExportSettings = document.masterExportSettings != nil

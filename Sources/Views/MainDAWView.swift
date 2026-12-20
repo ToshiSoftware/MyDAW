@@ -215,11 +215,17 @@ public struct MainDAWView: View {
                 case .copy: if !pianoRoll.handle(copy: true) { projectState.copySelection() }
                 case .paste: if !pianoRoll.handle(paste: true) { projectState.paste() }
                 case .selectAll: if !pianoRoll.handle(selectAll: true) { projectState.selectAllClips() }
-                case .clearSelection: if !pianoRoll.handle(clear: true) { projectState.clearSelection() }
+                case .clearSelection:
+                    if !pianoRoll.handle(clear: true) {
+                        projectState.clearSelection()
+                        projectState.clearChordSelection()
+                    }
                 case .toggleMute: if !pianoRoll.handle(toggleMute: true) { projectState.toggleMuteSelectedClips() }
                 case .delete:
                     guard !projectState.audioEngine.isRecording else { return }
-                    if !pianoRoll.handle(delete: true) { projectState.deleteSelectedClip() }
+                    if !pianoRoll.handle(delete: true), !projectState.deleteSelectedChords() {
+                        projectState.deleteSelectedClip()
+                    }
                 // Clip commands; the piano roll has none of them, so they do
                 // nothing while it has the keyboard.
                 case .split: if !pianoRoll.hasKeyboard { projectState.splitSelectionAtPlayhead() }

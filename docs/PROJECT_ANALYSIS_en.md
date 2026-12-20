@@ -448,6 +448,11 @@ VST3s are inserted into the AVAudioEngine graph as in-app AUv3 units.
 - Conversations are saved as JSON in `~/Library/Application Support/MyDAW/ChatHistory` (up to 200) and can be reopened; one from another project starts a new CLI session.
 - Layouts (`ChatLayout`): overlay, side panel (in `MainDAWView`'s HStack) and a floating window (`ChatWindowController`, sharing the plug-in window identifier so it stacks like plug-in windows). The input field's focus disables the play button's Space shortcut only in the main window.
 
+### 4.19 Chord track (V4.2)
+
+- One fixed-height row under the ruler (`ChordTrack`, `ChordTrackLane`). Chords are stored in quarter-note beats and make no sound. Edits share the clips' undo snapshot. The AI reads and writes them with the `chord.*` commands (also `chords` in `project.get_state`).
+- The ruler's beat numbers are centred above their beat lines and left out at zooms of 25 px/s or less.
+
 ## 5. Design decisions and lessons learned
 
 AVAudioEngine and plug-in pitfalls found while building v1.4–1.9, and how they were solved. Keep these in mind when changing the engine.

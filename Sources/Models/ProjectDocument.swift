@@ -83,6 +83,8 @@ public struct ProjectDocument: Codable {
     public let pluginStates: [PluginStateDocument]
     public let punchRange: PunchRangeDocument
     public let songRange: SongRangeDocument
+    /// Absent when the project has no chord track (and before V4.2).
+    public let chordTrack: ChordTrackDocument?
     /// File name last used for the master export (nil: the default).
     public let masterExportFileName: String?
     /// Format last used for the master export (nil: never exported).
@@ -96,7 +98,7 @@ public struct ProjectDocument: Codable {
 
     private enum CodingKeys: String, CodingKey {
         case version, pixelsPerSecond, selectedTrackId, currentTime, timelineScrollTime
-        case showsBeats, bpm, meter, metronomeEnabled, metronomeTimingOffsetMs, metronomeVolume, masterVolume, isMasterVolumeAutomationEnabled, masterVolumeAutomation, manualRecordingCompensationMs, waveformVerticalScale, trackHeightScale, tracks, folders, fxChannels, masterPlugins, pluginStates, punchRange, songRange, masterExportFileName, masterExportSettings, masterExportFolderPath, sampleRate
+        case showsBeats, bpm, meter, metronomeEnabled, metronomeTimingOffsetMs, metronomeVolume, masterVolume, isMasterVolumeAutomationEnabled, masterVolumeAutomation, manualRecordingCompensationMs, waveformVerticalScale, trackHeightScale, tracks, folders, fxChannels, masterPlugins, pluginStates, punchRange, songRange, chordTrack, masterExportFileName, masterExportSettings, masterExportFolderPath, sampleRate
     }
 
     public init(
@@ -123,6 +125,7 @@ public struct ProjectDocument: Codable {
         pluginStates: [PluginStateDocument] = [],
         punchRange: PunchRangeDocument = PunchRangeDocument(),
         songRange: SongRangeDocument = SongRangeDocument(),
+        chordTrack: ChordTrackDocument? = nil,
         masterExportFileName: String? = nil,
         masterExportSettings: ExportSettings? = nil,
         masterExportFolderPath: String? = nil,
@@ -152,6 +155,7 @@ public struct ProjectDocument: Codable {
         self.pluginStates = pluginStates
         self.punchRange = punchRange
         self.songRange = songRange
+        self.chordTrack = chordTrack
         self.masterExportFileName = masterExportFileName
         self.masterExportSettings = masterExportSettings
         self.masterExportFolderPath = masterExportFolderPath
@@ -187,6 +191,7 @@ public struct ProjectDocument: Codable {
         pluginStates = try values.decodeIfPresent([PluginStateDocument].self, forKey: .pluginStates) ?? []
         punchRange = try values.decodeIfPresent(PunchRangeDocument.self, forKey: .punchRange) ?? PunchRangeDocument()
         songRange = try values.decodeIfPresent(SongRangeDocument.self, forKey: .songRange) ?? SongRangeDocument()
+        chordTrack = try values.decodeIfPresent(ChordTrackDocument.self, forKey: .chordTrack)
         masterExportFileName = try values.decodeIfPresent(String.self, forKey: .masterExportFileName)
         masterExportSettings = try values.decodeIfPresent(ExportSettings.self, forKey: .masterExportSettings)
         masterExportFolderPath = try values.decodeIfPresent(String.self, forKey: .masterExportFolderPath)

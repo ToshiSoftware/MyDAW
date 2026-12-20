@@ -494,3 +494,14 @@
 "Chat" = "チャット";
 "Chat Layout" = "チャットの表示方法";
 "Only needed to use MyDAW from Claude Code outside MyDAW (Terminal, VS Code and so on); the built-in chat does not need it. Copies the command that registers MyDAW with Claude Code: paste it in Terminal and run it once." = "MyDAW の外の Claude Code（ターミナルや VS Code など）から MyDAW を操作するときだけ使います。内蔵チャットには不要です。MyDAW を Claude Code に登録するコマンドをコピーするので、ターミナルに貼り付けて一度だけ実行してください。";
+
+/* Chord track */
+"Add Chord Track" = "コードトラックを追加";
+"CHORD" = "コード";
+"Delete Chord Track" = "コードトラックを削除";
+"Chord track: double-click the lane to add a chord, double-click a chord to type its name." = "コードトラック：空いている所をダブルクリックでコードを追加、コードをダブルクリックで名前を入力します。";
+"Edit Chord Name" = "コード名を編集";
+"Delete Chord" = "コードを削除";
+"Add Chord" = "コードを追加";
+"Delete the chord track?" = "コードトラックを削除しますか？";
+"Its chords are deleted too. This cannot be undone." = "書かれているコードも削除されます。この操作は取り消せません。";
