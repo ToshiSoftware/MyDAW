@@ -37,6 +37,9 @@ enum ChatLayout: String, CaseIterable {
 @MainActor
 final class ChatWindowController: NSObject, NSWindowDelegate {
     static let shared = ChatWindowController()
+    /// Also how MyDAW's shortcuts tell the chat window from plug-in windows
+    /// (both use the plug-in window identifier).
+    static let autosaveName = "MyDAW.ChatWindow"
 
     private var window: NSWindow?
     private var cancellables: Set<AnyCancellable> = []
@@ -80,7 +83,7 @@ final class ChatWindowController: NSObject, NSWindowDelegate {
         window.delegate = self
         window.identifier = AudioEngineManager.pluginWindowIdentifier
         window.collectionBehavior.insert(.moveToActiveSpace)
-        if !window.setFrameUsingName("MyDAW.ChatWindow") {
+        if !window.setFrameUsingName(Self.autosaveName) {
             // First time: beside the right edge of MyDAW's main window.
             if let main = NSApp.mainWindow ?? NSApp.windows.first(where: { $0.isVisible && $0.level == .normal }) {
                 let frame = main.frame
@@ -90,7 +93,7 @@ final class ChatWindowController: NSObject, NSWindowDelegate {
                 window.center()
             }
         }
-        window.setFrameAutosaveName("MyDAW.ChatWindow")
+        window.setFrameAutosaveName(Self.autosaveName)
         return window
     }
 

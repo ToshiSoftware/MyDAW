@@ -493,3 +493,6 @@ Your version: %@","最新のバージョン: %@
 501,コードトラック（右クリック）,Add Chord,コードを追加,Add Chord,コードを追加,V4.2,Sources/Views/ChordTrackView.swift
 502,コードトラック削除の確認,Delete the chord track?,コードトラックを削除しますか？,Delete the chord track?,コードトラックを削除しますか？,V4.2,Sources/Models/ProjectState+ChordTrack.swift
 503,コードトラック削除の確認,Its chords are deleted too. This cannot be undone.,書かれているコードも削除されます。この操作は取り消せません。,Its chords are deleted too. This cannot be undone.,書かれているコードも削除されます。この操作は取り消せません。,V4.2,Sources/Models/ProjectState+ChordTrack.swift
+504,オートメーションの線を⌥ドラッグ中の表示,Straight Line,直線,Straight Line,直線,V4.2,Sources/Views/VolumeAutomationViews.swift
+505,オートメーションの線を⌥ドラッグ中の表示,Curve %+d %%,カーブ %+d %%,Curve %+d %%,カーブ %+d %%,V4.2,Sources/Views/VolumeAutomationViews.swift
+506,曲がったオートメーションの線の右クリックメニュー,Straighten Curve,直線に戻す,Straighten Curve,直線に戻す,V4.2,Sources/Views/VolumeAutomationViews.swift

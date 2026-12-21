@@ -2,16 +2,38 @@ import Foundation
 
 /// One blue dot on a track's volume automation line. `level` is the dot's
 /// height (see `VolumeAutomationScale`), so the file never has to hold an
-/// infinite number of decibels.
+/// infinite number of decibels. `curve` bends the line from this dot to the
+/// next: 0 straight, up to +1 bulging upwards, down to -1 downwards.
 public struct VolumeAutomationPoint: Identifiable, Codable, Equatable, Sendable {
     public let id: UUID
     public var time: Double
     public var level: Double
+    public var curve: Double
 
-    public init(id: UUID = UUID(), time: Double, level: Double) {
+    public init(id: UUID = UUID(), time: Double, level: Double, curve: Double = 0) {
         self.id = id
         self.time = time
         self.level = level
+        self.curve = curve
+    }
+
+    private enum CodingKeys: String, CodingKey { case id, time, level, curve }
+
+    /// Files from before curves have none: straight lines.
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        id = try values.decode(UUID.self, forKey: .id)
+        time = try values.decode(Double.self, forKey: .time)
+        level = try values.decode(Double.self, forKey: .level)
+        curve = VolumeAutomationScale.clampedCurve(try values.decodeIfPresent(Double.self, forKey: .curve) ?? 0)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var values = encoder.container(keyedBy: CodingKeys.self)
+        try values.encode(id, forKey: .id)
+        try values.encode(time, forKey: .time)
+        try values.encode(level, forKey: .level)
+        if curve != 0 { try values.encode(curve, forKey: .curve) }
     }
 }
 
@@ -106,7 +128,41 @@ public enum VolumeAutomationScale {
         }
         let span = points[high].time - points[low].time
         guard span > 0.0 else { return points[high].level }
-        return points[low].level + (points[high].level - points[low].level) * (time - points[low].time) / span
+        return segmentLevel(from: points[low], to: points[high], fraction: (time - points[low].time) / span)
+    }
+
+    // MARK: Curves
+
+    /// How far a curve of 1 bends: the exponent of the segment's shape.
+    private static let maximumBend = 6.0
+
+    public static func clampedCurve(_ curve: Double) -> Double {
+        guard curve.isFinite else { return 0 }
+        return min(1.0, max(-1.0, curve))
+    }
+
+    /// The level `fraction` (0…1) of the way from `start` to `end`, along
+    /// `start`'s curve: an exponential segment, so a positive curve bulges
+    /// upwards whether the line rises or falls.
+    public static func segmentLevel(from start: VolumeAutomationPoint, to end: VolumeAutomationPoint, fraction: Double) -> Double {
+        let rise = end.level - start.level
+        let bend = shapeExponent(curve: start.curve, rise: rise)
+        guard abs(bend) > 1e-6 else { return start.level + rise * fraction }
+        return start.level + rise * (exp(bend * fraction) - 1.0) / (exp(bend) - 1.0)
+    }
+
+    /// Negative exponents rise early (bulge up on a rising line).
+    private static func shapeExponent(curve: Double, rise: Double) -> Double {
+        guard curve != 0, rise != 0 else { return 0 }
+        return (rise > 0 ? -1.0 : 1.0) * maximumBend * clampedCurve(curve)
+    }
+
+    /// The curves of the two halves when a dot is added `fraction` of the
+    /// way along a segment with `curve`: together they keep its exact shape
+    /// (a piece of an exponential is an exponential of the piece's length).
+    public static func splitCurve(_ curve: Double, at fraction: Double) -> (before: Double, after: Double) {
+        let fraction = min(1.0, max(0.0, fraction))
+        return (curve * fraction, curve * (1.0 - fraction))
     }
 
     public static func level(at time: Double, in points: [VolumeAutomationPoint]) -> Double {

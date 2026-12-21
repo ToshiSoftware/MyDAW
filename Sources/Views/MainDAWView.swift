@@ -653,6 +653,15 @@ private struct SpacebarHandler: NSViewRepresentable {
                         7: .cut, 8: .copy, 9: .paste, 0: .selectAll
                     ]
                     if !hasShift, let command = editCommands[event.keyCode] {
+                        // Text the user selected (a chat message: selectable,
+                        // not editable) keeps ⌘C / ⌘A; ⌘V there goes to the
+                        // chat's input. The chat window never edits clips.
+                        if Self.hasTextSelectionFocus(in: event.window) || Self.isChatWindow(event.window) {
+                            if command == .paste {
+                                ChatCenter.shared.focus.focusInput(in: event.window)
+                            }
+                            return event
+                        }
                         self.edit(command)
                         return nil
                     }
@@ -735,6 +744,24 @@ private struct SpacebarHandler: NSViewRepresentable {
         }
 
         /// Typing goes to a text field being edited, not to the shortcuts.
+        /// Selectable text has the keyboard (editable or not): a chat
+        /// message's selection is a non-editable field editor.
+        private static func hasTextSelectionFocus(in window: NSWindow?) -> Bool {
+            switch window?.firstResponder {
+            case let textView as NSTextView:
+                return textView.isEditable || textView.isSelectable
+            case let textField as NSTextField:
+                return textField.isEditable || textField.isSelectable
+            default:
+                return false
+            }
+        }
+
+        private static func isChatWindow(_ window: NSWindow?) -> Bool {
+            guard let window else { return false }
+            return window.frameAutosaveName == ChatWindowController.autosaveName
+        }
+
         private static func isEditingText(in window: NSWindow?) -> Bool {
             switch window?.firstResponder {
             case let textView as NSTextView:

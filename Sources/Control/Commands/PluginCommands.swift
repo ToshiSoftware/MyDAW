@@ -511,11 +511,26 @@ enum PluginCommands {
 
     // MARK: Presets and states
 
+    /// A plug-in's preset guide for AI control: ~/Documents/MyDAW/AIGuides/
+    /// <name>.md, the name without the "Vendor: " part (installed with the
+    /// plug-in; MyDAW ships none).
+    static func presetGuide(for pluginName: String) -> String? {
+        let folder = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Documents/MyDAW/AIGuides", isDirectory: true)
+        let shortName = pluginName.components(separatedBy: ": ").last ?? pluginName
+        for name in [shortName, pluginName] where !name.contains("/") {
+            if let text = try? String(contentsOf: folder.appendingPathComponent(name + ".md"), encoding: .utf8) {
+                return text
+            }
+        }
+        return nil
+    }
+
     static var stateCommands: [ControlCommand] {
         [
             ControlCommand(
                 "plugin.list_presets",
-                "An AU plug-in's factory and user presets (number, name). VST3 presets are not offered.",
+                "An AU plug-in's factory and user presets (number, name), plus \"guide\" (what each preset sounds like; for drums the note map and playable range) when ~/Documents/MyDAW/AIGuides/<plug-in name>.md exists: choose from it instead of trying presets. VST3 presets are not offered.",
                 properties: pluginProperties,
                 attributes: [.needsProject]
             ) { context in
@@ -530,6 +545,7 @@ enum PluginCommands {
                     "user": unit.userPresets.map { ["number": $0.number, "name": $0.name] },
                 ]
                 if let current = unit.currentPreset { result["current"] = ["number": current.number, "name": current.name] }
+                if let guide = presetGuide(for: target.plugin.name) { result["guide"] = guide }
                 return result
             },
             ControlCommand(

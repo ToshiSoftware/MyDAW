@@ -15,6 +15,9 @@ Released: 2026-12-19
 - Claude Code in Terminal or VS Code can also operate MyDAW: copy the registration command in Settings and run it once in Terminal.
 - New: a chord track. **+** → **Add Chord Track** adds a row under the ruler for chord names (C, Am7 …), one per project, always in view while the tracks scroll. Double-click to write a one-bar chord; move and resize it like a clip. The AI can write chords too.
 - The ruler's beat numbers (2, 3, 4 …) now sit right above their beat lines, so they stay in place when zoomed out; at a zoom of 25 or less they are left out.
+- Volume automation lines (tracks and MASTER) can now be curved: hold ⌥ (Option) and drag the line between two dots up or down. Right-click a curved line and choose Straighten Curve to make it straight again. The AI can set curves too.
+- Fixed ⌘C / ⌘V sometimes not working in the chat: ⌘C on a selected part of a message copied clips instead, and ⌘V after clicking low in the input box pasted clips. ⌘V while a message's text is selected now pastes into the input.
+- The AI picks plug-in sounds faster: when a plug-in provides a description of its sounds in `~/Documents/MyDAW/AIGuides` (what each preset sounds like; for drums, which key plays what), the AI reads it with the preset list.
 - The operation manual has a new chapter 18, "Operating MyDAW with AI (Claude chat)", and a "Chord track" section in chapter 13.
 
 ## Changes in 4.1

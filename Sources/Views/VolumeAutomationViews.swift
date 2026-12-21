@@ -19,6 +19,7 @@ private struct AutomationLaneScale {
 }
 
 /// The line through the dots: flat before the first and after the last.
+/// A curved segment is drawn as short straight pieces of its own shape.
 private func automationLinePath(
     points: [VolumeAutomationPoint],
     width: CGFloat,
@@ -29,12 +30,35 @@ private func automationLinePath(
     let startLevel = points.first?.level ?? VolumeAutomationScale.unityLevel
     let endLevel = points.last?.level ?? VolumeAutomationScale.unityLevel
     path.move(to: CGPoint(x: 0, y: scale.y(forLevel: startLevel)))
-    for point in points {
-        path.addLine(to: CGPoint(x: CGFloat(point.time) * pixelsPerSecond, y: scale.y(forLevel: point.level)))
+    for (index, point) in points.enumerated() {
+        let x = CGFloat(point.time) * pixelsPerSecond
+        if index > 0 {
+            let previous = points[index - 1]
+            if previous.curve != 0, previous.level != point.level {
+                let startX = CGFloat(previous.time) * pixelsPerSecond
+                let pieces = Int(min(96, max(8, (x - startX) / 3)))
+                for piece in 1..<pieces {
+                    let fraction = Double(piece) / Double(pieces)
+                    let level = VolumeAutomationScale.segmentLevel(from: previous, to: point, fraction: fraction)
+                    path.addLine(to: CGPoint(x: startX + (x - startX) * CGFloat(fraction), y: scale.y(forLevel: level)))
+                }
+            }
+        }
+        path.addLine(to: CGPoint(x: x, y: scale.y(forLevel: point.level)))
     }
     path.addLine(to: CGPoint(x: width, y: scale.y(forLevel: endLevel)))
     return path
 }
+
+/// The dot that starts the segment under `time` (between two dots); nil
+/// before the first dot and after the last.
+private func automationSegmentStart(at time: Double, in points: [VolumeAutomationPoint]) -> VolumeAutomationPoint? {
+    guard let index = points.lastIndex(where: { $0.time <= time }), index + 1 < points.count else { return nil }
+    return points[index]
+}
+
+/// ⌥-dragging this far up bends a segment from straight to fully curved.
+private let automationBendPixels: CGFloat = 80
 
 /// Only a band around the line takes clicks; the rest of the lane stays
 /// with the clips below.
@@ -62,6 +86,9 @@ struct VolumeAutomationOverlay<Owner: VolumeAutomationOwner>: View {
     @State private var draggedPointID: UUID?
     @State private var dragLabel: (x: CGFloat, y: CGFloat, text: String)?
     @State private var pointDragStart: (time: Double, level: Double)?
+    /// ⌥-drag on the line: the segment's first dot and its curve at the start.
+    @State private var bendStart: (id: UUID, curve: Double)?
+    @State private var isBendIgnored = false
 
     var body: some View {
         let pixelsPerSecond = projectState.pixelsPerSecond
@@ -123,9 +150,27 @@ struct VolumeAutomationOverlay<Owner: VolumeAutomationOwner>: View {
     }
 
     /// A press on the line adds a dot there; dragging on moves that dot.
+    /// With ⌥ held, dragging up or down bends the segment instead.
     private func lineGesture(pixelsPerSecond: CGFloat, scale: AutomationLaneScale) -> some Gesture {
         DragGesture(minimumDistance: 0, coordinateSpace: .named("automationLane"))
             .onChanged { value in
+                if pointDragStart == nil, bendStart == nil, !isBendIgnored,
+                   NSEvent.modifierFlags.contains(.option) {
+                    let time = Double(value.startLocation.x / pixelsPerSecond)
+                    guard let segment = automationSegmentStart(at: time, in: owner.volumeAutomation) else {
+                        isBendIgnored = true
+                        return
+                    }
+                    projectState.beginClipEdit()
+                    bendStart = (segment.id, segment.curve)
+                }
+                if isBendIgnored { return }
+                if let bend = bendStart {
+                    let curve = VolumeAutomationScale.clampedCurve(bend.curve - Double(value.translation.height / automationBendPixels))
+                    projectState.setVolumeAutomationCurve(of: owner, id: bend.id, curve: curve)
+                    dragLabel = (value.location.x, value.location.y, Self.curveText(curve))
+                    return
+                }
                 if pointDragStart == nil {
                     projectState.beginClipEdit()
                     let time = projectState.snappedTimelineTime(Double(value.startLocation.x / pixelsPerSecond))
@@ -188,10 +233,18 @@ struct VolumeAutomationOverlay<Owner: VolumeAutomationOwner>: View {
     }
 
     private func endDrag() {
-        projectState.endClipEdit()
+        if pointDragStart != nil || bendStart != nil { projectState.endClipEdit() }
         pointDragStart = nil
         draggedPointID = nil
+        bendStart = nil
+        isBendIgnored = false
         dragLabel = nil
+    }
+
+    /// "Curve +35 %" while bending; "Straight Line" at 0.
+    static func curveText(_ curve: Double) -> String {
+        let percent = Int((curve * 100).rounded())
+        return percent == 0 ? String(localized: "Straight Line") : String(format: String(localized: "Curve %+d %%"), percent)
     }
 }
 
@@ -343,7 +396,9 @@ enum VolumeAutomationMenu {
                 scale.y(forLevel: point.level) - location.y
             ) <= 9
         }
-        guard let id = hit?.id else { return nil }
+        guard let id = hit?.id else {
+            return segmentMenu(at: location, owner: owner, projectState: projectState, scale: scale)
+        }
         let menu = NSMenu()
         menu.autoenablesItems = false
         menu.addItem(ClosureMenuItem(String(localized: "Enter Value…"), symbol: "number", enabled: true) {
@@ -351,6 +406,28 @@ enum VolumeAutomationMenu {
         })
         menu.addItem(ClosureMenuItem(String(localized: "Delete"), symbol: "trash", enabled: true) {
             projectState.deleteVolumeAutomationPoint(of: owner, id: id)
+        })
+        return menu
+    }
+
+    /// A right-click on a curved part of the line: make it straight again.
+    @MainActor
+    private static func segmentMenu<Owner: VolumeAutomationOwner>(
+        at location: CGPoint,
+        owner: Owner,
+        projectState: ProjectState,
+        scale: AutomationLaneScale
+    ) -> NSMenu? {
+        let pixelsPerSecond = projectState.pixelsPerSecond
+        let time = Double(location.x / pixelsPerSecond)
+        let points = owner.volumeAutomation
+        guard let segment = automationSegmentStart(at: time, in: points), segment.curve != 0,
+              abs(scale.y(forLevel: VolumeAutomationScale.level(at: time, in: points)) - location.y) <= 8
+        else { return nil }
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        menu.addItem(ClosureMenuItem(String(localized: "Straighten Curve"), symbol: "line.diagonal", enabled: true) {
+            projectState.straightenVolumeAutomationCurve(of: owner, id: segment.id)
         })
         return menu
     }

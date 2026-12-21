@@ -521,6 +521,9 @@ struct ChatInputArea: View {
             .padding(6)
             .background(Color.black.opacity(0.3))
             .cornerRadius(6)
+            // The margin around the text: a click there focuses it too.
+            .contentShape(Rectangle())
+            .onTapGesture { chat.focus.focusInput() }
 
             if chat.isResponding {
                 Button(action: { chat.interrupt() }) {
@@ -586,12 +589,14 @@ struct ChatTextView: NSViewRepresentable {
         textView.textContainerInset = NSSize(width: 0, height: 1)
         scrollView.documentView = textView
         context.coordinator.textView = textView
+        focus.textView = textView
         return scrollView
     }
 
     func updateNSView(_ scrollView: NSScrollView, context: Context) {
         context.coordinator.parent = self
         if let textView = context.coordinator.textView {
+            if focus.textView !== textView { focus.textView = textView }
             if textView.string != text { textView.string = text }
             if textView.font?.pointSize != fontSize { textView.font = .systemFont(ofSize: fontSize) }
         }
@@ -630,15 +635,22 @@ struct ChatTextView: NSViewRepresentable {
 
 /// Keeps the text view exactly as wide as the visible area, so long lines
 /// wrap. (Autoresizing kept the first 200-pt width plus deltas, so text ran
-/// past the right edge instead of wrapping.)
+/// past the right edge instead of wrapping.) It is also at least as tall as
+/// the box: a click below the last line used to land on the clip view,
+/// which MyDAW's click handling took as a click outside the text and so
+/// took the keyboard away (⌘V then pasted clips, not text).
 final class ChatInputScrollView: NSScrollView {
     override func tile() {
         super.tile()
         guard let textView = documentView as? NSTextView else { return }
-        let width = contentSize.width
-        guard width > 0, abs(textView.frame.width - width) > 0.5 else { return }
-        textView.setFrameSize(NSSize(width: width, height: textView.frame.height))
-        textView.textContainer?.containerSize = NSSize(width: width, height: CGFloat.greatestFiniteMagnitude)
+        let size = contentSize
+        guard size.width > 0 else { return }
+        let widthChanged = abs(textView.frame.width - size.width) > 0.5
+        let heightChanged = abs(textView.minSize.height - size.height) > 0.5
+        guard widthChanged || heightChanged else { return }
+        textView.minSize = NSSize(width: 0, height: size.height)
+        textView.setFrameSize(NSSize(width: size.width, height: max(textView.frame.height, size.height)))
+        textView.textContainer?.containerSize = NSSize(width: size.width, height: CGFloat.greatestFiniteMagnitude)
         textView.sizeToFit()
     }
 }

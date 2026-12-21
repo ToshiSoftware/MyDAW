@@ -99,6 +99,8 @@ enum SystemCommands {
     - Inserts are addressed by "track" / "fx" / "master": true plus "plugin" (ID, slot from 1, or name); a track's instrument by "track" + "instrument": true.
     - Parameter values: AU in the parameter's own units (min…max from plugin.list_params), VST3 normalized 0…1; a choice's text also works.
     - Parameter changes are not undoable: take plugin.get_state first to be able to go back (plugin.set_state).
+    - Sounds: plugin.list_presets, then plugin.load_preset (number or name). When its result has a "guide", pick the preset from it; don't search files or other projects for presets.
+    - Before writing notes for an instrument you have not used yet (drums especially), call plugin.list_presets with "instrument": true: a "guide" may give its note map and playable range.
 
     Export and analysis
     - export.mix runs in real time in the background; poll export.status until done, then analyze.file measures the file (LUFS, peak).

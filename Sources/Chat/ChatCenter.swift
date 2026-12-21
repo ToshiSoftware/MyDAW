@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import SwiftUI
 
@@ -40,6 +41,16 @@ struct ChatItem: Identifiable {
 @MainActor
 final class ChatInputFocus: ObservableObject {
     @Published var isFocused = false
+    /// The input text view (the one shown now).
+    weak var textView: NSTextView?
+
+    /// Gives the input the keyboard (a click anywhere in its box, or ⌘V
+    /// while a message's text is selected). False if it is not on screen.
+    @discardableResult
+    func focusInput(in window: NSWindow? = nil) -> Bool {
+        guard let textView, let inputWindow = textView.window, window == nil || window === inputWindow else { return false }
+        return inputWindow.firstResponder === textView || inputWindow.makeFirstResponder(textView)
+    }
 }
 
 /// The built-in chat (docs/AI_CHAT_PLAN_en.md): runs the user's Claude Code

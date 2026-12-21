@@ -417,6 +417,9 @@
 "Enter Value…" = "数値で入力…";
 "Automation Gain" = "オートメーションゲイン";
 "Enter a level in dB, from +12 down to -inf." = "レベルを dB で入力してください（+12 〜 -inf）。";
+"Straight Line" = "直線";
+"Curve %+d %%" = "カーブ %+d %%";
+"Straighten Curve" = "直線に戻す";
 "METER" = "拍子";
 "Use the MIDI file's time signature?" = "MIDI ファイルの拍子を使いますか？";
 "The file is in %@; the project is in %@." = "ファイルの拍子は %@、プロジェクトの拍子は %@ です。";

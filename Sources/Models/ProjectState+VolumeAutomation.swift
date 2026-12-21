@@ -26,16 +26,40 @@ extension ProjectState {
         guard !owner.volumeAutomation.contains(where: { abs($0.time - time) < Self.minimumPointSpacing }) else {
             return nil
         }
-        let point = VolumeAutomationPoint(
+        var point = VolumeAutomationPoint(
             time: time,
             level: VolumeAutomationScale.level(at: time, in: owner.volumeAutomation)
         )
-        owner.volumeAutomation.insert(
-            point,
-            at: owner.volumeAutomation.firstIndex { $0.time > time } ?? owner.volumeAutomation.count
-        )
+        let index = owner.volumeAutomation.firstIndex { $0.time > time } ?? owner.volumeAutomation.count
+        // Inside a curved segment: both halves keep the curve's shape.
+        if index > 0, index < owner.volumeAutomation.count, owner.volumeAutomation[index - 1].curve != 0 {
+            let before = owner.volumeAutomation[index - 1]
+            let span = owner.volumeAutomation[index].time - before.time
+            if span > 0 {
+                let split = VolumeAutomationScale.splitCurve(before.curve, at: (time - before.time) / span)
+                owner.volumeAutomation[index - 1].curve = split.before
+                point.curve = split.after
+            }
+        }
+        owner.volumeAutomation.insert(point, at: index)
         updateEngine(for: owner)
         return point.id
+    }
+
+    /// Bends the line from dot `id` to the next one (-1…1, 0 straight).
+    public func setVolumeAutomationCurve<Owner: VolumeAutomationOwner>(of owner: Owner, id: UUID, curve: Double) {
+        guard let index = owner.volumeAutomation.firstIndex(where: { $0.id == id }) else { return }
+        let curve = VolumeAutomationScale.clampedCurve(curve)
+        guard owner.volumeAutomation[index].curve != curve else { return }
+        owner.volumeAutomation[index].curve = curve
+        updateEngine(for: owner)
+    }
+
+    /// From the line's right-click menu: the segment becomes straight again.
+    public func straightenVolumeAutomationCurve<Owner: VolumeAutomationOwner>(of owner: Owner, id: UUID) {
+        beginClipEdit()
+        setVolumeAutomationCurve(of: owner, id: id, curve: 0)
+        endClipEdit()
     }
 
     /// Moves a dot, keeping it between its neighbours.

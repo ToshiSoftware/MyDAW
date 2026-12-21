@@ -11,7 +11,7 @@ enum AutomationCommands {
     ]
     static let pointsSchema: [String: Any] = [
         "type": "array", "items": ["type": "object"],
-        "description": "[{at: position, db: level in dB (\"-inf\" … +12)}, …]",
+        "description": "[{at: position, db: level in dB (\"-inf\" … +12), curve: optional -1 … 1, the shape of the line from this point to the next: 0 straight (default), positive bulges upwards, negative downwards (e.g. 0.5 for a fade-in that rises quickly, -0.5 for a fade-out that drops quickly)}, …]",
     ]
     /// The UI keeps dots at least this far apart.
     static let spacing = 0.001
@@ -40,10 +40,12 @@ enum AutomationCommands {
             "owner": name,
             "enabled": owner.isVolumeAutomationEnabled,
             "points": owner.volumeAutomation.map { point in
-                [
+                var json: [String: Any] = [
                     "at": ControlUnits.positionJSON(seconds: point.time, in: state),
                     "db": VolumeAutomationScale.text(forLevel: point.level),
-                ] as [String: Any]
+                ]
+                if point.curve != 0 { json["curve"] = (point.curve * 1000).rounded() / 1000 }
+                return json
             },
         ]
     }
@@ -54,8 +56,16 @@ enum AutomationCommands {
             guard let object = item as? [String: Any], let at = object["at"], let db = object["db"] else {
                 throw ControlError.invalid("points[\(index)]", "{at, db}")
             }
+            var curve = 0.0
+            if let value = object["curve"] {
+                guard let number = value as? NSNumber, !ControlParams.isBool(number), number.doubleValue.isFinite,
+                      abs(number.doubleValue) <= 1 else {
+                    throw ControlError.invalid("points[\(index)].curve", "a number from -1 to 1")
+                }
+                curve = number.doubleValue
+            }
             return VolumeAutomationPoint(time: try ControlUnits.seconds(from: at, in: state, field: "points[\(index)].at"),
-                                         level: try level(db, field: "points[\(index)].db"))
+                                         level: try level(db, field: "points[\(index)].db"), curve: curve)
         }
         let sorted = points.sorted { $0.time < $1.time }
         for (a, b) in zip(sorted, sorted.dropFirst()) where b.time - a.time < spacing {

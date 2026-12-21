@@ -417,6 +417,9 @@
 "Enter Value…" = "Enter Value…";
 "Automation Gain" = "Automation Gain";
 "Enter a level in dB, from +12 down to -inf." = "Enter a level in dB, from +12 down to -inf.";
+"Straight Line" = "Straight Line";
+"Curve %+d %%" = "Curve %+d %%";
+"Straighten Curve" = "Straighten Curve";
 "METER" = "METER";
 "Use the MIDI file's time signature?" = "Use the MIDI file's time signature?";
 "The file is in %@; the project is in %@." = "The file is in %@; the project is in %@.";
