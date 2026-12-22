@@ -1,6 +1,6 @@
 # MyDAW External Command Control (AI Integration) Design
 
-Written: 2026-12-19　Status: **Final (2026-12-19)**　Target version: V4.2 expected (not fixed)
+Written: 2026-12-19　Status: **Final (2026-12-19)**　Target version: V5.0 expected (not fixed)
 
 ## 1. Purpose and scope
 

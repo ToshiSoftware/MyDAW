@@ -83,7 +83,7 @@ public struct ProjectDocument: Codable {
     public let pluginStates: [PluginStateDocument]
     public let punchRange: PunchRangeDocument
     public let songRange: SongRangeDocument
-    /// Absent when the project has no chord track (and before V4.2).
+    /// Absent when the project has no chord track (and before V5.0).
     public let chordTrack: ChordTrackDocument?
     /// File name last used for the master export (nil: the default).
     public let masterExportFileName: String?

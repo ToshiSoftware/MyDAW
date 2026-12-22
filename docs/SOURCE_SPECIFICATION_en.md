@@ -1,6 +1,6 @@
-# MyDAW Source Code Specification (v4.2)
+# MyDAW Source Code Specification (v5.0)
 
-> Version covered: **4.2** (as of 2026-12-19) / Japanese edition: [SOURCE_SPECIFICATION_jp.md](SOURCE_SPECIFICATION_jp.md)
+> Version covered: **5.0** (as of 2026-12-19) / Japanese edition: [SOURCE_SPECIFICATION_jp.md](SOURCE_SPECIFICATION_jp.md)
 > System structure, signal paths and design decisions: [PROJECT_ANALYSIS_en.md](PROJECT_ANALYSIS_en.md)
 
 For every file under `Sources/` and `VST3Host/` (except the built-in effects in `Sources/BuiltIn`, which are copied from MyPlugIn and only summarised in section 3), this document describes responsibilities, types, the contracts of the main properties and methods, threading assumptions and side effects. Private methods are listed only where they are needed to follow the processing flow.
@@ -280,7 +280,7 @@ Piano roll state and edits (@MainActor, `ObservableObject`). The target is `trac
 
 ## 3. Audio, devices and plug-ins (`Sources/Audio`)
 
-### `ChordTrack.swift`, `ProjectState+ChordTrack.swift`, `ChordTrackView.swift` (new in V4.2)
+### `ChordTrack.swift`, `ProjectState+ChordTrack.swift`, `ChordTrackView.swift` (new in V5.0)
 
 - `ChordEvent` (`id`, `startBeat`, `lengthBeats`, `name`): position and length in quarter-note beats, so chords stay on their bars when the tempo changes. `ChordTrackDocument` is saved as `ProjectDocument.chordTrack` (nil when there is none) and sorted, with overlaps removed, when read.
 - `ChordTrack` (`ObservableObject`): `chords`, `selectedIDs`, `editingID`. Fixed height `laneHeight` = 26. `ProjectState.chordTrack` holds at most one per project.
@@ -596,7 +596,7 @@ CMake (`VST3Host/CMakeLists.txt`) builds the static library `MyDAWVST3Bridge`, w
 | `MyDAWVST3GetState` / `SetState` | Save/restore component state (restore also calls the controller's `setComponentState`) |
 | `MyDAWVST3AttachEditor` / `GetEditorSize` / `SetResizeCallback` / `RemoveEditor` | NSView editor attachment and size tracking |
 | `MyDAWVST3GetLatencySamples` | Processing latency |
-| `MyDAWVST3GetParameterCount` / `GetParameterInfo` / `GetParamNormalized` / `SetParamNormalized` / `ParamToString` | Parameters for external control (V4.2): info from `IEditController` (title and unit converted from UTF-16), values 0–1; a set also calls the component handler's `performEdit`, so the processor gets it like a GUI edit |
+| `MyDAWVST3GetParameterCount` / `GetParameterInfo` / `GetParamNormalized` / `SetParamNormalized` / `ParamToString` | Parameters for external control (V5.0): info from `IEditController` (title and unit converted from UTF-16), values 0–1; a set also calls the component handler's `performEdit`, so the processor gets it like a GUI edit |
 | `MyDAWVST3Destroy` | Stops processing, clears the handler, releases editor, component and module (module release runs `bundleExit`) |
 
 `MyDAWVST3ComponentHandler`: collects the GUI's `performEdit` calls per parameter ID; the audio thread takes them with `try_lock` and fills `ParameterChanges` (it never waits).
@@ -625,7 +625,7 @@ CMake (`VST3Host/CMakeLists.txt`) builds the static library `MyDAWVST3Bridge`, w
 
 ---
 
-## 7. External control and chat (V4.2)
+## 7. External control and chat (V5.0)
 
 Design and the full command list: [AI_CONTROL_PLAN_en.md](AI_CONTROL_PLAN_en.md) and [AI_CHAT_PLAN_en.md](AI_CHAT_PLAN_en.md). `system.describe` (or `mydaw-mcp list`) prints every command with its parameters.
 

@@ -432,67 +432,67 @@ Your version: %@","最新のバージョン: %@
 440,アップデートの確認（失敗）,"Check your internet connection and try again, or look at the release page.",インターネットへの接続を確かめてもう一度試すか、リリースのページを見てください。,"Check your internet connection and try again, or look at the release page.",インターネットへの接続を確かめてもう一度試すか、リリースのページを見てください。,,Sources/Models/UpdateChecker.swift
 441,アップデートの確認（ボタン）,Open Release Page,リリースのページを開く,Open Release Page,リリースのページを開く,,Sources/Models/UpdateChecker.swift
 442,アップデートの確認（ボタン）,Release Notes,リリースノート,Release Notes,リリースノート,,Sources/Models/UpdateChecker.swift
-443,設定画面,External Control (AI),外部操作（AI）,External Control (AI),外部操作（AI）,V4.2,Sources/Views/TransportBarView.swift
-444,設定画面,Accept commands from AI and other programs,AI などのプログラムからの操作を受け付ける,Accept commands from AI and other programs,AI などのプログラムからの操作を受け付ける,V4.2,Sources/Views/TransportBarView.swift
-445,設定画面,Lets AI assistants such as Claude operate MyDAW. Commands come only from programs on this Mac. The AI lamp in the transport bar lights while commands arrive.,Claude などの AI アシスタントから MyDAW を操作できるようにします。操作を受け付けるのはこの Mac のプログラムからだけです。操作を受けている間、トランスポートバーの AI ランプが点灯します。,Lets AI assistants such as Claude operate MyDAW. Commands come only from programs on this Mac. The AI lamp in the transport bar lights while commands arrive.,Claude などの AI アシスタントから MyDAW を操作できるようにします。操作を受け付けるのはこの Mac のプログラムからだけです。操作を受けている間、トランスポートバーの AI ランプが点灯します。,V4.2,Sources/Views/TransportBarView.swift
-446,トランスポートバー,External control is on. Click to see recent commands.,外部操作が ON です。クリックすると最近の操作を表示します。,External control is on. Click to see recent commands.,外部操作が ON です。クリックすると最近の操作を表示します。,V4.2,Sources/Views/TransportBarView.swift
-447,トランスポートバー,Recent External Commands,最近の外部操作,Recent External Commands,最近の外部操作,V4.2,Sources/Views/TransportBarView.swift
-448,トランスポートバー,No commands yet.,まだ操作はありません。,No commands yet.,まだ操作はありません。,V4.2,Sources/Views/TransportBarView.swift
-449,設定画面,Copy Command for Claude Code,Claude Code 用の登録コマンドをコピー,Copy Command for Claude Code,Claude Code 用の登録コマンドをコピー,V4.2,Sources/Views/TransportBarView.swift
-450,設定画面,Copied. Paste it in Terminal.,コピーしました。ターミナルに貼り付けてください。,Copied. Paste it in Terminal.,コピーしました。ターミナルに貼り付けてください。,V4.2,Sources/Views/TransportBarView.swift
-451,トランスポートバー,Chat with Claude (⇧⌘C),Claude とチャット（⇧⌘C）,Chat with Claude (⇧⌘C),Claude とチャット（⇧⌘C）,V4.2,Sources/Chat/ChatPanelView.swift
-452,チャット,New Conversation,新しい会話,New Conversation,新しい会話,V4.2,Sources/Chat/ChatPanelView.swift
-453,チャット,Close Chat,チャットを閉じる,Close Chat,チャットを閉じる,V4.2,Sources/Chat/ChatPanelView.swift
-454,チャット,"External control is off, so Claude cannot operate MyDAW. You can still talk.",外部操作が OFF なので、Claude は MyDAW を操作できません。会話はできます。,"External control is off, so Claude cannot operate MyDAW. You can still talk.",外部操作が OFF なので、Claude は MyDAW を操作できません。会話はできます。,V4.2,Sources/Chat/ChatPanelView.swift
-455,チャット,Turn On External Control,外部操作を ON にする,Turn On External Control,外部操作を ON にする,V4.2,Sources/Chat/ChatPanelView.swift
-456,チャット,Claude Code is needed,Claude Code が必要です,Claude Code is needed,Claude Code が必要です,V4.2,Sources/Chat/ChatPanelView.swift
-457,チャット,"The chat uses Claude Code with your Claude plan (Pro, Max, Team or Enterprise). Install Claude Code, sign in once, then press Check Again.",チャットは、お使いの Claude のプラン（Pro、Max、Team、Enterprise）で Claude Code を使います。Claude Code を入れて一度ログインしてから、「もう一度確認」を押してください。,"The chat uses Claude Code with your Claude plan (Pro, Max, Team or Enterprise). Install Claude Code, sign in once, then press Check Again.",チャットは、お使いの Claude のプラン（Pro、Max、Team、Enterprise）で Claude Code を使います。Claude Code を入れて一度ログインしてから、「もう一度確認」を押してください。,V4.2,Sources/Chat/ChatPanelView.swift
-458,チャット,In Terminal:,ターミナルで：,In Terminal:,ターミナルで：,V4.2,Sources/Chat/ChatPanelView.swift
-459,チャット,The Claude Code extension for VS Code also works.,VS Code の Claude Code 拡張機能でも使えます。,The Claude Code extension for VS Code also works.,VS Code の Claude Code 拡張機能でも使えます。,V4.2,Sources/Chat/ChatPanelView.swift
-460,チャット,Open Terminal,ターミナルを開く,Open Terminal,ターミナルを開く,V4.2,Sources/Chat/ChatPanelView.swift
-461,チャット,Check Again,もう一度確認,Check Again,もう一度確認,V4.2,Sources/Chat/ChatPanelView.swift
-462,チャット,"Ask Claude to do something in MyDAW, for example: ""Play from bar 5 to bar 7.""",MyDAW での操作を Claude に頼んでみてください。例：「5 小節目から 7 小節目まで再生して」,"Ask Claude to do something in MyDAW, for example: ""Play from bar 5 to bar 7.""",MyDAW での操作を Claude に頼んでみてください。例：「5 小節目から 7 小節目まで再生して」,V4.2,Sources/Chat/ChatPanelView.swift
-463,チャット,Usage of your Claude plan in this window,この期間の Claude のプランの使用量,Usage of your Claude plan in this window,この期間の Claude のプランの使用量,V4.2,Sources/Chat/ChatPanelView.swift
-464,チャット,Thinking,考えている内容,Thinking,考えている内容,V4.2,Sources/Chat/ChatCenter.swift
-465,チャット,Claude wants to use %@,Claude が %@ を使おうとしています,Claude wants to use %@,Claude が %@ を使おうとしています,V4.2,Sources/Chat/ChatPanelView.swift
-466,チャット,Allow,許可,Allow,許可,V4.2,Sources/Chat/ChatCenter.swift
-467,チャット,Always Allow in This Conversation,この会話では常に許可,Always Allow in This Conversation,この会話では常に許可,V4.2,Sources/Chat/ChatPanelView.swift
-468,チャット,Deny,拒否,Deny,拒否,V4.2,Sources/Chat/ChatCenter.swift
-469,チャット,Allowed,許可しました,Allowed,許可しました,V4.2,Sources/Chat/ChatPanelView.swift
-470,チャット,Always allowed in this conversation,この会話では常に許可しています,Always allowed in this conversation,この会話では常に許可しています,V4.2,Sources/Chat/ChatPanelView.swift
-471,チャット,Denied,拒否しました,Denied,拒否しました,V4.2,Sources/Chat/ChatPanelView.swift
-472,チャット,"Message Claude (Enter to send, Shift+Enter for a new line)",Claude へのメッセージ（Enter で送信、Shift+Enter で改行）,"Message Claude (Enter to send, Shift+Enter for a new line)",Claude へのメッセージ（Enter で送信、Shift+Enter で改行）,V4.2,Sources/Chat/ChatPanelView.swift
-473,チャット,Stop,停止,Stop,停止,V4.2,Sources/Chat/ChatCenter.swift
-474,チャット,Send,送信,Send,送信,V4.2,Sources/Chat/ChatCenter.swift
-475,チャット,"The project changed, so a new conversation starts.",プロジェクトが変わったので、新しい会話を始めます。,"The project changed, so a new conversation starts.",プロジェクトが変わったので、新しい会話を始めます。,V4.2,Sources/Chat/ChatCenter.swift
-476,チャット,Could not start Claude Code: %@,Claude Code を起動できませんでした：%@,Could not start Claude Code: %@,Claude Code を起動できませんでした：%@,V4.2,Sources/Chat/ChatCenter.swift
-477,チャット,Claude Code stopped (status %lld).,Claude Code が止まりました（終了コード %lld）。,Claude Code stopped (status %lld).,Claude Code が止まりました（終了コード %lld）。,V4.2,Sources/Chat/ChatCenter.swift
-478,チャット,Claude Code reported an error.,Claude Code がエラーを返しました。,Claude Code reported an error.,Claude Code がエラーを返しました。,V4.2,Sources/Chat/ChatCenter.swift
-479,チャット,Smaller Text (⌘−),文字を小さく (⌘−),Smaller Text (⌘−),文字を小さく (⌘−),V4.2,Sources/Chat/ChatPanelView.swift
-480,チャット,Larger Text (⌘=),文字を大きく (⌘=),Larger Text (⌘=),文字を大きく (⌘=),V4.2,Sources/Chat/ChatPanelView.swift
-481,チャット,Past Conversations,過去の会話,Past Conversations,過去の会話,V4.2,Sources/Chat/ChatPanelView.swift
-482,チャット,No past conversations yet.,過去の会話はまだありません。,No past conversations yet.,過去の会話はまだありません。,V4.2,Sources/Chat/ChatPanelView.swift
-483,チャット,Delete from History,履歴から削除,Delete from History,履歴から削除,V4.2,Sources/Chat/ChatPanelView.swift
-484,チャット,"This conversation was in another project, so Claude starts afresh from here.",この会話は別のプロジェクトで行われたため、ここから Claude は新しく始めます。,"This conversation was in another project, so Claude starts afresh from here.",この会話は別のプロジェクトで行われたため、ここから Claude は新しく始めます。,V4.2,Sources/Chat/ChatCenter.swift
-485,設定画面,Chat: operate MyDAW without asking,チャット：MyDAW の操作を確認せずに行う,Chat: operate MyDAW without asking,チャット：MyDAW の操作を確認せずに行う,V4.2,Sources/Views/TransportBarView.swift
-486,設定画面,"The built-in chat runs MyDAW commands without the Allow prompt. Other operations, such as editing files or running commands, still ask.",内蔵チャットからの MyDAW の操作で「許可」の確認を出しません。ファイルの編集やコマンドの実行など、ほかの操作では従来どおり確認します。,"The built-in chat runs MyDAW commands without the Allow prompt. Other operations, such as editing files or running commands, still ask.",内蔵チャットからの MyDAW の操作で「許可」の確認を出しません。ファイルの編集やコマンドの実行など、ほかの操作では従来どおり確認します。,V4.2,Sources/Views/TransportBarView.swift
-487,設定画面,Chat: run commands and edit files without asking,チャット：コマンドの実行とファイルの編集も確認せずに行う,Chat: run commands and edit files without asking,チャット：コマンドの実行とファイルの編集も確認せずに行う,V4.2,Sources/Views/TransportBarView.swift
-488,設定画面,"The built-in chat also runs Terminal commands (Bash) and reads, writes and edits files without asking. Claude can then delete or overwrite files on this Mac on its own: turn this on only if you accept that.",内蔵チャットが、ターミナルのコマンド（Bash）の実行や、ファイルの読み書き・編集も確認せずに行います。Claude が自分の判断でこの Mac のファイルを削除したり上書きしたりできるようになるため、それを承知のうえでオンにしてください。,"The built-in chat also runs Terminal commands (Bash) and reads, writes and edits files without asking. Claude can then delete or overwrite files on this Mac on its own: turn this on only if you accept that.",内蔵チャットが、ターミナルのコマンド（Bash）の実行や、ファイルの読み書き・編集も確認せずに行います。Claude が自分の判断でこの Mac のファイルを削除したり上書きしたりできるようになるため、それを承知のうえでオンにしてください。,V4.2,Sources/Views/TransportBarView.swift
-489,チャット,Overlay,オーバーレイ,Overlay,オーバーレイ,V4.2,Sources/Chat/ChatWindowController.swift
-490,チャット,Side Panel,固定幅（右側）,Side Panel,固定幅（右側）,V4.2,Sources/Chat/ChatWindowController.swift
-491,チャット,Floating Window,フローティングウインドウ,Floating Window,フローティングウインドウ,V4.2,Sources/Chat/ChatWindowController.swift
-492,チャット（フローティングウインドウのタイトル）,Chat,チャット,Chat,チャット,V4.2,Sources/Chat/ChatWindowController.swift
-493,チャット,Chat Layout,チャットの表示方法,Chat Layout,チャットの表示方法,V4.2,Sources/Chat/ChatPanelView.swift
-494,設定画面,"Only needed to use MyDAW from Claude Code outside MyDAW (Terminal, VS Code and so on); the built-in chat does not need it. Copies the command that registers MyDAW with Claude Code: paste it in Terminal and run it once.",MyDAW の外の Claude Code（ターミナルや VS Code など）から MyDAW を操作するときだけ使います。内蔵チャットには不要です。MyDAW を Claude Code に登録するコマンドをコピーするので、ターミナルに貼り付けて一度だけ実行してください。,"Only needed to use MyDAW from Claude Code outside MyDAW (Terminal, VS Code and so on); the built-in chat does not need it. Copies the command that registers MyDAW with Claude Code: paste it in Terminal and run it once.",MyDAW の外の Claude Code（ターミナルや VS Code など）から MyDAW を操作するときだけ使います。内蔵チャットには不要です。MyDAW を Claude Code に登録するコマンドをコピーするので、ターミナルに貼り付けて一度だけ実行してください。,V4.2,Sources/Views/TransportBarView.swift
-495,トラック追加メニュー,Add Chord Track,コードトラックを追加,Add Chord Track,コードトラックを追加,V4.2,Sources/Views/ArrangerView.swift
-496,コードトラック（ヘッダー）,CHORD,コード,CHORD,コード,V4.2,Sources/Views/ChordTrackView.swift
-497,コードトラック（右クリック）,Delete Chord Track,コードトラックを削除,Delete Chord Track,コードトラックを削除,V4.2,Sources/Views/ChordTrackView.swift
-498,コードトラック（ツールチップ）,"Chord track: double-click the lane to add a chord, double-click a chord to type its name.",コードトラック：空いている所をダブルクリックでコードを追加、コードをダブルクリックで名前を入力します。,"Chord track: double-click the lane to add a chord, double-click a chord to type its name.",コードトラック：空いている所をダブルクリックでコードを追加、コードをダブルクリックで名前を入力します。,V4.2,Sources/Views/ChordTrackView.swift
-499,コードトラック（右クリック）,Edit Chord Name,コード名を編集,Edit Chord Name,コード名を編集,V4.2,Sources/Views/ChordTrackView.swift
-500,コードトラック（右クリック）,Delete Chord,コードを削除,Delete Chord,コードを削除,V4.2,Sources/Views/ChordTrackView.swift
-501,コードトラック（右クリック）,Add Chord,コードを追加,Add Chord,コードを追加,V4.2,Sources/Views/ChordTrackView.swift
-502,コードトラック削除の確認,Delete the chord track?,コードトラックを削除しますか？,Delete the chord track?,コードトラックを削除しますか？,V4.2,Sources/Models/ProjectState+ChordTrack.swift
-503,コードトラック削除の確認,Its chords are deleted too. This cannot be undone.,書かれているコードも削除されます。この操作は取り消せません。,Its chords are deleted too. This cannot be undone.,書かれているコードも削除されます。この操作は取り消せません。,V4.2,Sources/Models/ProjectState+ChordTrack.swift
-504,オートメーションの線を⌥ドラッグ中の表示,Straight Line,直線,Straight Line,直線,V4.2,Sources/Views/VolumeAutomationViews.swift
-505,オートメーションの線を⌥ドラッグ中の表示,Curve %+d %%,カーブ %+d %%,Curve %+d %%,カーブ %+d %%,V4.2,Sources/Views/VolumeAutomationViews.swift
-506,曲がったオートメーションの線の右クリックメニュー,Straighten Curve,直線に戻す,Straighten Curve,直線に戻す,V4.2,Sources/Views/VolumeAutomationViews.swift
+443,設定画面,External Control (AI),外部操作（AI）,External Control (AI),外部操作（AI）,V5.0,Sources/Views/TransportBarView.swift
+444,設定画面,Accept commands from AI and other programs,AI などのプログラムからの操作を受け付ける,Accept commands from AI and other programs,AI などのプログラムからの操作を受け付ける,V5.0,Sources/Views/TransportBarView.swift
+445,設定画面,Lets AI assistants such as Claude operate MyDAW. Commands come only from programs on this Mac. The AI lamp in the transport bar lights while commands arrive.,Claude などの AI アシスタントから MyDAW を操作できるようにします。操作を受け付けるのはこの Mac のプログラムからだけです。操作を受けている間、トランスポートバーの AI ランプが点灯します。,Lets AI assistants such as Claude operate MyDAW. Commands come only from programs on this Mac. The AI lamp in the transport bar lights while commands arrive.,Claude などの AI アシスタントから MyDAW を操作できるようにします。操作を受け付けるのはこの Mac のプログラムからだけです。操作を受けている間、トランスポートバーの AI ランプが点灯します。,V5.0,Sources/Views/TransportBarView.swift
+446,トランスポートバー,External control is on. Click to see recent commands.,外部操作が ON です。クリックすると最近の操作を表示します。,External control is on. Click to see recent commands.,外部操作が ON です。クリックすると最近の操作を表示します。,V5.0,Sources/Views/TransportBarView.swift
+447,トランスポートバー,Recent External Commands,最近の外部操作,Recent External Commands,最近の外部操作,V5.0,Sources/Views/TransportBarView.swift
+448,トランスポートバー,No commands yet.,まだ操作はありません。,No commands yet.,まだ操作はありません。,V5.0,Sources/Views/TransportBarView.swift
+449,設定画面,Copy Command for Claude Code,Claude Code 用の登録コマンドをコピー,Copy Command for Claude Code,Claude Code 用の登録コマンドをコピー,V5.0,Sources/Views/TransportBarView.swift
+450,設定画面,Copied. Paste it in Terminal.,コピーしました。ターミナルに貼り付けてください。,Copied. Paste it in Terminal.,コピーしました。ターミナルに貼り付けてください。,V5.0,Sources/Views/TransportBarView.swift
+451,トランスポートバー,Chat with Claude (⇧⌘C),Claude とチャット（⇧⌘C）,Chat with Claude (⇧⌘C),Claude とチャット（⇧⌘C）,V5.0,Sources/Chat/ChatPanelView.swift
+452,チャット,New Conversation,新しい会話,New Conversation,新しい会話,V5.0,Sources/Chat/ChatPanelView.swift
+453,チャット,Close Chat,チャットを閉じる,Close Chat,チャットを閉じる,V5.0,Sources/Chat/ChatPanelView.swift
+454,チャット,"External control is off, so Claude cannot operate MyDAW. You can still talk.",外部操作が OFF なので、Claude は MyDAW を操作できません。会話はできます。,"External control is off, so Claude cannot operate MyDAW. You can still talk.",外部操作が OFF なので、Claude は MyDAW を操作できません。会話はできます。,V5.0,Sources/Chat/ChatPanelView.swift
+455,チャット,Turn On External Control,外部操作を ON にする,Turn On External Control,外部操作を ON にする,V5.0,Sources/Chat/ChatPanelView.swift
+456,チャット,Claude Code is needed,Claude Code が必要です,Claude Code is needed,Claude Code が必要です,V5.0,Sources/Chat/ChatPanelView.swift
+457,チャット,"The chat uses Claude Code with your Claude plan (Pro, Max, Team or Enterprise). Install Claude Code, sign in once, then press Check Again.",チャットは、お使いの Claude のプラン（Pro、Max、Team、Enterprise）で Claude Code を使います。Claude Code を入れて一度ログインしてから、「もう一度確認」を押してください。,"The chat uses Claude Code with your Claude plan (Pro, Max, Team or Enterprise). Install Claude Code, sign in once, then press Check Again.",チャットは、お使いの Claude のプラン（Pro、Max、Team、Enterprise）で Claude Code を使います。Claude Code を入れて一度ログインしてから、「もう一度確認」を押してください。,V5.0,Sources/Chat/ChatPanelView.swift
+458,チャット,In Terminal:,ターミナルで：,In Terminal:,ターミナルで：,V5.0,Sources/Chat/ChatPanelView.swift
+459,チャット,The Claude Code extension for VS Code also works.,VS Code の Claude Code 拡張機能でも使えます。,The Claude Code extension for VS Code also works.,VS Code の Claude Code 拡張機能でも使えます。,V5.0,Sources/Chat/ChatPanelView.swift
+460,チャット,Open Terminal,ターミナルを開く,Open Terminal,ターミナルを開く,V5.0,Sources/Chat/ChatPanelView.swift
+461,チャット,Check Again,もう一度確認,Check Again,もう一度確認,V5.0,Sources/Chat/ChatPanelView.swift
+462,チャット,"Ask Claude to do something in MyDAW, for example: ""Play from bar 5 to bar 7.""",MyDAW での操作を Claude に頼んでみてください。例：「5 小節目から 7 小節目まで再生して」,"Ask Claude to do something in MyDAW, for example: ""Play from bar 5 to bar 7.""",MyDAW での操作を Claude に頼んでみてください。例：「5 小節目から 7 小節目まで再生して」,V5.0,Sources/Chat/ChatPanelView.swift
+463,チャット,Usage of your Claude plan in this window,この期間の Claude のプランの使用量,Usage of your Claude plan in this window,この期間の Claude のプランの使用量,V5.0,Sources/Chat/ChatPanelView.swift
+464,チャット,Thinking,考えている内容,Thinking,考えている内容,V5.0,Sources/Chat/ChatCenter.swift
+465,チャット,Claude wants to use %@,Claude が %@ を使おうとしています,Claude wants to use %@,Claude が %@ を使おうとしています,V5.0,Sources/Chat/ChatPanelView.swift
+466,チャット,Allow,許可,Allow,許可,V5.0,Sources/Chat/ChatCenter.swift
+467,チャット,Always Allow in This Conversation,この会話では常に許可,Always Allow in This Conversation,この会話では常に許可,V5.0,Sources/Chat/ChatPanelView.swift
+468,チャット,Deny,拒否,Deny,拒否,V5.0,Sources/Chat/ChatCenter.swift
+469,チャット,Allowed,許可しました,Allowed,許可しました,V5.0,Sources/Chat/ChatPanelView.swift
+470,チャット,Always allowed in this conversation,この会話では常に許可しています,Always allowed in this conversation,この会話では常に許可しています,V5.0,Sources/Chat/ChatPanelView.swift
+471,チャット,Denied,拒否しました,Denied,拒否しました,V5.0,Sources/Chat/ChatPanelView.swift
+472,チャット,"Message Claude (Enter to send, Shift+Enter for a new line)",Claude へのメッセージ（Enter で送信、Shift+Enter で改行）,"Message Claude (Enter to send, Shift+Enter for a new line)",Claude へのメッセージ（Enter で送信、Shift+Enter で改行）,V5.0,Sources/Chat/ChatPanelView.swift
+473,チャット,Stop,停止,Stop,停止,V5.0,Sources/Chat/ChatCenter.swift
+474,チャット,Send,送信,Send,送信,V5.0,Sources/Chat/ChatCenter.swift
+475,チャット,"The project changed, so a new conversation starts.",プロジェクトが変わったので、新しい会話を始めます。,"The project changed, so a new conversation starts.",プロジェクトが変わったので、新しい会話を始めます。,V5.0,Sources/Chat/ChatCenter.swift
+476,チャット,Could not start Claude Code: %@,Claude Code を起動できませんでした：%@,Could not start Claude Code: %@,Claude Code を起動できませんでした：%@,V5.0,Sources/Chat/ChatCenter.swift
+477,チャット,Claude Code stopped (status %lld).,Claude Code が止まりました（終了コード %lld）。,Claude Code stopped (status %lld).,Claude Code が止まりました（終了コード %lld）。,V5.0,Sources/Chat/ChatCenter.swift
+478,チャット,Claude Code reported an error.,Claude Code がエラーを返しました。,Claude Code reported an error.,Claude Code がエラーを返しました。,V5.0,Sources/Chat/ChatCenter.swift
+479,チャット,Smaller Text (⌘−),文字を小さく (⌘−),Smaller Text (⌘−),文字を小さく (⌘−),V5.0,Sources/Chat/ChatPanelView.swift
+480,チャット,Larger Text (⌘=),文字を大きく (⌘=),Larger Text (⌘=),文字を大きく (⌘=),V5.0,Sources/Chat/ChatPanelView.swift
+481,チャット,Past Conversations,過去の会話,Past Conversations,過去の会話,V5.0,Sources/Chat/ChatPanelView.swift
+482,チャット,No past conversations yet.,過去の会話はまだありません。,No past conversations yet.,過去の会話はまだありません。,V5.0,Sources/Chat/ChatPanelView.swift
+483,チャット,Delete from History,履歴から削除,Delete from History,履歴から削除,V5.0,Sources/Chat/ChatPanelView.swift
+484,チャット,"This conversation was in another project, so Claude starts afresh from here.",この会話は別のプロジェクトで行われたため、ここから Claude は新しく始めます。,"This conversation was in another project, so Claude starts afresh from here.",この会話は別のプロジェクトで行われたため、ここから Claude は新しく始めます。,V5.0,Sources/Chat/ChatCenter.swift
+485,設定画面,Chat: operate MyDAW without asking,チャット：MyDAW の操作を確認せずに行う,Chat: operate MyDAW without asking,チャット：MyDAW の操作を確認せずに行う,V5.0,Sources/Views/TransportBarView.swift
+486,設定画面,"The built-in chat runs MyDAW commands without the Allow prompt. Other operations, such as editing files or running commands, still ask.",内蔵チャットからの MyDAW の操作で「許可」の確認を出しません。ファイルの編集やコマンドの実行など、ほかの操作では従来どおり確認します。,"The built-in chat runs MyDAW commands without the Allow prompt. Other operations, such as editing files or running commands, still ask.",内蔵チャットからの MyDAW の操作で「許可」の確認を出しません。ファイルの編集やコマンドの実行など、ほかの操作では従来どおり確認します。,V5.0,Sources/Views/TransportBarView.swift
+487,設定画面,Chat: run commands and edit files without asking,チャット：コマンドの実行とファイルの編集も確認せずに行う,Chat: run commands and edit files without asking,チャット：コマンドの実行とファイルの編集も確認せずに行う,V5.0,Sources/Views/TransportBarView.swift
+488,設定画面,"The built-in chat also runs Terminal commands (Bash) and reads, writes and edits files without asking. Claude can then delete or overwrite files on this Mac on its own: turn this on only if you accept that.",内蔵チャットが、ターミナルのコマンド（Bash）の実行や、ファイルの読み書き・編集も確認せずに行います。Claude が自分の判断でこの Mac のファイルを削除したり上書きしたりできるようになるため、それを承知のうえでオンにしてください。,"The built-in chat also runs Terminal commands (Bash) and reads, writes and edits files without asking. Claude can then delete or overwrite files on this Mac on its own: turn this on only if you accept that.",内蔵チャットが、ターミナルのコマンド（Bash）の実行や、ファイルの読み書き・編集も確認せずに行います。Claude が自分の判断でこの Mac のファイルを削除したり上書きしたりできるようになるため、それを承知のうえでオンにしてください。,V5.0,Sources/Views/TransportBarView.swift
+489,チャット,Overlay,オーバーレイ,Overlay,オーバーレイ,V5.0,Sources/Chat/ChatWindowController.swift
+490,チャット,Side Panel,固定幅（右側）,Side Panel,固定幅（右側）,V5.0,Sources/Chat/ChatWindowController.swift
+491,チャット,Floating Window,フローティングウインドウ,Floating Window,フローティングウインドウ,V5.0,Sources/Chat/ChatWindowController.swift
+492,チャット（フローティングウインドウのタイトル）,Chat,チャット,Chat,チャット,V5.0,Sources/Chat/ChatWindowController.swift
+493,チャット,Chat Layout,チャットの表示方法,Chat Layout,チャットの表示方法,V5.0,Sources/Chat/ChatPanelView.swift
+494,設定画面,"Only needed to use MyDAW from Claude Code outside MyDAW (Terminal, VS Code and so on); the built-in chat does not need it. Copies the command that registers MyDAW with Claude Code: paste it in Terminal and run it once.",MyDAW の外の Claude Code（ターミナルや VS Code など）から MyDAW を操作するときだけ使います。内蔵チャットには不要です。MyDAW を Claude Code に登録するコマンドをコピーするので、ターミナルに貼り付けて一度だけ実行してください。,"Only needed to use MyDAW from Claude Code outside MyDAW (Terminal, VS Code and so on); the built-in chat does not need it. Copies the command that registers MyDAW with Claude Code: paste it in Terminal and run it once.",MyDAW の外の Claude Code（ターミナルや VS Code など）から MyDAW を操作するときだけ使います。内蔵チャットには不要です。MyDAW を Claude Code に登録するコマンドをコピーするので、ターミナルに貼り付けて一度だけ実行してください。,V5.0,Sources/Views/TransportBarView.swift
+495,トラック追加メニュー,Add Chord Track,コードトラックを追加,Add Chord Track,コードトラックを追加,V5.0,Sources/Views/ArrangerView.swift
+496,コードトラック（ヘッダー）,CHORD,コード,CHORD,コード,V5.0,Sources/Views/ChordTrackView.swift
+497,コードトラック（右クリック）,Delete Chord Track,コードトラックを削除,Delete Chord Track,コードトラックを削除,V5.0,Sources/Views/ChordTrackView.swift
+498,コードトラック（ツールチップ）,"Chord track: double-click the lane to add a chord, double-click a chord to type its name.",コードトラック：空いている所をダブルクリックでコードを追加、コードをダブルクリックで名前を入力します。,"Chord track: double-click the lane to add a chord, double-click a chord to type its name.",コードトラック：空いている所をダブルクリックでコードを追加、コードをダブルクリックで名前を入力します。,V5.0,Sources/Views/ChordTrackView.swift
+499,コードトラック（右クリック）,Edit Chord Name,コード名を編集,Edit Chord Name,コード名を編集,V5.0,Sources/Views/ChordTrackView.swift
+500,コードトラック（右クリック）,Delete Chord,コードを削除,Delete Chord,コードを削除,V5.0,Sources/Views/ChordTrackView.swift
+501,コードトラック（右クリック）,Add Chord,コードを追加,Add Chord,コードを追加,V5.0,Sources/Views/ChordTrackView.swift
+502,コードトラック削除の確認,Delete the chord track?,コードトラックを削除しますか？,Delete the chord track?,コードトラックを削除しますか？,V5.0,Sources/Models/ProjectState+ChordTrack.swift
+503,コードトラック削除の確認,Its chords are deleted too. This cannot be undone.,書かれているコードも削除されます。この操作は取り消せません。,Its chords are deleted too. This cannot be undone.,書かれているコードも削除されます。この操作は取り消せません。,V5.0,Sources/Models/ProjectState+ChordTrack.swift
+504,オートメーションの線を⌥ドラッグ中の表示,Straight Line,直線,Straight Line,直線,V5.0,Sources/Views/VolumeAutomationViews.swift
+505,オートメーションの線を⌥ドラッグ中の表示,Curve %+d %%,カーブ %+d %%,Curve %+d %%,カーブ %+d %%,V5.0,Sources/Views/VolumeAutomationViews.swift
+506,曲がったオートメーションの線の右クリックメニュー,Straighten Curve,直線に戻す,Straighten Curve,直線に戻す,V5.0,Sources/Views/VolumeAutomationViews.swift

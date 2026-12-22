@@ -1,6 +1,6 @@
-# MyDAW ソースコード仕様書（v4.2）
+# MyDAW ソースコード仕様書（v5.0）
 
-> 対象バージョン: **4.2**（2026-12-19 時点）／ 英語版: [SOURCE_SPECIFICATION_en.md](SOURCE_SPECIFICATION_en.md)
+> 対象バージョン: **5.0**（2026-12-19 時点）／ 英語版: [SOURCE_SPECIFICATION_en.md](SOURCE_SPECIFICATION_en.md)
 > システム全体の構成・信号経路・設計判断: [PROJECT_ANALYSIS_jp.md](PROJECT_ANALYSIS_jp.md)
 
 本書は `Sources/` と `VST3Host/` の各ファイル（MyPlugIn からコピーした `Sources/BuiltIn` の内蔵エフェクトは 3 章で概要のみ）について、責務、型、主要なプロパティとメソッドの契約、スレッド上の前提、副作用を記載します。private なメソッドは、処理の流れを理解するのに必要なものだけを掲載します。
@@ -280,7 +280,7 @@ SMF（Format 0/1、拍単位の分解能）を読み、960 PPQ に直す。`trac
 
 ## 3. 音声・デバイス・プラグイン（`Sources/Audio`）
 
-### `ChordTrack.swift`、`ProjectState+ChordTrack.swift`、`ChordTrackView.swift`（V4.2 新規）
+### `ChordTrack.swift`、`ProjectState+ChordTrack.swift`、`ChordTrackView.swift`（V5.0 新規）
 
 - `ChordEvent`（`id`、`startBeat`、`lengthBeats`、`name`）: 位置と長さは四分音符の拍数。テンポを変えても小節に付いたまま。`ChordTrackDocument` は `ProjectDocument.chordTrack`（無ければ nil）に保存し、読むときに並べ替えと重なりの除去をする。
 - `ChordTrack`（`ObservableObject`）: `chords`、`selectedIDs`、`editingID`。高さは `laneHeight` = 26 で固定。`ProjectState.chordTrack` は 1 プロジェクトに 1 つ。
@@ -596,7 +596,7 @@ CMake（`VST3Host/CMakeLists.txt`）で `MyDAWVST3Bridge` 静的ライブラリ�
 | `MyDAWVST3GetState`／`SetState` | コンポーネント状態の保存・復元（復元時はコントローラにも `setComponentState`） |
 | `MyDAWVST3AttachEditor`／`GetEditorSize`／`SetResizeCallback`／`RemoveEditor` | NSView エディタの接続とサイズ追従 |
 | `MyDAWVST3GetLatencySamples` | 処理遅延 |
-| `MyDAWVST3GetParameterCount`／`GetParameterInfo`／`GetParamNormalized`／`SetParamNormalized`／`ParamToString` | 外部操作用のパラメーター（V4.2）: `IEditController` から情報を得る（名前と単位は UTF-16 から変換）。値は 0〜1。設定ではコンポーネントハンドラーの `performEdit` も呼び、GUI の操作と同じく処理側へ渡す |
+| `MyDAWVST3GetParameterCount`／`GetParameterInfo`／`GetParamNormalized`／`SetParamNormalized`／`ParamToString` | 外部操作用のパラメーター（V5.0）: `IEditController` から情報を得る（名前と単位は UTF-16 から変換）。値は 0〜1。設定ではコンポーネントハンドラーの `performEdit` も呼び、GUI の操作と同じく処理側へ渡す |
 | `MyDAWVST3Destroy` | 処理停止、ハンドラ解除、エディタ・コンポーネント・モジュールの解放（モジュール解放時に `bundleExit`） |
 
 `MyDAWVST3ComponentHandler`: GUI の `performEdit` をパラメータ ID ごとに集約して保持し、オーディオスレッドが `try_lock` で取り出して `ParameterChanges` へ詰めます（待ちは発生しません）。
@@ -625,7 +625,7 @@ CMake（`VST3Host/CMakeLists.txt`）で `MyDAWVST3Bridge` 静的ライブラリ�
 
 ---
 
-## 7. 外部操作とチャット（V4.2）
+## 7. 外部操作とチャット（V5.0）
 
 設計とコマンドの一覧: [AI_CONTROL_PLAN_jp.md](AI_CONTROL_PLAN_jp.md)、[AI_CHAT_PLAN_jp.md](AI_CHAT_PLAN_jp.md)。`system.describe`（または `mydaw-mcp list`）で、すべてのコマンドと引数を表示できる。
 
