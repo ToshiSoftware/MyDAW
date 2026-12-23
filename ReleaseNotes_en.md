@@ -8,7 +8,7 @@ Release dates before 4.0 are estimated from the development records.
 
 ## Changes in 5.0 (Latest)
 
-Released: 2026-12-22
+Released: 2026-12-23
 
 - New: a chat with Claude, the AI, built into MyDAW. Click the chat button at the right end of the transport bar (⇧⌘C) and ask in plain words, for example "Put test.wav on Audio 1 at bar 9" or "Set the tempo to 100", and Claude operates MyDAW. It uses Claude Code with your own Claude plan (Pro, Max, Team or Enterprise); MyDAW charges nothing. The chat can be shown over the window, as a panel at its right or as a separate window. Past conversations are kept, and the text size can be changed.
 - New: external control. With **Accept commands from AI and other programs** turned on in Settings (off at first), Claude and other programs on this Mac can operate almost every MyDAW function: tracks, the mixer, audio and MIDI clips, notes, tempo and time signature, plug-ins and their settings, volume automation, export, and loudness measurement. An **AI** lamp in the transport bar lights while commands arrive. MyDAW shows no dialogs for these commands; Claude asks you in the chat before anything hard to undo. Clip, MIDI and automation edits can be undone with ⌘Z.
