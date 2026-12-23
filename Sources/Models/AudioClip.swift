@@ -25,8 +25,14 @@ public final class AudioClip: Identifiable, ObservableObject {
     @Published public private(set) var hasWaveform = false
     private var hasWaveformSubscription: AnyCancellable?
 
-    public init(id: UUID = UUID(), startTime: Double, fileURL: URL) {
+    /// `sampleRate`: the rate of a take about to be recorded, whose file
+    /// cannot be read yet; its live waveform is laid out at this rate.
+    /// Other clips get theirs from the file in `loadMetadata`.
+    public init(id: UUID = UUID(), startTime: Double, fileURL: URL, sampleRate: Double? = nil) {
         self.id = id
+        if let sampleRate, sampleRate > 0.0 {
+            self.sampleRate = sampleRate
+        }
         self.startTime = max(0.0, startTime)
         self.sourceStartTime = 0.0
         self.gainDB = 0.0

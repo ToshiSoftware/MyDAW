@@ -211,8 +211,8 @@ public final class AudioTrack: Identifiable, ObservableObject {
         return isRecordArmed
     }
 
-    public func addClip(startTime: Double, fileURL: URL) -> AudioClip {
-        let clip = AudioClip(startTime: startTime, fileURL: fileURL)
+    public func addClip(startTime: Double, fileURL: URL, sampleRate: Double? = nil) -> AudioClip {
+        let clip = AudioClip(startTime: startTime, fileURL: fileURL, sampleRate: sampleRate)
         clips.append(clip)
         audioFileURL = fileURL
         return clip

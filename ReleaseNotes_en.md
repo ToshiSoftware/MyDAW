@@ -18,6 +18,7 @@ Released: 2026-12-23
 - Volume automation lines (tracks and MASTER) can now be curved: hold ⌥ (Option) and drag the line between two dots up or down. Right-click a curved line and choose Straighten Curve to make it straight again. The AI can set curves too.
 - Fixed ⌘C / ⌘V sometimes not working in the chat: ⌘C on a selected part of a message copied clips instead, and ⌘V after clicking low in the input box pasted clips. ⌘V while a message's text is selected now pastes into the input.
 - The AI picks plug-in sounds faster: when a plug-in provides a description of its sounds in `~/Documents/MyDAW/AIGuides` (what each preset sounds like; for drums, which key plays what), the AI reads it with the preset list.
+- Fixed: while recording, the waveform was drawn at the wrong width in projects not at 48 kHz (at 44.1 kHz it looked shortened). The recorded files were not affected.
 - The operation manual has a new chapter 18, "Operating MyDAW with AI (Claude chat)", and a "Chord track" section in chapter 13.
 
 ## Changes in 4.1

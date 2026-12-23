@@ -5252,7 +5252,11 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
                 )
                 activeWriters[track.id] = writer
                 let compensatedStartTime = max(0.0, currentTime - recordingPlacementCompensation)
-                activeClips[track.id] = track.addClip(startTime: compensatedStartTime, fileURL: writer.fileURL)
+                activeClips[track.id] = track.addClip(
+                    startTime: compensatedStartTime,
+                    fileURL: writer.fileURL,
+                    sampleRate: recordSampleRate
+                )
                 print("Created disk writer for \(track.name) -> \(writer.fileURL.lastPathComponent) @ \(recordSampleRate) Hz")
             } catch {
                 print("Failed to initialize disk writer for track \(track.name): \(error)")
