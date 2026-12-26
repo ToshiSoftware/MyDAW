@@ -11,6 +11,7 @@
 		DAWB00E50000000000000001 /* UpdateChecker.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00E50000000000000001 /* UpdateChecker.swift */; };
 		DAWB00A10000000000000001 /* TrackFolder.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00A10000000000000001 /* TrackFolder.swift */; };
 		DAWB00AC0000000000000001 /* InstrumentHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00AC0000000000000001 /* InstrumentHost.swift */; };
+		DAWB00B10000000000000001 /* EditorArrowKeys.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00B10000000000000001 /* EditorArrowKeys.swift */; };
 		DAWB00AD0000000000000001 /* StandardMIDIFile.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00AD0000000000000001 /* StandardMIDIFile.swift */; };
 		DAWB00AF0000000000000003 /* DrumMap.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00AF0000000000000003 /* DrumMap.swift */; };
 		DAWB00AF0000000000000002 /* DrumRollLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00AF0000000000000002 /* DrumRollLayout.swift */; };
@@ -109,6 +110,7 @@
 		DAWF00E50000000000000001 /* UpdateChecker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateChecker.swift; sourceTree = "<group>"; };
 		DAWF00A10000000000000001 /* TrackFolder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackFolder.swift; sourceTree = "<group>"; };
 		DAWF00AC0000000000000001 /* InstrumentHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstrumentHost.swift; sourceTree = "<group>"; };
+		DAWF00B10000000000000001 /* EditorArrowKeys.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditorArrowKeys.swift; sourceTree = "<group>"; };
 		DAWF00AD0000000000000001 /* StandardMIDIFile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StandardMIDIFile.swift; sourceTree = "<group>"; };
 		DAWF00AF0000000000000003 /* DrumMap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DrumMap.swift; sourceTree = "<group>"; };
 		DAWF00AF0000000000000002 /* DrumRollLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DrumRollLayout.swift; sourceTree = "<group>"; };
@@ -291,6 +293,7 @@
 				DAWF00290000000000000001 /* InputMonitorAudioUnit.swift */,
 				DAWF00AA0000000000000001 /* TunerHost.swift */,
 				DAWF00AC0000000000000001 /* InstrumentHost.swift */,
+				DAWF00B10000000000000001 /* EditorArrowKeys.swift */,
 				DAWF00930000000000000001 /* MonoDownmixAudioUnit.swift */,
 				DAWF0F010000000000000001 /* PluginSwitchAudioUnit.swift */,
 				DAWF0F020000000000000001 /* ObjCExceptionCatcher.swift */,
@@ -501,6 +504,7 @@
 				DAWB00B00000000000000001 /* PianoRollView.swift in Sources */,
 				DAWB00AD0000000000000001 /* StandardMIDIFile.swift in Sources */,
 				DAWB00AC0000000000000001 /* InstrumentHost.swift in Sources */,
+				DAWB00B10000000000000001 /* EditorArrowKeys.swift in Sources */,
 				DAWB00A20000000000000001 /* ProjectState+Editing.swift in Sources */,
 				DAWB00A30000000000000001 /* ProjectState+Folders.swift in Sources */,
 				DAWB0E010000000000000001 /* ProjectState+Control.swift in Sources */,

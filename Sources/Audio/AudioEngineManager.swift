@@ -4541,6 +4541,9 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
         configurePluginWindow(window)
         window.makeKeyAndOrderFront(nil)
         pluginWindows[pluginID] = window
+        if let unit = pluginAudioUnits[pluginID]?.auAudioUnit {
+            EditorArrowKeys.connect(unit, window: window)
+        }
         if cacheForPlugin {
             pluginViewControllers[pluginID] = viewController
         }

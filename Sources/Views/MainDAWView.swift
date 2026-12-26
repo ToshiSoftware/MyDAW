@@ -709,6 +709,7 @@ private struct SpacebarHandler: NSViewRepresentable {
                 guard modifiers.intersection([.command, .control, .option, .shift]).isEmpty else {
                     return event
                 }
+                if EditorArrowKeys.handle(event) { return nil }
                 switch event.keyCode {
                 case 49 where event.window?.identifier == AudioEngineManager.pluginWindowIdentifier:
                     // The main window's play button takes Space through its
