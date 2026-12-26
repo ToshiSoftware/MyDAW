@@ -3,6 +3,32 @@ import AudioToolbox
 import CoreMIDI
 import os
 
+/// Asks one of MyDAW's own sample instruments (AUv3 extensions, installed
+/// apart from MyDAW) whether it is still reading its sounds. The instruments
+/// hold the same names; never change them.
+enum InstrumentSoundLoading {
+    private static let channelName = "MyDAW.soundLoading"
+    private static let loadingKey = "loading"
+
+    private struct Unit: @unchecked Sendable { let unit: AUAudioUnit }
+
+    /// False too for an instrument without this channel. The question goes to
+    /// the extension's process and waits there, so not on the main thread.
+    static func isLoading(_ unit: AUAudioUnit) async -> Bool {
+        let box = Unit(unit: unit)
+        return await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                var answer = false
+                _ = ObjCExceptionCatcher.run {
+                    let channel = box.unit.messageChannel(for: channelName)
+                    answer = channel.callAudioUnit?([:])[loadingKey] as? Bool ?? false
+                }
+                continuation.resume(returning: answer)
+            }
+        }
+    }
+}
+
 /// What one instrument track plays, built from its MIDI clips on the main
 /// thread: channel messages at timeline frames (output rate), in the order
 /// they are sent. Messages are packed as status | data1 << 8 | data2 << 16 |
@@ -287,7 +313,7 @@ final class InstrumentMIDIFeeder: @unchecked Sendable {
             renderAnchorGeneration = anchorGeneration
             let hostNow = time.mFlags.contains(.hostTimeValid)
                 ? Double(time.mHostTime)
-                : Double(mach_absolute_time())
+                : Double(RenderHostClock.now())
             renderAnchorSample = time.mSampleTime
                 + ((Double(anchorHost) - hostNow) * secondsPerHostTick * sampleRate).rounded()
             needsSeek = true

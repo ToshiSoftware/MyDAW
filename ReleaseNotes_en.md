@@ -6,7 +6,14 @@ Download: [Releases](https://github.com/ToshiSoftware/MyDAW/releases) (`MyDAW.zi
 
 Release dates before 4.0 are estimated from the development records.
 
-## Changes in 5.0 (Latest)
+## Changes in 5.1 (Latest)
+
+Released: 2026-12-26
+
+- The master mix can now be exported offline. The song is not played, so the export is silent and usually takes less time than the song lasts. Real-time export, as before, can still be chosen under “Rendering” in the export dialog (Offline is the default). Exports by the AI are offline too.
+- While the AI exports the song, for example to measure levels, the playhead now moves and the view follows it with auto-scroll (also for exports from the File menu). Afterwards the playhead and the view return to where they were. Stopping playback or moving the playhead during an export now cancels it, instead of leaving a file that turns silent partway.
+
+## Changes in 5.0
 
 Released: 2026-12-23
 

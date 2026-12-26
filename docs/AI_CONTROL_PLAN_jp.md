@@ -295,7 +295,7 @@ AI は UUID を覚えにくいので、どのコマンドも次のどれでも�
 | `import.audio` | M L | `clip.import_audio` と同じ |
 | `import.midi` | M L | `midiclip.import_smf` と同じ（新しいトラックを作る形） |
 
-書き出しは今と同じく実時間で行う（オフライン書き出しはこの機能の範囲外）。
+書き出しは 2026-12-26 から既定でオフライン。`real_time: true` で実時間になる。MyDAW 自身の音源が音色を読み込んでいる間は `export.status` の stage が `loading_instruments` になり、終わってから書き出しを始める。
 
 ### 5.13 表示（`view.*`）
 

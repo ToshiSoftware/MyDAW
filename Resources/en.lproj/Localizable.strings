@@ -189,6 +189,13 @@
 "Scanning for plug-ins" = "Scanning for plug-ins";
 "Export Master Mix" = "Export Master Mix";
 "The master output is rendered in real time, then converted to the chosen format." = "The master output is rendered in real time, then converted to the chosen format.";
+"The master output is rendered offline (without playing it), then converted to the chosen format." = "The master output is rendered offline (without playing it), then converted to the chosen format.";
+"Rendering" = "Rendering";
+"Offline" = "Offline";
+"Real time" = "Real time";
+"Offline is faster and silent. Choose Real time if a plug-in sounds wrong or is missing in the file." = "Offline is faster and silent. Choose Real time if a plug-in sounds wrong or is missing in the file.";
+"The audio engine could not render the mix." = "The audio engine could not render the mix.";
+"The audio files could not be read in time." = "The audio files could not be read in time.";
 "File name" = "File name";
 "Folder" = "Folder";
 "Change…" = "Change…";
@@ -508,3 +515,5 @@
 "Add Chord" = "Add Chord";
 "Delete the chord track?" = "Delete the chord track?";
 "Its chords are deleted too. This cannot be undone." = "Its chords are deleted too. This cannot be undone.";
+"Waiting for the instruments' sounds to load…" = "Waiting for the instruments' sounds to load…";
+"The instruments' sounds could not be loaded in time." = "The instruments' sounds could not be loaded in time.";

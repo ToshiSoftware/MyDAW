@@ -111,6 +111,7 @@ enum TransportCommands {
                         engine.rewind(tracks: state.tracks, to: from)
                     }
                 }
+                state.revealPlayhead(at: from ?? engine.currentTime)
                 if !isRunning {
                     state.toggleTransport(recordArmedTracks: false)
                     let started = await ControlCommands.wait(timeout: 5) {
@@ -168,6 +169,7 @@ enum TransportCommands {
                 } else {
                     engine.rewind(tracks: state.tracks, to: target)
                 }
+                state.revealPlayhead(at: target)
                 return StateSerializer.transport(state)
             },
         ]

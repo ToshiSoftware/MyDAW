@@ -8,6 +8,8 @@ private func myDAWVST3Create(_ bundlePath: UnsafePointer<CChar>, _ pluginUID: Un
 private func myDAWVST3ProcessStereo(_ instance: UnsafeMutableRawPointer?, _ inputLeft: UnsafePointer<Float>, _ inputRight: UnsafePointer<Float>, _ outputLeft: UnsafeMutablePointer<Float>, _ outputRight: UnsafeMutablePointer<Float>, _ frames: Int32) -> Int32
 @_silgen_name("MyDAWVST3GetLatencySamples")
 private func myDAWVST3GetLatencySamples(_ instance: UnsafeMutableRawPointer?) -> Int32
+@_silgen_name("MyDAWVST3SetOffline")
+private func myDAWVST3SetOffline(_ instance: UnsafeMutableRawPointer?, _ offline: Int32) -> Int32
 @_silgen_name("MyDAWVST3GetState")
 private func myDAWVST3GetState(_ instance: UnsafeMutableRawPointer?, _ data: UnsafeMutablePointer<UnsafeMutableRawPointer?>, _ size: UnsafeMutablePointer<Int32>) -> Int32
 @_silgen_name("MyDAWVST3SetState")
@@ -38,7 +40,8 @@ private func myDAWVST3ParamToString(_ instance: UnsafeMutableRawPointer?, _ para
 public final class VST3NativeInstance: @unchecked Sendable {
     private var handle: UnsafeMutableRawPointer?
     private let maxFrames: Int
-    public let latencySamples: Int
+    /// Changes only in `setOffline`, while the engine is stopped.
+    public private(set) var latencySamples: Int
 
     /// プラグインが IPlugFrame::resizeView() を呼んできたときに通知するコールバック。
     /// メインスレッドで呼ばれる。
@@ -80,6 +83,17 @@ public final class VST3NativeInstance: @unchecked Sendable {
             offset += blockFrames
         }
         return true
+    }
+
+    /// Tells the plug-in whether it renders offline (it may wait for its data
+    /// and use a higher quality then). Only while the engine is stopped: the
+    /// plug-in is switched off and on, which also clears its tails.
+    public func setOffline(_ offline: Bool) {
+        guard let handle else { return }
+        if myDAWVST3SetOffline(handle, offline ? 1 : 0) != 0 {
+            print("[VST3] switching to \(offline ? "offline" : "real-time") processing failed")
+        }
+        latencySamples = Int(myDAWVST3GetLatencySamples(handle))
     }
 
     public func captureState() -> Data? {

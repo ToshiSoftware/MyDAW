@@ -330,13 +330,22 @@ private struct MasterExportDialog: View {
     private var settings: Binding<ExportSettings> { $projectState.masterExportSettings }
 
     private var isBusy: Bool { projectState.isExportingMasterMix }
+    private var exportStageText: LocalizedStringKey {
+        switch projectState.masterExportStage {
+        case .loadingInstruments: return "Waiting for the instruments' sounds to load…"
+        case .capturing: return "Exporting master mix…"
+        case .converting: return "Converting…"
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Export Master Mix")
                 .font(.headline)
 
-            Text("The master output is rendered in real time, then converted to the chosen format.")
+            Text(projectState.masterExportSettings.rendersInRealTime
+                ? "The master output is rendered in real time, then converted to the chosen format."
+                : "The master output is rendered offline (without playing it), then converted to the chosen format.")
                 .font(.caption)
                 .foregroundColor(.secondary)
 
@@ -370,6 +379,17 @@ private struct MasterExportDialog: View {
 
                 Divider().gridCellColumns(2)
 
+                GridRow {
+                    label("Rendering")
+                    Picker("", selection: settings.rendersInRealTime) {
+                        Text("Offline").tag(false)
+                        Text("Real time").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .fixedSize()
+                    .help("Offline is faster and silent. Choose Real time if a plug-in sounds wrong or is missing in the file.")
+                }
                 GridRow {
                     label("Format")
                     Picker("", selection: settings.format) {
@@ -468,7 +488,7 @@ private struct MasterExportDialog: View {
 
             if isBusy {
                 ProgressView(value: projectState.masterExportProgress) {
-                    Text(projectState.masterExportStage == .capturing ? "Exporting master mix…" : "Converting…")
+                    Text(exportStageText)
                         .font(.caption)
                 }
                 .controlSize(.small)

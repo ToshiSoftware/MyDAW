@@ -189,6 +189,13 @@
 "Scanning for plug-ins" = "プラグインを検出しています";
 "Export Master Mix" = "マスターを書き出し";
 "The master output is rendered in real time, then converted to the chosen format." = "マスター出力をリアルタイムで書き出し、選んだ形式に変換します。";
+"The master output is rendered offline (without playing it), then converted to the chosen format." = "マスター出力をオフラインで（演奏せずに）書き出し、選んだ形式に変換します。";
+"Rendering" = "書き出し方法";
+"Offline" = "オフライン";
+"Real time" = "リアルタイム";
+"Offline is faster and silent. Choose Real time if a plug-in sounds wrong or is missing in the file." = "オフラインは速く、音は出ません。書き出したファイルでプラグインの音がおかしいときや鳴っていないときは、リアルタイムを選んでください。";
+"The audio engine could not render the mix." = "オーディオエンジンがミックスを書き出せませんでした。";
+"The audio files could not be read in time." = "オーディオファイルの読み込みが間に合いませんでした。";
 "File name" = "ファイル名";
 "Folder" = "保存先";
 "Change…" = "変更…";
@@ -508,3 +515,5 @@
 "Add Chord" = "コードを追加";
 "Delete the chord track?" = "コードトラックを削除しますか？";
 "Its chords are deleted too. This cannot be undone." = "書かれているコードも削除されます。この操作は取り消せません。";
+"Waiting for the instruments' sounds to load…" = "音源の音色の読み込みを待っています…";
+"The instruments' sounds could not be loaded in time." = "音源の音色を時間内に読み込めませんでした。";

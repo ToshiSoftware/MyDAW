@@ -1,6 +1,6 @@
-# MyDAW ソースコード仕様書（v5.0）
+# MyDAW ソースコード仕様書（v5.1）
 
-> 対象バージョン: **5.0**（2026-12-19 時点）／ 英語版: [SOURCE_SPECIFICATION_en.md](SOURCE_SPECIFICATION_en.md)
+> 対象バージョン: **5.1**（2026-12-26 時点）／ 英語版: [SOURCE_SPECIFICATION_en.md](SOURCE_SPECIFICATION_en.md)
 > システム全体の構成・信号経路・設計判断: [PROJECT_ANALYSIS_jp.md](PROJECT_ANALYSIS_jp.md)
 
 本書は `Sources/` と `VST3Host/` の各ファイル（MyPlugIn からコピーした `Sources/BuiltIn` の内蔵エフェクトは 3 章で概要のみ）について、責務、型、主要なプロパティとメソッドの契約、スレッド上の前提、副作用を記載します。private なメソッドは、処理の流れを理解するのに必要なものだけを掲載します。
@@ -169,7 +169,7 @@ L/R のピーク値。`init(buffer:)` は PCM バッファから各チャンネ�
 - **ファイル**: `createNewProject`（NSSavePanel で保存先と名前を指定。`canCreateDirectories`、展開表示、拡張子 `.mydaw`。選んだフォルダーに `.mydaw` と `Recordings/` を作成）、`loadProject`（NSOpenPanel で `.mydaw` ファイルを選び、その親フォルダーをプロジェクトフォルダーとする）。両パネルの初期位置は直前のプロジェクトのフォルダーの 1 つ上（`projectPanelStartDirectory`）。`openRecentProject(_:)`（ファイルの存在を確認し、そのフォルダーで `loadProject(from:projectFolderURL:)`）、`saveProject`（書き込みに成功すると `RecentProjects.noteSaved`。`loadProject(from:)` は成功時に `noteOpened`）、`saveProjectAndShowConfirmation`、`openProjectFile(_:)`（Finder から開く。アプリを前面に出し、同じファイルが開いていれば何もしない。再生・録音中はエラー。プロジェクトが開いていれば保存／保存しない／キャンセルを確認してから `loadProject(from:projectFolderURL:)`）、`saveProjectAs()`（NSAlert のテキスト欄で名前だけを入力し、同じフォルダーの `<名前>.mydaw` へ保存して `currentProjectURL` を切り替える。空・「.」始まり・「/」「:」を含む名前は拒否、既存ファイルは置き換えを確認、失敗時は元の URL に戻す）、`importAudioFile(_:intoTrackId:)`（今のサンプルレートの 24-bit 整数 PCM ならそのままコピー、それ以外は `ClipAudioProcessing.writeConverted` で変換して `Recordings/` へ保存）、`locateClipFile`（サンプルレートが一致するファイルのみ）。
 - **再起動**: `promptRestartForAudioSettings()`（デバイス・サンプルレート・言語の変更後に Save and Restart／Restart Without Saving を確認。Cancel は無い。保存に失敗したら再度確認）、`relaunch(projectURL:sampleRate:)`（オーディオを `shutdown(restoresDevices: false)` で止め、`/usr/bin/open -n` でプロジェクト・`--sample-rate`・元のデバイス設定・`--parent-pid` を引数に新しいプロセスを起動。新しいプロセスの分散通知 `com.tokada.MyDAW.relaunched` か 15 秒で終了。その間ウィンドウはクリックを受けない）、`notifyRelaunchingProcess()`（`MainDAWView` の初回 `onAppear` から。`--parent-pid` があれば 0.3 秒後に通知）。
 - **プロジェクトのサンプルレート**: `launchArguments()` が起動引数の `.mydaw` と `--sample-rate`（無ければその `.mydaw` の `sampleRate`）を読み、`AudioEngineManager` の生成時に渡す。`loadProject(from:)` は読み込んだ直後に `prepareSampleRate(for:at:)` を呼び、保存されたレートが今のレートと違えば、デバイスが対応していれば（`supportsSampleRate`）そのレートで再起動して `false`（読み込み中止）、対応していなければ警告して今のレートで続ける。起動引数のプロジェクト（パスは合成済みの正規化で比較）は 1 回だけ再起動の対象外で、起動時に指定されたレートへの再起動もしない（デバイスが切り替わらないときのループ防止）。再起動を始めたあとは `isRelaunching` でプロジェクトの読み込みを止め、ローカルのイベントモニターでキーとクリックを捨て、エンジンは `shutdown()` 後の再生開始を拒否する（`isShutDown`）。
-- **書き出し**: `beginMasterExportDialog`（保存パネルを出さず、ダイアログを直接開く）、`masterExportSettings`／`masterExportBaseName`／`masterExportFolder`（ダイアログの選択内容）、`chooseMasterExportFolder`（NSOpenPanel、フォルダのみ）、`exportMasterMix(startTime:endTime:)`、`cancelMasterExport`。`exportMasterMix` は名前を確認し（「別名で保存」と同じ規則。入力された .wav／.mp3 は除く）、形式の拡張子を付け、同名ファイルがあれば置き換えを確認してから、(1) `AudioEngineManager.exportMasterMix` でマスターを一時ファイル（`NSTemporaryDirectory` の 32-bit float CAF）へリアルタイムで取り込み、(2) 切り離したタスクで `ExportEncoder.encode` を実行する。`masterExportStage`（`.capturing`／`.converting`）と `masterExportProgress`（0〜1）がダイアログの進捗バーに使われる。キャンセル・失敗時は書きかけの出力を削除し、一時ファイルは常に削除する。
+- **書き出し**: `beginMasterExportDialog`（保存パネルを出さず、ダイアログを直接開く）、`masterExportSettings`／`masterExportBaseName`／`masterExportFolder`（ダイアログの選択内容）、`chooseMasterExportFolder`（NSOpenPanel、フォルダのみ）、`exportMasterMix(startTime:endTime:)`、`cancelMasterExport`。`exportMasterMix` は名前を確認し（「別名で保存」と同じ規則。入力された .wav／.mp3 は除く）、形式の拡張子を付け、同名ファイルがあれば置き換えを確認してから、(1) `AudioEngineManager.exportMasterMix` でマスターを一時ファイル（`NSTemporaryDirectory` の 32-bit float CAF）へ取り込み（既定はオフライン、`rendersInRealTime` ならリアルタイム）、(2) 切り離したタスクで `ExportEncoder.encode` を実行する。`masterExportStage`（`.loadingInstruments`／`.capturing`／`.converting`）と `masterExportProgress`（0〜1）がダイアログの進捗バーに使われる。キャンセル・失敗時は書きかけの出力を削除し、一時ファイルは常に削除する。
 - **表示**: `zoomIn`、`zoomOut`、`setPixelsPerSecond(_:)`（再生位置を基準）、`setPixelsPerSecond(_:anchorOffset:)`（ポインター位置を基準、ホイール・ピンチ用。どちらもスクロール時刻が変わらなくても `setScrollTimeAfterZoom` でトラックをスクロールする）、`minimumPixelsPerSecond`／`maximumPixelsPerSecond`（5／3200）、`snappedTimelineTime`（1 拍単位）。
 
 ### `ExportSettings.swift`（v2.2 新規）
@@ -326,7 +326,7 @@ AVAudioEngine のグラフ、再生、録音、メトロノーム、メーター
 - **デバイス**: `init(inputDeviceID:outputDeviceID:sampleRate:)`（`--original-*` 引数で前のプロセスの元設定を引き継ぎ、`bindIODevice` のあと、ノードに触れる前にサンプルレートを設定）、`applyAudioDevices(inputDeviceID:outputDeviceID:sampleRate:)`（`setDeviceSampleRate` でデバイスのサンプルレートを設定し、デバイスが変わった場合は `bindIODevice`。成功したレートを `requestedSampleRate` に記録）、`deviceSampleRate`（最後にデバイスへ設定したレート。無ければ `hardwareSampleRate`。動作中のエンジンは変更後もしばらく古いレートを返すため、保存・再起動・設定画面はこちらを使う）、`supportsSampleRate`（`kAudioDevicePropertyAvailableNominalSampleRates`）、`applyInputBufferFrameSize`、`applyAutomaticTimingCompensation`。
 - **プラグイン**: `openPluginUI(pluginID:)`、`isPluginUnavailable`、`capturePluginStates`、`setSavedPluginStates`、`prepareForPluginGraphRestore`、`copyPluginStates(_:)`（元の現在の状態（動いているインスタンスを優先、無ければ保存済みのもの）を、コピーの ID で `savedPluginStates` に入れる。コピーのインスタンスは生成時にこれを読み込む）。
 - **`pluginWindowIdentifier`**（static、v3.0）: すべてのプラグインのウインドウに付ける `NSUserInterfaceItemIdentifier`。`MainDAWView` のモニターが見分けるのに使う。
-- **その他**: `exportMasterMix(to:startTime:endTime:tracks:fxChannels:progress:)`（マスター経路を実時間でハードウェアのレートの 32-bit float ファイルへ。取り込んだ割合を通知し、レートを返す）、`shutdown()`（エンジン停止、VST3 解放、macOS 既定入出力デバイスの復元）、録音フォルダ関連。
+- **その他**: `exportMasterMix(to:startTime:endTime:tracks:fxChannels:inRealTime:progress:)`（マスター経路をオフラインまたは実時間でハードウェアのレートの 32-bit float ファイルへ。取り込んだ割合を通知し、レートを返す）、`shutdown()`（エンジン停止、VST3 解放、macOS 既定入出力デバイスの復元）、録音フォルダ関連。
 
 #### 主な内部処理
 | メソッド | 内容 |
@@ -364,8 +364,15 @@ AVAudioEngine のグラフ、再生、録音、メトロノーム、メーター
 #### スレッド・ロック
 `captureLock`（録音設定・writer）、`recordingTimingLock`（開始時刻）、`peakLock`（ピーク）。タップと Timer はこれらを介してメインスレッドと値を交換します。
 
+### `OfflineRendering.swift`（V5.1 新規）
+
+- **`RenderHostClock`**: タイムスタンプにホスト時刻がないときの「いまのサイクルの時刻」。ふだんは `mach_absolute_time()`、オフライン描画中はサイクルごとに設定した仮想の時刻（アトミック）。`TrackRenderer`・`InstrumentMIDIFeeder`・`VolumeAutomationKernel`・`HostMusicalContext` が使う。
+- **音色の読み込み待ち**: `ProjectState.captureMasterMix` は最初に、`tracksWithOwnInstruments`（音源のベンダーコードが MyDAW の音源トラック）を渡して `AudioEngineManager.waitForInstrumentSounds(of:onWait:)` を呼ぶ。設定の復元を待ってから、AU のメッセージチャンネル `MyDAW.soundLoading`（`InstrumentSoundLoading`、返事は `["loading": Bool]`）で各ユニットに尋ねる。待つのは最長 5 分。該当するトラックがなければ、何も尋ねず、待たない。
+- **`OfflineMasterRender`**: 専用スレッドで `renderOffline` を 512 フレームずつ呼び、先頭の `skipFrames` を捨てて `frameCount` をファイルへ書く。先頭の空回し（0.5 秒）は 512 の倍数に切り上げる。サイクルの頭から決まった間隔（Dexed は 64 フレーム）で音を置く音源で、曲頭の音がずれないため。毎サイクル `TrackRenderer.hasAudioAhead` を待つ（最長 30 秒）。編集などでエンジンが止まったり始め直されたりしたら `MasterExportInterrupted`。`cancelAndWait()` は、スレッドがエンジンに触れなくなるまで待つ。
+- 切り替えは `AudioEngineManager` の `renderMasterOffline`／`enterOfflineRendering`／`leaveOfflineRendering`。その間 `isPlaying` は true で、`AudioLoadMonitor` は休む。
+
 ### `ExportEncoder.swift`（v2.2 新規）
-リアルタイムで取り込んだファイルを、書き出す形式に変換する（`encode(source:to:settings:progress:)`。メインスレッド外で実行し、チャンクごとに `Task.isCancelled` を確認）。
+取り込んだファイルを、書き出す形式に変換する（`encode(source:to:settings:progress:)`。メインスレッド外で実行し、チャンクごとに `Task.isCancelled` を確認）。
 - 取り込みファイルを 32,768 フレームずつ読む。書き出しのレートが取り込みのレートと違えば `AVAudioConverter`（品質 max、`AVSampleRateConverterAlgorithm_Mastering`）で変換する。
 - **WAV**: 24-bit は float のまま `AVAudioFile` に変換させる。16-bit はここで量子化する：±1 LSB の TPDF ディザ（xorshift32 の一様乱数 2 つの差）を加え、丸めて Int16 にクリップ。
 - **MP3**: LAME（`Contents/Frameworks` の `libmp3lame.0.dylib`。初回使用時に `dlopen`／`dlsym` で読み込むので、LGPL のライブラリを差し替えられ、無くてもアプリは動く。その場合 `isMP3Available` が false になり、ダイアログで MP3 を無効にする）。ジョイントステレオ、`lame_set_quality(2)`。固定は `lame_set_brate`、VBR は `vbr_mtrh` と `lame_set_VBR_q` 0／2／4。`lame_encode_buffer_ieee_float` でエンコードしてフラッシュし、最後に `lame_get_lametag_frame`（長さとエンコーダ遅延を持つ Xing／LAME ヘッダ）を先頭フレームに上書きする。ID3 タグは付けない。

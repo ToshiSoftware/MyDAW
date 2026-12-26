@@ -127,6 +127,8 @@ public final class AudioLoadMonitor: ObservableObject {
     private let stats: UnsafeMutablePointer<RenderStats>
     private weak var engine: AVAudioEngine?
     private var observedUnit: AudioUnit?
+    /// An offline render has no cycle length to measure against.
+    private var isSuspended = false
     private var overloadListeners: [AudioDeviceID: AudioObjectPropertyListenerBlock] = [:]
     private var timer: Timer?
     private var hideDropoutTask: Task<Void, Never>?
@@ -174,6 +176,22 @@ public final class AudioLoadMonitor: ObservableObject {
         }
         for deviceID in Array(overloadListeners.keys) {
             removeOverloadListener(deviceID)
+        }
+    }
+
+    /// Before the engine leaves its output device for an offline render (and
+    /// may give up the unit observed here), and after it is back.
+    public func setSuspended(_ suspended: Bool) {
+        guard suspended != isSuspended else { return }
+        isSuspended = suspended
+        if suspended {
+            if let unit = observedUnit {
+                AudioUnitRemoveRenderNotify(unit, renderNotify, stats)
+                observedUnit = nil
+            }
+            load = 0.0
+        } else {
+            refreshAttachments()
         }
     }
 
@@ -275,7 +293,7 @@ public final class AudioLoadMonitor: ObservableObject {
     /// Hooks the current output unit and devices; the engine's devices
     /// change when the audio settings are applied.
     private func refreshAttachments() {
-        guard let engine else { return }
+        guard let engine, !isSuspended else { return }
         let sampleRate = engine.outputNode.outputFormat(forBus: 0).sampleRate
         if sampleRate.isFinite, sampleRate > 0 {
             stats.pointee.sampleRate = sampleRate

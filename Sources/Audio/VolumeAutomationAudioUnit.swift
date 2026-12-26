@@ -129,7 +129,7 @@ private final class VolumeAutomationKernel {
                 renderAnchorGeneration = anchorGeneration
                 let hostNow = time.mFlags.contains(.hostTimeValid)
                     ? Double(time.mHostTime)
-                    : Double(mach_absolute_time())
+                    : Double(RenderHostClock.now())
                 renderAnchorSample = time.mSampleTime
                     + ((Double(anchorHost) - hostNow) * secondsPerHostTick * sampleRate).rounded()
             }

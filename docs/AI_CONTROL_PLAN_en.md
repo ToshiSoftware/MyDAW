@@ -295,7 +295,7 @@ Recording itself uses `track.set_record_arm` and `transport.record`. So that an 
 | `import.audio` | M L | Same as `clip.import_audio` |
 | `import.midi` | M L | Same as `midiclip.import_smf` (creating new tracks) |
 
-Export runs in real time as today (offline export is outside this feature).
+Export runs offline by default since 2026-12-26; `real_time: true` renders it as it plays. While one of MyDAW's own instruments is still loading its sounds, `export.status` reports the stage `loading_instruments` and the export starts afterwards.
 
 ### 5.13 View (`view.*`)
 

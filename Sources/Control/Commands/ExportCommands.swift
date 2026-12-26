@@ -1,7 +1,7 @@
 import Foundation
 
 /// Export, recording and audio settings (docs/AI_CONTROL_PLAN_en.md §5.11,
-/// §5.12). The export runs in real time in the background: export.mix
+/// §5.12). The export runs in the background: export.mix
 /// starts it and export.status follows it.
 @MainActor
 enum ExportCommands {
@@ -37,7 +37,7 @@ enum ExportCommands {
         [
             ControlCommand(
                 "export.mix",
-                "Exports the master mix to a file, in real time (as long as the range plays), in the background: it returns at once; follow it with export.status. Range default: punch range if on, else the song flags, else to the end of the last clip. Format wav (16/24-bit) or mp3 (128-320 kbps, 44.1/48 kHz). An existing file needs overwrite: true.",
+                "Exports the master mix to a file in the background, offline (silently and usually much faster than the range plays; real_time: true renders it as it plays, for plug-ins that cannot work offline): it returns at once; follow it with export.status. Range default: punch range if on, else the song flags, else to the end of the last clip. Format wav (16/24-bit) or mp3 (128-320 kbps, 44.1/48 kHz). An existing file needs overwrite: true.",
                 properties: [
                     "path": ControlSchema.string("Output file (absolute; .wav or .mp3). Default: <project folder>/<project>_Master_Mix.<ext>."),
                     "start": ControlSchema.position,
@@ -46,6 +46,7 @@ enum ExportCommands {
                     "sample_rate": ControlSchema.number("44100, 48000 or 96000 (wav). Default: the project's."),
                     "bit_depth": ControlSchema.integer("16 or 24 (wav, default 24)."),
                     "mp3_bitrate": ControlSchema.integer("128, 192, 256 or 320 (default 320)."),
+                    "real_time": ControlSchema.boolean("Render in real time instead of offline (default false)."),
                     "overwrite": ControlSchema.boolean("Replace an existing file."),
                 ],
                 attributes: [.needsProject, .stoppedOnly, .longRunning, .core]
@@ -74,6 +75,7 @@ enum ExportCommands {
                     settings.mp3Mode = .constant
                     settings.mp3Bitrate = bitrate
                 }
+                settings.rendersInRealTime = try params.bool("real_time") ?? false
                 let range = state.masterExportDefaultRange
                 let start = try ControlUnits.position(params, "start", in: state) ?? range.start
                 let end = try ControlUnits.position(params, "end", in: state) ?? range.end
@@ -106,7 +108,7 @@ enum ExportCommands {
             },
             ControlCommand(
                 "export.status",
-                "The running or last export: stage (capturing, converting), progress 0…1, done, error, file.",
+                "The running or last export: stage (loading_instruments, capturing, converting), progress 0…1, done, error, file.",
                 attributes: [.core]
             ) { _ in
                 jobJSON()
@@ -169,9 +171,10 @@ enum ExportCommands {
                 task = nil
             }
             do {
-                _ = try await state.audioEngine.exportMasterMix(
+                try await state.captureMasterMix(
                     to: captureURL, startTime: start, endTime: end,
-                    tracks: state.tracks, fxChannels: state.fxChannels,
+                    inRealTime: settings.rendersInRealTime,
+                    onStage: { job?.stage = $0 == .loadingInstruments ? "loading_instruments" : "capturing" },
                     progress: { fraction in job?.progress = fraction }
                 )
                 try Task.checkCancellation()

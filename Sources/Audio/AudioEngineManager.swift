@@ -557,6 +557,10 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
     /// Recent engine and graph events, written to the log on a recovery.
     private var graphEventHistory: [String] = []
 
+    /// True while the engine is off its output device for an offline export.
+    private var isRenderingOffline = false
+    private var offlineRender: OfflineMasterRender?
+
     // Timers
     private var playheadTimer: Timer?
     private var playheadStartTime: Date?
@@ -926,7 +930,8 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
 
     public func applyInputBufferFrameSize(_ frameCount: Int) {
         inputBufferFrameSize = max(128, min(4096, frameCount))
-        guard engine.isRunning else { return }
+        // An offline render sets the engine up again when it ends.
+        guard engine.isRunning, !isRenderingOffline else { return }
         engine.stop()
         setupEngine()
     }
@@ -4744,7 +4749,8 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
 
         // The graph is prepared by project/plugin changes, never by transport
         // start. Wait here until asynchronous plugin insertion has completed.
-        guard isPluginGraphReady(for: tracks, fxChannels: fxChannels) else {
+        // An export that was just stopped may still have to give the engine back.
+        guard !isRenderingOffline, isPluginGraphReady(for: tracks, fxChannels: fxChannels) else {
             let diagnostic = masterGraphReadinessDiagnostic()
             if diagnostic != lastPlaybackReadinessDiagnostic {
                 print("Playback delayed: \(diagnostic)")
@@ -4898,11 +4904,13 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
     /// track is read from disk first, so nothing is lost at the start; the
     /// start is then the earliest safe time, plus a render cycle for each of
     /// the metronome's `extraPlayCalls`. `beforePlayersStart` sets up what
-    /// must be in place at the start (recording, the metronome).
+    /// must be in place at the start (recording, the metronome). An offline
+    /// render gives its own `startTime`.
     @discardableResult
     private func startPlayback(
         tracks: [AudioTrack],
         startSec: Double? = nil,
+        startTime: AVAudioTime? = nil,
         extraPlayCalls: Int = 0,
         beforePlayersStart: ((AVAudioTime) -> Void)? = nil
     ) -> AVAudioTime {
@@ -4919,7 +4927,7 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
         }
 
         let cycle = Double(max(256, inputBufferFrameSize)) / max(1.0, rate) * 1.2
-        let transportStartTime = nextTransportStartTime(extraLead: Double(extraPlayCalls) * cycle)
+        let transportStartTime = startTime ?? nextTransportStartTime(extraLead: Double(extraPlayCalls) * cycle)
         beforePlayersStart?(transportStartTime)
         for (trackID, renderer) in renderers {
             renderer.start(
@@ -5051,10 +5059,10 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
             let deadline = Date().addingTimeInterval(8)
             while let self, !Task.isCancelled, Date() < deadline {
                 if self.isPlaying || self.isRecording || self.isStartingPlayback { return }
-                if self.masterPeak < 0.001 { break }
+                if self.masterPeak < 0.001, !self.isRenderingOffline { break }
                 try? await Task.sleep(nanoseconds: 100_000_000)
             }
-            guard let self, !Task.isCancelled,
+            guard let self, !Task.isCancelled, !self.isRenderingOffline,
                   !self.isPlaying, !self.isRecording, !self.isStartingPlayback else { return }
             let rewires = self.pendingSplitterRewires
             self.pendingSplitterRewires.removeAll()
@@ -5520,6 +5528,7 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
     /// to a relaunched MyDAW that took them over.
     public func shutdown(restoresDevices: Bool = true) {
         isShutDown = true
+        offlineRender?.cancelAndWait()
         startPlaybackTask?.cancel()
         startPlaybackTask = nil
         playbackRetryTask?.cancel()
@@ -5592,8 +5601,53 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
         masterPluginNodes.removeAll()
     }
 
-    /// Renders the master output in real time into `url` as a 32-bit float
-    /// file at the hardware rate (`ExportEncoder` makes the final file).
+    /// The tracks that play one of MyDAW's own instruments. No other plug-in
+    /// is asked, or waited for, before an export.
+    func tracksWithOwnInstruments(_ tracks: [AudioTrack]) -> [AudioTrack] {
+        tracks.filter {
+            $0.kind == .instrument
+                && $0.instrument?.audioComponentDescription.componentManufacturer == BuiltInPlugins.manufacturer
+        }
+    }
+
+    /// Returns once the instruments of `tracks` have read their sounds (in
+    /// the background, for some seconds after a project opens): a mix made
+    /// before that lacks them. `onWait` is called if there is a wait.
+    func waitForInstrumentSounds(of tracks: [AudioTrack], onWait: () -> Void) async throws {
+        let deadline = Date().addingTimeInterval(Self.instrumentSoundsTimeout)
+        var isWaiting = false
+        while true {
+            var isLoading = false
+            for track in tracks where !isLoading {
+                // The project's state chooses the sounds, shortly after the
+                // instrument itself is there.
+                if let id = track.instrument?.id, let restoring = pluginStateRestoreTasks[id] {
+                    await restoring.value
+                }
+                if track.isInstrumentLoading {
+                    isLoading = true
+                } else if let unit = instrumentUnits[track.id]?.auAudioUnit {
+                    isLoading = await InstrumentSoundLoading.isLoading(unit)
+                }
+            }
+            try Task.checkCancellation()
+            guard isLoading else { return }
+            guard Date() < deadline else {
+                throw NSError(domain: "MyDAW.Export", code: 6, userInfo: [NSLocalizedDescriptionKey: String(localized: "The instruments' sounds could not be loaded in time.")])
+            }
+            if !isWaiting {
+                isWaiting = true
+                onWait()
+            }
+            try await Task.sleep(nanoseconds: 100_000_000)
+        }
+    }
+
+    private static let instrumentSoundsTimeout: TimeInterval = 300.0
+
+    /// Renders the master output into `url` as a 32-bit float file at the
+    /// hardware rate (`ExportEncoder` makes the final file): offline, faster
+    /// than it plays and silently, or in real time as playback does.
     /// Returns that rate. `progress` gets 0...1 as the range is captured.
     @discardableResult
     public func exportMasterMix(
@@ -5602,9 +5656,10 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
         endTime: Double,
         tracks: [AudioTrack],
         fxChannels: [FXChannel],
+        inRealTime: Bool = false,
         progress: ((Double) -> Void)? = nil
     ) async throws -> Double {
-        guard !isPlaying && !isRecording else {
+        guard !isPlaying && !isRecording && !isRenderingOffline else {
             throw NSError(domain: "MyDAW.Export", code: 1, userInfo: [NSLocalizedDescriptionKey: String(localized: "Stop playback before exporting.")])
         }
         let start = max(0.0, startTime)
@@ -5634,6 +5689,10 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
             commonFormat: .pcmFormatFloat32,
             interleaved: false
         )
+        if !inRealTime {
+            try await renderMasterOffline(to: file, start: start, end: end, tracks: tracks, progress: progress)
+            return hardwareSampleRate
+        }
         let writeQueue = DispatchQueue(label: "MyDAW.master-export", qos: .userInitiated)
         var writeError: Error?
         let previousTime = currentTime
@@ -5683,6 +5742,7 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
 
         func finish() {
             peakLock.withLock { masterExportSink = nil }
+            stopPlayheadTimer()
             stopRenderers()
             writeQueue.sync { }
             isPlaying = false
@@ -5690,13 +5750,27 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
             currentTime = previousTime
         }
         isPlaying = true
+        // The playhead moves as in playback, but the song end flag does not
+        // stop an export that goes on past it.
+        startPlayheadTimer(at: transportStartTime.hostTime, stopsAtSongEnd: false)
+        let transportGeneration = playheadTimerGeneration
 
         do {
             let deadline = Date().addingTimeInterval((end - start) + transportPreRoll + masterPluginLatency + 3.0)
             while !window.isComplete && Date() < deadline {
                 try await Task.sleep(nanoseconds: 20_000_000)
+                // Stopped, or moved, by the user: the rest of the file would
+                // be silence or another part of the song. The transport is
+                // theirs now, so it is left as it is.
+                guard playheadTimerGeneration == transportGeneration else {
+                    peakLock.withLock { masterExportSink = nil }
+                    writeQueue.sync { }
+                    throw MasterExportInterrupted()
+                }
                 progress?(window.fraction)
             }
+        } catch let error as MasterExportInterrupted {
+            throw error
         } catch {
             finish()
             throw error
@@ -5708,6 +5782,157 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
             throw NSError(domain: "MyDAW.Export", code: 4, userInfo: [NSLocalizedDescriptionKey: String(localized: "The export ended before the whole range was captured.")])
         }
         return hardwareSampleRate
+    }
+
+    /// Quiet rendered before an offline export's start, so that delays and
+    /// plug-ins settle and the instruments have taken their settings.
+    private static let offlineLeadSeconds = 0.5
+
+    /// The same graph, plug-ins and transport start as in playback, with the
+    /// engine taken off the output device (offline manual rendering).
+    private func renderMasterOffline(
+        to file: AVAudioFile,
+        start: Double,
+        end: Double,
+        tracks: [AudioTrack],
+        progress: ((Double) -> Void)?
+    ) async throws {
+        let rate = hardwareSampleRate
+        let previousTime = currentTime
+        try enterOfflineRendering()
+        defer { leaveOfflineRendering() }
+
+        // The transport counts as playing, so that nothing rewires the graph
+        // meanwhile; stopping it ends the export.
+        currentTime = start
+        isPlaying = true
+        stopPlayheadTimer()
+        let transportGeneration = playheadTimerGeneration
+        func finish() {
+            guard playheadTimerGeneration == transportGeneration else { return }
+            stopRenderers()
+            isPlaying = false
+            currentTime = previousTime
+        }
+
+        do {
+            // A plug-in may report another latency for offline work.
+            try await Task.sleep(nanoseconds: 50_000_000)
+        } catch {
+            finish()
+            throw error
+        }
+        guard playheadTimerGeneration == transportGeneration else { throw MasterExportInterrupted() }
+        updateLatencyCompensation()
+
+        let baseHostTime = mach_absolute_time()
+        // The quiet lead is a whole number of render cycles: some instruments
+        // (Dexed: 64 frames) place notes on a grid counted from each cycle's
+        // start, so another length would move their sound.
+        let cycle = Int64(OfflineMasterRender.framesPerCycle)
+        let quietFrames = (Int64((Self.offlineLeadSeconds * rate).rounded(.up)) + cycle - 1) / cycle * cycle
+        let leadFrames = quietFrames + Int64(saturating: (transportPreRoll * rate).rounded(.up))
+        playheadStartOffset = start
+        RenderHostClock.setOfflineTime(baseHostTime)
+        startPlayback(
+            tracks: tracks,
+            startSec: start,
+            startTime: AVAudioTime(hostTime: baseHostTime + Self.hostTicks(Double(leadFrames) / rate))
+        )
+        let frameCount = Int64(saturating: ((end - start) * rate).rounded())
+        let render = OfflineMasterRender(
+            engine: engine,
+            file: file,
+            renderers: tracks.compactMap { trackRenderers[$0.id] },
+            sampleRate: rate,
+            baseHostTime: baseHostTime,
+            skipFrames: leadFrames + Int64(saturating: (masterPluginLatency * rate).rounded()),
+            frameCount: frameCount
+        )
+        offlineRender = render
+        render.start()
+        defer {
+            render.cancelAndWait()
+            offlineRender = nil
+            finish()
+        }
+        while true {
+            let status = render.status
+            guard playheadTimerGeneration == transportGeneration else { throw MasterExportInterrupted() }
+            if let failure = status.failure { throw failure }
+            let fraction = min(1.0, Double(status.written) / Double(max(1, frameCount)))
+            currentTime = start + (end - start) * fraction
+            progress?(fraction)
+            if status.isDone { return }
+            try await Task.sleep(nanoseconds: 30_000_000)
+        }
+    }
+
+    private func enterOfflineRendering() throws {
+        guard let format = AVAudioFormat(standardFormatWithSampleRate: hardwareSampleRate, channels: 2) else {
+            throw NSError(domain: "MyDAW.Export", code: 3, userInfo: [NSLocalizedDescriptionKey: String(localized: "Could not prepare the master output.")])
+        }
+        noteGraphEvent("offline rendering on")
+        isRenderingOffline = true
+        loadMonitor.setSuspended(true)
+        engine.stop()
+        let engine = self.engine
+        var failure: Error?
+        let switched = guardedEngineCall("offline rendering") {
+            do {
+                try engine.enableManualRenderingMode(
+                    .offline, format: format, maximumFrameCount: OfflineMasterRender.maximumFrames
+                )
+            } catch {
+                failure = error
+            }
+        }
+        if switched, failure == nil {
+            setPluginsRenderOffline(true)
+            do {
+                try startEngine()
+                return
+            } catch {
+                failure = error
+            }
+        }
+        leaveOfflineRendering()
+        throw failure ?? NSError(domain: "MyDAW.Export", code: 3, userInfo: [NSLocalizedDescriptionKey: String(localized: "Could not prepare the master output.")])
+    }
+
+    /// Back on the output device, running.
+    private func leaveOfflineRendering() {
+        guard isRenderingOffline else { return }
+        RenderHostClock.setOfflineTime(nil)
+        HostMusicalContext.shared.clearPlayheadReport()
+        // After shutdown the plug-ins are gone and the engine stays stopped.
+        guard !isShutDown else { return }
+        engine.stop()
+        if engine.isInManualRenderingMode {
+            let engine = self.engine
+            guardedEngineCall("real-time rendering") { engine.disableManualRenderingMode() }
+        }
+        setPluginsRenderOffline(false)
+        // Set up again as after a buffer size change: the I/O units may be new.
+        setupEngine()
+        updateLatencyCompensation()
+        isRenderingOffline = false
+        loadMonitor.setSuspended(false)
+        noteGraphEvent("offline rendering off")
+    }
+
+    /// Only while the engine is stopped. Plug-ins may wait for their data and
+    /// work at a higher quality offline. What still rings in them is cleared,
+    /// so it reaches neither the file nor the speakers.
+    private func setPluginsRenderOffline(_ offline: Bool) {
+        for (pluginID, unit) in pluginAudioUnits {
+            if let instance = vst3Instances[pluginID] {
+                instance.setOffline(offline)
+            } else {
+                unit.auAudioUnit.isRenderingOffline = offline
+            }
+            unit.auAudioUnit.reset()
+        }
     }
 
     // MARK: - Transport: Rewind
@@ -5741,11 +5966,11 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
 
     // MARK: - Playhead Timer
 
-    private func startPlayheadTimer(at hostTime: UInt64? = nil) {
+    private func startPlayheadTimer(at hostTime: UInt64? = nil, stopsAtSongEnd: Bool = true) {
         playheadStartTime = Date()
         playheadStartHostTime = hostTime
         playheadStartOffset = currentTime
-        hasReachedSongEnd = false
+        hasReachedSongEnd = !stopsAtSongEnd
 
         playheadTimer?.invalidate()
         playheadTimerGeneration += 1
@@ -5798,6 +6023,13 @@ private let pluginLatencyListener: AudioUnitPropertyListenerProc = { context, _,
     let manager = Unmanaged<AudioEngineManager>.fromOpaque(context).takeUnretainedValue()
     Task { @MainActor in
         manager.pluginLatencyDidChange()
+    }
+}
+
+/// The transport was stopped or moved in MyDAW while a master export ran.
+struct MasterExportInterrupted: LocalizedError {
+    var errorDescription: String? {
+        "The export ended early: playback was stopped or moved in MyDAW."
     }
 }
 
@@ -5937,7 +6169,7 @@ public final class HostMusicalContext: @unchecked Sendable {
         self.ticksPerSecond = ticksPerSecond
         let fields = self.fields
         let isMoving: () -> Bool = {
-            let age = (Double(mach_absolute_time()) - fields[Field.reportHostTicks.rawValue]) / ticksPerSecond
+            let age = (Double(RenderHostClock.now()) - fields[Field.reportHostTicks.rawValue]) / ticksPerSecond
             return age < Self.stoppedAfterSeconds
         }
         let songSeconds: (Bool) -> Double = { moving in
@@ -6000,7 +6232,13 @@ public final class HostMusicalContext: @unchecked Sendable {
     /// Render thread (TrackRenderer, while playing): the timeline time this cycle plays.
     func reportPlayhead(seconds: Double) {
         fields[Field.songSeconds.rawValue] = seconds
-        fields[Field.reportHostTicks.rawValue] = Double(mach_absolute_time())
+        fields[Field.reportHostTicks.rawValue] = Double(RenderHostClock.now())
+    }
+
+    /// After an offline render: its clock ran ahead of the machine's, and its
+    /// last report would count as a moving transport until that catches up.
+    func clearPlayheadReport() {
+        fields[Field.reportHostTicks.rawValue] = 0
     }
 
     /// On instantiation, for units other than MyFX (they read MyFXHostContext).

@@ -30,6 +30,10 @@ public struct ExportSettings: Codable, Equatable {
     public var mp3Bitrate: Int = 320
     public var mp3VBRQuality: MP3VBRQuality = .v0
 
+    /// Rendered as it plays (for plug-ins that cannot work offline) instead
+    /// of offline, as fast as the Mac can.
+    public var rendersInRealTime = false
+
     public init() {}
 
     public init(from decoder: Decoder) throws {
@@ -41,6 +45,7 @@ public struct ExportSettings: Codable, Equatable {
         mp3Mode = try values.decodeIfPresent(MP3Mode.self, forKey: .mp3Mode) ?? defaults.mp3Mode
         mp3Bitrate = try values.decodeIfPresent(Int.self, forKey: .mp3Bitrate) ?? defaults.mp3Bitrate
         mp3VBRQuality = try values.decodeIfPresent(MP3VBRQuality.self, forKey: .mp3VBRQuality) ?? defaults.mp3VBRQuality
+        rendersInRealTime = try values.decodeIfPresent(Bool.self, forKey: .rendersInRealTime) ?? defaults.rendersInRealTime
         normalize()
     }
 

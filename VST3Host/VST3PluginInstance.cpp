@@ -155,6 +155,7 @@ struct MyDAWVST3Instance {
     float* outputChannels[2] = {nullptr, nullptr};
     Steinberg::Vst::ProcessContext processContext{};
     double sampleRate = 44100.0;
+    Steinberg::int32 processMode = Steinberg::Vst::kRealtime;
     std::mutex processMutex;
     int processFailureLogCount = 0;
 
@@ -458,6 +459,7 @@ int MyDAWVST3ProcessInterleaved(
     outputs[0].channelBuffers32 = instance->outputChannels;
 
     Steinberg::Vst::ProcessData data{};
+    data.processMode        = instance->processMode;
     data.symbolicSampleSize = Steinberg::Vst::kSample32;
     data.numSamples         = frames;
     data.numInputs          = 1;
@@ -513,6 +515,7 @@ int MyDAWVST3ProcessStereo(
     outputs[0].channelBuffers32 = outputChannels;
 
     Steinberg::Vst::ProcessData data{};
+    data.processMode        = instance->processMode;
     data.symbolicSampleSize = Steinberg::Vst::kSample32;
     data.numSamples         = frames;
     data.numInputs          = 1;
@@ -525,6 +528,32 @@ int MyDAWVST3ProcessStereo(
     const auto result = instance->processor->process(data);
     instance->processContext.projectTimeSamples += frames;
     return result == Steinberg::kResultOk ? 0 : -2;
+}
+
+int MyDAWVST3SetOffline(MyDAWVST3Instance* instance, int offline) {
+    if (!instance || !instance->processor || !instance->component) {
+        return -1;
+    }
+    std::lock_guard<std::mutex> lock(instance->processMutex);
+    instance->processor->setProcessing(false);
+    instance->component->setActive(false);
+    Steinberg::Vst::ProcessSetup setup {
+        offline ? Steinberg::Vst::kOffline : Steinberg::Vst::kRealtime,
+        Steinberg::Vst::kSample32,
+        instance->maxFrames,
+        instance->sampleRate
+    };
+    auto setupResult = instance->processor->setupProcessing(setup);
+    if (setupResult != Steinberg::kResultOk && offline) {
+        // The plug-in knows no offline mode: it goes on in real-time mode.
+        setup.processMode = Steinberg::Vst::kRealtime;
+        setupResult = instance->processor->setupProcessing(setup);
+    }
+    instance->processMode = setup.processMode;
+    const auto activeResult = instance->component->setActive(true);
+    // Many plug-ins do not implement setProcessing; its result says nothing.
+    instance->processor->setProcessing(true);
+    return setupResult == Steinberg::kResultOk && activeResult == Steinberg::kResultOk ? 0 : -2;
 }
 
 int MyDAWVST3GetLatencySamples(const MyDAWVST3Instance* instance) {

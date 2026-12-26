@@ -32,6 +32,8 @@ int MyDAWVST3ProcessStereo(
     int frames
 );
 
+// 0 on success. Not while the instance is processing.
+int MyDAWVST3SetOffline(MyDAWVST3Instance* instance, int offline);
 int MyDAWVST3GetLatencySamples(const MyDAWVST3Instance* instance);
 
 int MyDAWVST3GetState(

@@ -206,6 +206,20 @@ final class TrackRenderer: @unchecked Sendable {
         }
     }
 
+    /// True when the next `frames` frames to render are read ahead (the
+    /// offline render waits for it; a stopped renderer never is).
+    func hasAudioAhead(frames: Int64) -> Bool {
+        let (request, from) = lock.withLock { (resetRequest, resetFrom) }
+        guard load(.running) != 0, load(.resetDone) == request else { return false }
+        let next = load(.lastRendered)
+        // Before the start position nothing plays, so nothing is needed yet
+        // but the opening.
+        let first = max(from, next)
+        return ((first >> Self.blockShift)...((first + frames) >> Self.blockShift)).allSatisfy { block in
+            atomicLoad(blockIDs + Self.slot(block)) == block
+        }
+    }
+
     /// Starts output: timeline frame `anchorFrame` is heard at host time
     /// `anchorHost`; nothing before the prepared frame plays.
     func start(anchorHost: UInt64, anchorFrame: Int64) {
@@ -269,7 +283,7 @@ final class TrackRenderer: @unchecked Sendable {
             let anchorHost = Double(UInt64(bitPattern: load(.anchorHost)))
             let hostNow = time.mFlags.contains(.hostTimeValid)
                 ? Double(time.mHostTime)
-                : Double(mach_absolute_time())
+                : Double(RenderHostClock.now())
             renderAnchorSample = time.mSampleTime + ((anchorHost - hostNow) * secondsPerHostTick * sampleRate).rounded()
         }
         let firstFrame = load(.anchorFrame) + Int64((time.mSampleTime - renderAnchorSample).rounded())

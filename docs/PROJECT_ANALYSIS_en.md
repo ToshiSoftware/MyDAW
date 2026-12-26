@@ -1,6 +1,6 @@
-# MyDAW Project Analysis (v5.0)
+# MyDAW Project Analysis (v5.1)
 
-> Version covered: **5.0** (as of 2026-12-19; the MIDI plan and history in [MIDI_PLAN_en.md](MIDI_PLAN_en.md); external control in [AI_CONTROL_PLAN_en.md](AI_CONTROL_PLAN_en.md), the chat in [AI_CHAT_PLAN_en.md](AI_CHAT_PLAN_en.md))
+> Version covered: **5.1** (as of 2026-12-26; the MIDI plan and history in [MIDI_PLAN_en.md](MIDI_PLAN_en.md); external control in [AI_CONTROL_PLAN_en.md](AI_CONTROL_PLAN_en.md), the chat in [AI_CHAT_PLAN_en.md](AI_CHAT_PLAN_en.md))
 > Japanese edition: [PROJECT_ANALYSIS_jp.md](PROJECT_ANALYSIS_jp.md)
 > Type- and function-level details: [SOURCE_SPECIFICATION_en.md](SOURCE_SPECIFICATION_en.md)
 
@@ -79,6 +79,7 @@ MyDAW/
 │   │   ├── AudioEngineManager.swift  AVAudioEngine graph, playback, recording, meters
 │   │   ├── AudioDiskWriter.swift     Asynchronous WAV writer
 │   │   ├── ExportEncoder.swift       Export conversion (sample rate, 16-bit dither, WAV, MP3 via LAME)
+│   │   ├── OfflineRendering.swift    Offline export (render thread, virtual host time)
 │   │   ├── ClipAudioProcessing.swift Offline processing (peak measurement, silence detection, reverse, import conversion)
 │   │   ├── AudioDeviceManager.swift  Core Audio HAL (devices, channels, buffer size)
 │   │   ├── AudioLoadMonitor.swift    Audio processing load and dropout detection
@@ -389,7 +390,10 @@ VST3s are inserted into the AVAudioEngine graph as in-app AUv3 units.
 
 1. Menu → `beginMasterExportDialog` opens the dialog directly (no save panel). File name, folder and format (`ExportSettings`) start from the values saved in the project.
 2. Export → `ProjectState.exportMasterMix` checks the name, adds the format's extension and confirms replacing an existing file.
-3. **Capture (real time)**: `AudioEngineManager.exportMasterMix` taps the last node of the master path, plays the range the same way as normal playback, cuts it to the sample with `ExportWindow` and writes a temporary file (32-bit float CAF at the hardware rate).
+3. **Capture**: `AudioEngineManager.exportMasterMix` writes the range to a temporary file (32-bit float CAF at the hardware rate), in the way `ExportSettings.rendersInRealTime` says.
+   - **Offline (default)**: the engine is stopped and switched to `AVAudioEngine`'s offline manual rendering; `OfflineMasterRender` renders the same graph with the same plug-ins on a thread of its own, silently. AUs are told with `isRenderingOffline`, VST3 plug-ins with `kOffline`. Timestamps carry no host time meanwhile, so the renderers, MIDI, automation and tempo sync use the virtual time of `RenderHostClock`. The render outruns the disk, so each cycle waits for the read-ahead. 0.5 s plus the pre-roll is rendered and dropped before the start. Afterwards the engine goes back to the output device and is set up again with `setupEngine`.
+   - **Real time**: taps the last node of the master path, plays the range the same way as normal playback and cuts it to the sample with `ExportWindow`.
+   - Either way the playhead moves (the end flag does not stop it); with auto-scroll on, `ProjectState.captureMasterMix` brings the start into view and puts the view back afterwards. Stopping or seeking meanwhile fails the export with `MasterExportInterrupted`, leaving no file.
 4. **Conversion**: in a detached task, `ExportEncoder.encode` reads the temporary file, resamples if needed (`AVAudioConverter`, Mastering) and writes WAV (16-bit with TPDF dither) or MP3 (LAME).
 5. The temporary file is always deleted; a cancel or failure during conversion also deletes the partial output.
 
@@ -530,7 +534,7 @@ AUv3 app-extension instruments always run out of process (`.loadInProcess` has n
 - **Device and sample-rate changes**: the engine and VST3 instances are built for the device and rate at launch, so changes apply after a restart (MyDAW offers one when you change them). Opening a project at another rate also takes one restart.
 - **macOS default devices**: while MyDAW runs, the chosen devices are the macOS default input/output and run at the project's sample rate, which affects other apps too. Neither is restored after a crash.
 - **Shaped pieces of mismatched-rate audio**: imports are converted, but audio at a rate different from the device (for example clips recorded before a sample-rate change) has shaped and plain pieces converted separately, which can leave a tiny step at the join.
-- **Export time**: the master export captures in real time, so it takes as long as the song (then converts). MP3 files get no ID3 tag (title etc.).
+- **Export**: saved plug-in settings are restored about 0.5 s after a project opens; an export started before that (only possible through external control) uses the plug-ins' default settings. A plug-in that does not work offline needs the real-time export (as long as the song). MP3 files get no ID3 tag (title etc.).
 - **Heavy work on the main thread**: import conversion and Reverse run synchronously on the main thread, so long files briefly pause the UI.
 - **Input monitoring switched while playing**: takes effect after stopping — when turned on, the input is heard once tails have faded (at most 8 s); when turned off, the input stays audible until stop.
 - **Tooltip re-registration**: re-registering tooltips when an overlay goes away relies on a workaround (briefly changing the window width).

@@ -1054,7 +1054,9 @@ public final class ProjectState: ObservableObject {
     }
 
     public enum MasterExportStage {
-        case capturing, converting
+        /// `loadingInstruments`: only while one of MyDAW's own instruments is
+        /// still reading its sounds.
+        case loadingInstruments, capturing, converting
     }
 
     public func beginMasterExportDialog() {
@@ -1108,6 +1110,45 @@ public final class ProjectState: ObservableObject {
         return "\(projectName)_Master_Mix"
     }
 
+    /// Captures the master mix, the view following the playhead as in
+    /// playback. Afterwards the view is back where it was, as the playhead is.
+    func captureMasterMix(
+        to url: URL, startTime: Double, endTime: Double, inRealTime: Bool,
+        onStage: (MasterExportStage) -> Void, progress: @escaping (Double) -> Void
+    ) async throws {
+        let ownInstrumentTracks = audioEngine.tracksWithOwnInstruments(tracks)
+        if !ownInstrumentTracks.isEmpty {
+            try await audioEngine.waitForInstrumentSounds(of: ownInstrumentTracks) { onStage(.loadingInstruments) }
+            onStage(.capturing)
+        }
+        let scrollTime = timelineScrollTime
+        revealPlayhead(at: startTime)
+        var isInterrupted = false
+        defer {
+            if autoScrollEnabled, !isInterrupted, timelineScrollTime != scrollTime {
+                timelineScrollTime = scrollTime
+            }
+        }
+        do {
+            try await audioEngine.exportMasterMix(
+                to: url, startTime: startTime, endTime: endTime,
+                tracks: tracks, fxChannels: fxChannels, inRealTime: inRealTime, progress: progress
+            )
+        } catch let error as MasterExportInterrupted {
+            isInterrupted = true
+            throw error
+        }
+    }
+
+    /// With auto-scroll on, scrolls to `time` when it is off screen: playing
+    /// on only scrolls forward, so a start left of the view stayed unseen.
+    func revealPlayhead(at time: Double) {
+        guard autoScrollEnabled else { return }
+        let visible = Double(max(1.0, timelineViewportWidth) / max(0.001, pixelsPerSecond))
+        guard time < timelineScrollTime || time >= timelineScrollTime + visible * 0.9 else { return }
+        timelineScrollTime = max(0.0, time - visible * 0.1)
+    }
+
     public func exportMasterMix(startTime: Double, endTime: Double) {
         guard !isExportingMasterMix else { return }
         var settings = masterExportSettings
@@ -1146,7 +1187,7 @@ public final class ProjectState: ObservableObject {
         masterExportStage = .capturing
         masterExportProgress = 0.0
 
-        // The master is captured in real time into a float file, then
+        // The master is captured into a float file, then
         // converted to the chosen format.
         let captureURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("MyDAW-export-\(UUID().uuidString).caf")
@@ -1157,12 +1198,12 @@ public final class ProjectState: ObservableObject {
                 masterExportTask = nil
             }
             do {
-                try await audioEngine.exportMasterMix(
+                try await captureMasterMix(
                     to: captureURL,
                     startTime: startTime,
                     endTime: endTime,
-                    tracks: tracks,
-                    fxChannels: fxChannels,
+                    inRealTime: settings.rendersInRealTime,
+                    onStage: { masterExportStage = $0 },
                     progress: { fraction in
                         self.masterExportProgress = fraction
                     }

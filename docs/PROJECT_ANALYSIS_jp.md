@@ -1,6 +1,6 @@
-# MyDAW プロジェクト解析（v5.0）
+# MyDAW プロジェクト解析（v5.1）
 
-> 対象バージョン: **5.0**（2026-12-19 時点。MIDI の計画と経緯は [MIDI_PLAN_jp.md](MIDI_PLAN_jp.md)、外部操作は [AI_CONTROL_PLAN_jp.md](AI_CONTROL_PLAN_jp.md)、チャットは [AI_CHAT_PLAN_jp.md](AI_CHAT_PLAN_jp.md)）
+> 対象バージョン: **5.1**（2026-12-26 時点。MIDI の計画と経緯は [MIDI_PLAN_jp.md](MIDI_PLAN_jp.md)、外部操作は [AI_CONTROL_PLAN_jp.md](AI_CONTROL_PLAN_jp.md)、チャットは [AI_CHAT_PLAN_jp.md](AI_CHAT_PLAN_jp.md)）
 > 英語版: [PROJECT_ANALYSIS_en.md](PROJECT_ANALYSIS_en.md)
 > 型・関数単位の詳細: [SOURCE_SPECIFICATION_jp.md](SOURCE_SPECIFICATION_jp.md)
 
@@ -79,6 +79,7 @@ MyDAW/
 │   │   ├── AudioEngineManager.swift  AVAudioEngine グラフ、再生、録音、メーター
 │   │   ├── AudioDiskWriter.swift     WAV 非同期書き込み
 │   │   ├── ExportEncoder.swift       書き出しの変換（サンプルレート、16-bit ディザ、WAV、LAME による MP3）
+│   │   ├── OfflineRendering.swift    オフライン書き出し（描画スレッド、仮想のホスト時刻）
 │   │   ├── ClipAudioProcessing.swift オフライン処理（ピーク測定、無音区間の検出、逆再生、取り込み時の変換）
 │   │   ├── AudioDeviceManager.swift  Core Audio HAL（デバイス・チャンネル・バッファ）
 │   │   ├── AudioLoadMonitor.swift    オーディオ処理負荷の計測と音飛びの検出
@@ -389,7 +390,10 @@ VST3 は「アプリ内 AUv3」として AVAudioEngine のグラフへ組み込�
 
 1. メニュー → `beginMasterExportDialog` がダイアログを直接開く（保存パネルは使わない）。ファイル名・保存先・形式（`ExportSettings`）はプロジェクトに保存した前回の値で始まる。
 2. 「書き出し」→ `ProjectState.exportMasterMix` が名前を確認し、形式の拡張子を付け、同名ファイルがあれば置き換えを確認する。
-3. **取り込み（リアルタイム）**: `AudioEngineManager.exportMasterMix` がマスター経路の最後のノードにタップを付け、通常の再生と同じ手順で範囲を再生し、`ExportWindow` でサンプル単位に切り出して一時ファイル（ハードウェアのレートの 32-bit float CAF）へ書く。
+3. **取り込み**: `AudioEngineManager.exportMasterMix` が、範囲を一時ファイル（ハードウェアのレートの 32-bit float CAF）へ書く。方法は `ExportSettings.rendersInRealTime` で選ぶ。
+   - **オフライン（既定）**: エンジンを止めて `AVAudioEngine` のオフライン手動レンダリングに切り替え、同じグラフ・同じプラグインのまま `OfflineMasterRender` が専用スレッドで計算する。音は出ない。AU には `isRenderingOffline`、VST3 には `kOffline` を伝える。この間のタイムスタンプにはホスト時刻がないので、レンダラー・MIDI・オートメーション・テンポ同期は `RenderHostClock` の仮想の時刻を使う。計算がディスクを追い越すので、毎サイクル、先読みを待つ。開始前に 0.5 秒と先読み分を空回しして捨てる。終わると出力デバイスに戻し、`setupEngine` で組み直す。
+   - **リアルタイム**: マスター経路の最後のノードにタップを付け、通常の再生と同じ手順で範囲を再生し、`ExportWindow` でサンプル単位に切り出して一時ファイルへ書く。
+   - どちらでも再生ヘッドは進み（終了フラグでは止まらない）、`ProjectState.captureMasterMix` が自動スクロール ON のとき開始位置を画面に出し、終わったら表示位置を戻す。途中で停止やシークをすると `MasterExportInterrupted` で失敗し、ファイルは残さない。
 4. **変換**: 切り離したタスクで `ExportEncoder.encode` が一時ファイルを読み、必要ならサンプルレートを変換し（`AVAudioConverter`、Mastering）、WAV（16-bit は TPDF ディザ）または MP3（LAME）で書く。
 5. 一時ファイルは常に削除。キャンセル・失敗が変換中なら書きかけの出力も削除する。
 
@@ -530,7 +534,7 @@ AUv3 の拡張機能の音源は常に別プロセスで動く（`.loadInProcess
 - **デバイス・サンプルレートの変更**: エンジンと VST3 インスタンスは起動時のデバイスとサンプルレートで構築されるため、変更は再起動後に反映される（変更時に再起動を確認する）。レートの違うプロジェクトを開くときも再起動が 1 回入る。
 - **macOS の既定デバイス**: MyDAW の起動中は選択デバイスが macOS の既定入出力になり、デバイスのサンプルレートもプロジェクトのレートになる。ほかのアプリにも影響する。異常終了時はどちらも元に戻らない。
 - **異なるレートの素材の整形区間**: 取り込み時は変換されるが、サンプルレート変更前に録音したクリップなどデバイスと異なるレートの素材では、整形区間とそれ以外で変換処理が分かれるため継ぎ目にごく小さな段差が出る可能性がある。
-- **書き出しの所要時間**: マスター書き出しはリアルタイムで取り込むため、曲の長さと同じ時間がかかる（そのあと変換）。MP3 に ID3 タグ（曲名など）は付けない。
+- **書き出し**: プラグインの保存済み設定は、プロジェクトを開いて約 0.5 秒後に戻る。その前に始めた書き出し（外部操作でだけ起こりうる）は、プラグインの初期設定の音になる。オフラインで正しく動かないプラグインがあれば、リアルタイムを選ぶ（曲の長さと同じ時間がかかる）。MP3 に ID3 タグ（曲名など）は付けない。
 - **重い処理のメインスレッド実行**: 取り込み時の変換と逆再生はメインスレッドで同期実行するため、長いファイルでは画面が一時停止する。
 - **再生中のインプットモニター**: 再生中の I の切り替えは停止後に反映される。オンにした場合は停止して残響が消えてから（最大 8 秒）、オフにした場合は停止まで入力が聞こえ続ける。
 - **ツールチップの再登録**: オーバーレイが消えたときのツールチップ再登録は、ウィンドウ幅を一瞬変える回避策に頼っている。
