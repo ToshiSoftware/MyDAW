@@ -4,8 +4,21 @@
 # The sample song projects in SAMPLE_SONGS (build/<name>.zip) are attached too; a missing one is skipped with a warning.
 # Before upload, Finder leftovers (__MACOSX/, .DS_Store, ._*) are deleted from those zips in place.
 # The tag is v<version>, e.g. v4.0.20261107.1530, from the app's Info.plist. Runs check-public.sh first and stops if it finds anything.
-# Needs the GitHub CLI (gh) signed in. Usage: make-release.sh [--draft]
+# Once the new release is public with all its files, every older release is deleted with its tag, on GitHub
+# and here: only the latest stays. Not with --draft or --keep-old, nor when a sample song zip was missing
+# (the older release may hold the only published copy).
+# Needs the GitHub CLI (gh) signed in. Usage: make-release.sh [--draft] [--keep-old]
 set -e
+
+DELETE_OLD=1
+GH_ARGS=()
+for arg in "$@"; do
+    case "$arg" in
+        --keep-old) DELETE_OLD=0 ;;
+        --draft|-d) DELETE_OLD=0; GH_ARGS+=("--draft") ;;
+        *) echo "make-release: unknown option $arg (use --draft or --keep-old)" >&2; exit 1 ;;
+    esac
+done
 
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
 PROJECT_DIR="$( cd "$SCRIPT_DIR/.." && pwd )"
@@ -73,7 +86,8 @@ for entry in "${SAMPLE_SONGS[@]}"; do
         SAMPLE_LINES="$SAMPLE_LINES
 - $name.zip: ($description)"
     else
-        echo "make-release: $zip not found, releasing without it" >&2
+        echo "make-release: $zip not found, releasing without it (older releases are kept)" >&2
+        DELETE_OLD=0
     fi
 done
 if [ -n "$SAMPLE_LINES" ]; then
@@ -89,4 +103,29 @@ Link:
 - [Windows version](https://github.com/ToshiSoftware/MyDAW-Windows/releases)"
 
 gh release create "$TAG" "${ASSETS[@]}" --target "$(git rev-parse HEAD)" \
-    --title "MyDAW $VERSION" --notes "$NOTES" "$@"
+    --title "MyDAW $VERSION" --notes "$NOTES" ${GH_ARGS[@]+"${GH_ARGS[@]}"}
+
+[ "$DELETE_OLD" = 1 ] || exit 0
+
+# Only the latest release stays. First make sure the new one is public and complete.
+PUBLISHED=$(gh release view "$TAG" --json isDraft,assets --jq 'select(.isDraft | not) | .assets | length')
+if [ "$PUBLISHED" != "${#ASSETS[@]}" ]; then
+    echo "make-release: $TAG is not public with all ${#ASSETS[@]} files; older releases are kept" >&2
+    exit 1
+fi
+OLD_TAGS=$(gh release list --limit 100 --json tagName --jq '.[].tagName')
+for old in $OLD_TAGS; do
+    [ "$old" != "$TAG" ] || continue
+    echo "make-release: deleting release $old"
+    gh release delete "$old" --yes --cleanup-tag
+done
+# Version tags without a release, on GitHub and here.
+REMOTE_TAGS=$(git ls-remote --tags --refs origin 'v[0-9]*' | sed 's|.*refs/tags/||')
+for old in $REMOTE_TAGS; do
+    [ "$old" != "$TAG" ] || continue
+    echo "make-release: deleting tag $old on GitHub"
+    git push -q origin --delete "refs/tags/$old"
+done
+for old in $(git tag --list 'v[0-9]*'); do
+    [ "$old" = "$TAG" ] || git tag -d "$old"
+done
