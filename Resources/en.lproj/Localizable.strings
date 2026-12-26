@@ -165,6 +165,9 @@
 "Unmute Recordings (%lld)" = "Unmute Recordings (%lld)";
 "Duplicate Recordings (%lld)" = "Duplicate Recordings (%lld)";
 "Split at Cursor (%lld)" = "Split at Cursor (%lld)";
+"Bring This Clip to Top" = "Bring This Clip to Top";
+"Bring These Clips to Top (%lld)" = "Bring These Clips to Top (%lld)";
+"Bring Hidden Clip to Top" = "Bring Hidden Clip to Top";
 "Delete Recordings (%lld)" = "Delete Recordings (%lld)";
 "Auto" = "Auto";
 "Equal Power" = "Equal Power";

@@ -333,3 +333,136 @@ public enum ClipLayering {
         }
     }
 }
+
+// MARK: - Layer order
+
+extension ClipLayering {
+    /// `ids` (bottom to top) with `targets` moved above all others. They keep
+    /// their order among themselves, except that `primary` ends on top.
+    public static func raising(_ targets: Set<UUID>, primary: UUID?, in ids: [UUID]) -> [UUID] {
+        var raised = ids.filter { targets.contains($0) }
+        if let primary, let index = raised.firstIndex(of: primary) {
+            raised.append(raised.remove(at: index))
+        }
+        return ids.filter { !targets.contains($0) } + raised
+    }
+
+    /// The clips lying wholly under other clips and beneath `id` somewhere,
+    /// topmost first: they cannot be clicked. Muted clips are drawn too, so
+    /// they hide what is below them.
+    public static func hiddenClips(_ spans: [ClipLayerSpan], under id: UUID) -> [UUID] {
+        guard let top = spans.firstIndex(where: { $0.id == id }) else { return [] }
+        return spans[..<top].indices.reversed().filter { index in
+            let span = spans[index]
+            guard span.start < spans[top].end, span.end > spans[top].start else { return false }
+            var covered = span.start
+            for upper in spans[(index + 1)...].sorted(by: { $0.start < $1.start }) where upper.start <= covered + 1e-6 {
+                covered = max(covered, upper.end)
+            }
+            return covered >= span.end - 1e-6
+        }.map { spans[$0].id }
+    }
+}
+
+// MARK: - Seams
+
+/// A clip as the seam rules see it: its extent and which audio it plays.
+public struct ClipSeamSource: Sendable {
+    public let span: ClipLayerSpan
+    public let fileURL: URL
+    /// Timeline time of the file's first sample.
+    public let origin: Double
+    public let gainDB: Double
+
+    public init(span: ClipLayerSpan, fileURL: URL, origin: Double, gainDB: Double) {
+        self.span = span
+        self.fileURL = fileURL
+        self.origin = origin
+        self.gainDB = gainDB
+    }
+}
+
+/// An audible clip edge inside another clip: without a fade it can click.
+public struct ClipSeam: Sendable {
+    public let clipID: UUID
+    public let atStart: Bool
+    let partnerID: UUID
+    /// The edge lies under the partner's fade, rather than on top of it.
+    let partnerIsAbove: Bool
+    let file: URL
+    let partnerFile: URL
+    /// The edge's place in the clip's file and in the partner's.
+    let filePosition: Double
+    let partnerFilePosition: Double
+    /// Both clips play the same samples here, so the change is inaudible and
+    /// an equal-power crossfade would only add a bump.
+    public let isContinuous: Bool
+
+    /// The same seam before and after an edit: the same pair of clips, or
+    /// (after a split, which makes new clips) the same pair of audio places.
+    func matches(_ other: ClipSeam) -> Bool {
+        guard atStart == other.atStart, partnerIsAbove == other.partnerIsAbove else { return false }
+        if clipID == other.clipID, partnerID == other.partnerID { return true }
+        return file == other.file && partnerFile == other.partnerFile
+            && abs(filePosition - other.filePosition) < 1e-4
+            && abs(partnerFilePosition - other.partnerFilePosition) < 1e-4
+    }
+}
+
+extension ClipLayering {
+    /// Length of the fade given to a new seam (as for punch-in takes).
+    public static let seamFadeDuration = 0.01
+
+    /// The audible clip edges that lie inside another unmuted clip, in layer
+    /// order. An edge where the next piece begins in the same layer (a split)
+    /// is none: the sound goes on there.
+    public static func seams(_ clips: [ClipSeamSource]) -> [ClipSeam] {
+        let spans = clips.map(\.span)
+        let tolerance = 1e-6
+        var result: [ClipSeam] = []
+        for (index, clip) in clips.enumerated() where !clip.span.isMuted && clip.span.end > clip.span.start {
+            for atStart in [true, false] {
+                let edge = atStart ? clip.span.start : clip.span.end
+                let spanning = spans.indices.filter {
+                    $0 != index && !spans[$0].isMuted
+                        && spans[$0].start < edge - tolerance && spans[$0].end > edge + tolerance
+                }
+                // Under the full level of an upper clip the edge is silent.
+                guard let partner = spanning.last,
+                      spanning.allSatisfy({ $0 < index || mask(spans, upper: $0, edge) > 1e-6 }) else { continue }
+                let continues = spans.indices.contains { other in
+                    other != index && !spans[other].isMuted
+                        && abs((atStart ? spans[other].end : spans[other].start) - edge) < tolerance
+                        && spanning.allSatisfy { ($0 < index) == ($0 < other) }
+                }
+                guard !continues else { continue }
+                let other = clips[partner]
+                result.append(ClipSeam(
+                    clipID: clip.span.id,
+                    atStart: atStart,
+                    partnerID: other.span.id,
+                    partnerIsAbove: partner > index,
+                    file: clip.fileURL,
+                    partnerFile: other.fileURL,
+                    filePosition: edge - clip.origin,
+                    partnerFilePosition: edge - other.origin,
+                    isContinuous: partner < index && clip.fileURL == other.fileURL
+                        && abs(clip.origin - other.origin) < 1e-5 && clip.gainDB == other.gainDB
+                ))
+            }
+        }
+        return result
+    }
+
+    /// The seams of `after` that `before` did not have and whose edge has no
+    /// fade. A seam that was there keeps its hard cut: it may be wanted.
+    public static func seamsNeedingFade(before: [ClipSeamSource], after: [ClipSeamSource]) -> [ClipSeam] {
+        let known = seams(before)
+        let spans = Dictionary(after.map { ($0.span.id, $0.span) }, uniquingKeysWith: { first, _ in first })
+        return seams(after).filter { seam in
+            guard let span = spans[seam.clipID],
+                  (seam.atStart ? span.fadeIn : span.fadeOut) == 0 else { return false }
+            return !known.contains { $0.matches(seam) }
+        }
+    }
+}

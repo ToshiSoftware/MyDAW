@@ -165,6 +165,9 @@
 "Unmute Recordings (%lld)" = "ミュートを解除（%lld個）";
 "Duplicate Recordings (%lld)" = "クリップを複製（%lld個）";
 "Split at Cursor (%lld)" = "再生位置で分割（%lld個）";
+"Bring This Clip to Top" = "このクリップを最上位にする";
+"Bring These Clips to Top (%lld)" = "これらのクリップを最上位にする（%lld個）";
+"Bring Hidden Clip to Top" = "隠れているクリップを最上位にする";
 "Delete Recordings (%lld)" = "クリップを削除（%lld個）";
 "Auto" = "Auto";
 "Equal Power" = "等パワー";

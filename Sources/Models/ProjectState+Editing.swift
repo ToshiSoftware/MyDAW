@@ -520,6 +520,50 @@ extension ProjectState {
         audioEngine.syncAfterClipEdit(tracks, fxChannels: fxChannels)
     }
 
+    /// The layer order Bring to Top gives each track of the menu targets, for
+    /// the tracks where it changes. The clicked clip ends on top even when
+    /// more are selected (both halves are after a split).
+    private func raisedOrders(trackId: UUID, clipId: UUID) -> [(track: AudioTrack, ids: [UUID])] {
+        let targets = Set(menuTargets(trackId: trackId, clipId: clipId).map(\.clip.id))
+        return tracks.compactMap { track in
+            let ids = track.clips.map(\.id)
+            let raised = ClipLayering.raising(targets, primary: clipId, in: ids)
+            return raised == ids ? nil : (track, raised)
+        }
+    }
+
+    public func canBringMenuTargetsToTop(trackId: UUID, clipId: UUID) -> Bool {
+        !raisedOrders(trackId: trackId, clipId: clipId).isEmpty
+    }
+
+    /// Puts the target clips above all others on their tracks, the clicked
+    /// one on top, as one undo step.
+    public func bringMenuTargetsToTop(trackId: UUID, clipId: UUID) {
+        guard !audioEngine.isRecording else { return }
+        selectForMenu(trackId: trackId, clipId: clipId)
+        let orders = raisedOrders(trackId: trackId, clipId: clipId)
+        guard !orders.isEmpty else { return }
+        beginClipEdit()
+        for (track, ids) in orders {
+            track.reorderClips(ids)
+        }
+        endClipEdit()
+        audioEngine.syncAfterClipEdit(tracks, fxChannels: fxChannels)
+    }
+
+    /// The clips under `clipId` that other clips hide completely, topmost first.
+    public func hiddenClips(under clipId: UUID, on track: AudioTrack) -> [AudioClip] {
+        ClipLayering.hiddenClips(ClipLayering.spans(for: track.clips), under: clipId)
+            .compactMap { id in track.clips.first { $0.id == id } }
+    }
+
+    /// Selects a hidden clip and puts it on top.
+    public func bringHiddenClipToTop(trackId: UUID, clipId: UUID) {
+        guard !audioEngine.isRecording else { return }
+        selectClip(trackId: trackId, clipId: clipId)
+        bringMenuTargetsToTop(trackId: trackId, clipId: clipId)
+    }
+
     /// Deletes the target clips (their files stay on disk) as one undo step.
     public func deleteMenuTargets(trackId: UUID, clipId: UUID) {
         guard !audioEngine.isRecording else { return }

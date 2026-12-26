@@ -464,6 +464,35 @@ private enum LaneMenu {
                 projectState.splitMenuTargets(trackId: trackId, clipId: clipId)
             })
             menu.addItem(.separator())
+            menu.addItem(ClosureMenuItem(
+                isMulti ? String(localized: "Bring These Clips to Top (\(count))") : String(localized: "Bring This Clip to Top"),
+                symbol: "square.3.layers.3d.top.filled",
+                enabled: !isRecording && projectState.canBringMenuTargetsToTop(trackId: trackId, clipId: clipId)
+            ) {
+                projectState.bringMenuTargetsToTop(trackId: trackId, clipId: clipId)
+            })
+            let hidden = projectState.hiddenClips(under: clipId, on: track)
+            if !hidden.isEmpty {
+                let item = NSMenuItem(title: String(localized: "Bring Hidden Clip to Top"), action: nil, keyEquivalent: "")
+                item.image = NSImage(systemSymbolName: "square.3.layers.3d.bottom.filled", accessibilityDescription: nil)
+                item.isEnabled = !isRecording
+                let submenu = NSMenu()
+                submenu.autoenablesItems = false
+                for hiddenClip in hidden {
+                    let hiddenID = hiddenClip.id
+                    // The position tells pieces of one file apart.
+                    let position = ControlUnits.bbtText(
+                        ticks: ControlUnits.ticks(seconds: hiddenClip.startTime, in: projectState), in: projectState)
+                    submenu.addItem(ClosureMenuItem(
+                        "\(hiddenClip.fileURL.lastPathComponent)  (\(position))", symbol: "waveform", enabled: !isRecording
+                    ) {
+                        projectState.bringHiddenClipToTop(trackId: trackId, clipId: hiddenID)
+                    })
+                }
+                item.submenu = submenu
+                menu.addItem(item)
+            }
+            menu.addItem(.separator())
         }
         menu.addItem(ClosureMenuItem(
             isMulti ? String(localized: "Delete Recordings (\(count))") : String(localized: "Delete Recording"),

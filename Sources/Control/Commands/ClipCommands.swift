@@ -249,6 +249,21 @@ enum ClipCommands {
                 return ["deleted": clip.id.uuidString, "track": track.name]
             },
             ControlCommand(
+                "clip.bring_to_top",
+                "Puts a clip on top of all others on its track. Where clips overlap only the top one plays, and the crossfade lies at the top clip's edges. New seams without a fade get 10 ms. Clip numbers on the track change (they are layer order).",
+                properties: ["clip": clipSchema, "track": ControlSchema.track],
+                required: ["clip"],
+                attributes: [.needsProject, .mutating]
+            ) { context in
+                let state = context.state
+                try notRecording(state)
+                let (track, clip) = try clip(context.params, in: state)
+                edit(state) {
+                    track.reorderClips(ClipLayering.raising([clip.id], primary: clip.id, in: track.clips.map(\.id)))
+                }
+                return clipJSON(clip, on: track, in: state)
+            },
+            ControlCommand(
                 "clip.duplicate",
                 "Copies a clip to a position (default: right after it) and optionally another audio track. Returns the copy.",
                 properties: [

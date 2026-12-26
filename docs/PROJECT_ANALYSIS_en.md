@@ -323,6 +323,8 @@ VST3s are inserted into the AVAudioEngine graph as in-app AUv3 units.
 - A fade's shape is a `FadeCurve`: `.auto` (equal-power sin where it crosses lower-clip audio, linear against silence), `.equalPower`, or `.bend(midpoint:)` (a power curve r^p through level m at the midpoint, p = log m / log 0.5).
 - A lower clip passes through the upper fade's curve mirrored in time, `curve(1 − r)` (cos for equal power, 1 − r for linear).
 - Fade handles of a lower clip are hidden at edges covered by an upper clip.
+- The order can be changed with Bring This Clip to Top (`bringMenuTargetsToTop`; `clip.bring_to_top` for AI). Several selected clips keep their order, with the right-clicked one last (on top), because both halves are selected after a split.
+- When an edit makes a new seam (an edge in `ClipLayering.seams` that was not one before) without a fade, `endClipEdit` gives it 10 ms in the same undo step. Edges made only by a split, hard cuts that were there before the edit, and existing fades are left alone. Where both sides play the same audio (pieces of one recording) the fade is linear, since equal power would bump the level.
 - Everything is derived from positions each time, so moving or deleting the upper clip restores the lower one.
 - Waveforms are drawn with amplitude from `ClipLayering.envelope`, so fades, crossfades and fully hidden parts (flat line, darkened) match what is heard.
 

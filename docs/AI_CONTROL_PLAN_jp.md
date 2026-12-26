@@ -205,6 +205,7 @@ AI は UUID を覚えにくいので、どのコマンドも次のどれでも�
 | `clip.move` | M | 位置・トラックを指定して移動（複数可） |
 | `clip.trim` | M | 開始・終了を指定 |
 | `clip.split` | M | 位置で分割（複数クリップ・複数位置可） |
+| `clip.bring_to_top` | M | クリップをトラックのいちばん上の層にする（番号＝層の順なので番号が変わる） |
 | `clip.delete` / `clip.duplicate` / `clip.copy` / `clip.cut` / `clip.paste` | M | 既存の編集と同じ（paste は位置・トラックを指定） |
 | `clip.set` | M | ゲイン（dB）、フェードイン／アウトの長さと曲線、ミュート |
 | `clip.normalize` / `clip.reverse` / `clip.strip_silence` | M L | 既存の処理（strip_silence はしきい値などの引数） |

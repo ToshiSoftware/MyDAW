@@ -505,3 +505,6 @@ Your version: %@","最新のバージョン: %@
 513,書き出しのエラー,The audio files could not be read in time.,オーディオファイルの読み込みが間に合いませんでした。,The audio files could not be read in time.,オーディオファイルの読み込みが間に合いませんでした。,V5.1,Sources/Audio/OfflineRendering.swift
 514,書き出しダイアログ,Waiting for the instruments' sounds to load…,音源の音色の読み込みを待っています…,Waiting for the instruments' sounds to load…,音源の音色の読み込みを待っています…,V5.1,Sources/Views/MainDAWView.swift
 515,書き出しのエラー,The instruments' sounds could not be loaded in time.,音源の音色を時間内に読み込めませんでした。,The instruments' sounds could not be loaded in time.,音源の音色を時間内に読み込めませんでした。,V5.1,Sources/Audio/AudioEngineManager.swift
+516,クリップ・右クリックメニュー・ツールチップ,Bring This Clip to Top,このクリップを最上位にする,Bring This Clip to Top,このクリップを最上位にする,V5.1,Sources/Views/WaveformLaneView.swift
+517,クリップ・右クリックメニュー・ツールチップ,Bring These Clips to Top (%lld),これらのクリップを最上位にする（%lld個）,Bring These Clips to Top (%lld),これらのクリップを最上位にする（%lld個）,V5.1,Sources/Views/WaveformLaneView.swift
+518,クリップ・右クリックメニュー・ツールチップ,Bring Hidden Clip to Top,隠れているクリップを最上位にする,Bring Hidden Clip to Top,隠れているクリップを最上位にする,V5.1,Sources/Views/WaveformLaneView.swift

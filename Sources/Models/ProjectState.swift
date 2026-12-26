@@ -40,6 +40,27 @@ public final class ProjectState: ObservableObject {
         let fadeOutCurve: FadeCurve
         let isMuted: Bool
         let fileURL: URL
+
+        var seamSource: ClipSeamSource {
+            let available = originalDuration > 0.0
+                ? min(duration, max(0.0, originalDuration - sourceStartTime))
+                : duration
+            return ClipSeamSource(
+                span: ClipLayerSpan(
+                    id: id,
+                    start: startTime,
+                    end: startTime + max(0.0, available),
+                    fadeIn: fadeInDuration,
+                    fadeOut: fadeOutDuration,
+                    isMuted: isMuted,
+                    fadeInCurve: fadeInCurve,
+                    fadeOutCurve: fadeOutCurve
+                ),
+                fileURL: fileURL,
+                origin: startTime - sourceStartTime,
+                gainDB: gainDB
+            )
+        }
     }
 
     /// A MIDI clip as it was, notes included (MIDI edits are undone the
@@ -635,6 +656,7 @@ public final class ProjectState: ObservableObject {
     public func endClipEdit() {
         guard clipEditHoldDepth == 0, let snapshot = activeClipEditSnapshot else { return }
         activeClipEditSnapshot = nil
+        addSeamFades(since: snapshot)
         // A press on a handle without moving it leaves the clips unchanged;
         // don't push an undo step for it.
         let current = makeClipEditSnapshot()
@@ -646,6 +668,33 @@ public final class ProjectState: ObservableObject {
         undoStack.append(snapshot)
         redoStack.removeAll()
         updateHistoryAvailability()
+    }
+
+    /// Gives the clip edges that came to lie inside another clip through this
+    /// edit a short crossfade, unless they have a fade: a hard cut can click.
+    /// Belongs to the edit's undo step.
+    private func addSeamFades(since snapshot: ClipEditSnapshot) {
+        let current = makeClipEditSnapshot()
+        for track in tracks {
+            let before = snapshot.clipsByTrack[track.id] ?? []
+            let after = current.clipsByTrack[track.id] ?? []
+            guard after.count > 1, before != after else { continue }
+            let seams = ClipLayering.seamsNeedingFade(
+                before: before.map(\.seamSource), after: after.map(\.seamSource))
+            for seam in seams {
+                guard let clip = track.clips.first(where: { $0.id == seam.clipID }) else { continue }
+                let other = seam.atStart ? clip.fadeOutDuration : clip.fadeInDuration
+                let length = min(ClipLayering.seamFadeDuration, clip.duration - other)
+                guard length > 0 else { continue }
+                if seam.atStart {
+                    clip.setFadeInDuration(length)
+                    if seam.isContinuous, clip.fadeInCurve == .auto { clip.fadeInCurve = .linear }
+                } else {
+                    clip.setFadeOutDuration(length)
+                    if seam.isContinuous, clip.fadeOutCurve == .auto { clip.fadeOutCurve = .linear }
+                }
+            }
+        }
     }
 
     private func recordClipEdit() {

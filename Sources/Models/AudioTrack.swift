@@ -323,6 +323,14 @@ public final class AudioTrack: Identifiable, ObservableObject {
         clips.insert(clip, at: index)
     }
 
+    /// Puts the clips in the layer order `ids` (bottom to top).
+    public func reorderClips(_ ids: [UUID]) {
+        let byID = Dictionary(clips.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let reordered = ids.compactMap { byID[$0] }
+        guard reordered.count == clips.count else { return }
+        replaceClips(reordered)
+    }
+
     public func replaceClips(_ restoredClips: [AudioClip]) {
         clips = restoredClips
         audioFileURL = clips.last?.fileURL

@@ -205,6 +205,7 @@ Attributes: **M** mutating (undoable), **D** destructive (needs `confirm`), **S*
 | `clip.move` | M | Move to a given position / track (several at once) |
 | `clip.trim` | M | Set start and end |
 | `clip.split` | M | Split at positions (several clips, several positions) |
+| `clip.bring_to_top` | M | Puts a clip on the top layer of its track (numbers are layer order, so they change) |
 | `clip.delete` / `clip.duplicate` / `clip.copy` / `clip.cut` / `clip.paste` | M | Same as the existing edits (paste takes position and track) |
 | `clip.set` | M | Gain (dB), fade-in/out length and curve, mute |
 | `clip.normalize` / `clip.reverse` / `clip.strip_silence` | M L | Existing processing (strip_silence takes threshold etc.) |
