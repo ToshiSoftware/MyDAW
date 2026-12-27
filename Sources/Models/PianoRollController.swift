@@ -132,6 +132,18 @@ public final class PianoRollController: ObservableObject {
         track?.midiClips.first { $0.id == clipID }
     }
 
+    /// The other clips on the track, shown grey around the open one.
+    var otherClips: [MIDIClip] {
+        track?.midiClips.filter { $0.id != clipID } ?? []
+    }
+
+    /// Pitches the drum rows must have: the clip's, and its neighbours'.
+    var shownPitches: Set<Int> {
+        var pitches = Set((clip?.notes ?? []).map { Int($0.pitch) })
+        for other in otherClips { pitches.formUnion(other.audibleNotes.map { Int($0.pitch) }) }
+        return pitches
+    }
+
     func open(trackID: UUID, clipID: UUID) {
         if self.clipID != clipID {
             selection = []
@@ -317,7 +329,7 @@ public final class PianoRollController: ObservableObject {
 
     func makeDrumLayout() -> DrumRollLayout? {
         guard let drumKit else { return nil }
-        let pitches = Set((clip?.notes ?? []).map { Int($0.pitch) })
+        let pitches = shownPitches
         return DrumRollLayout(drums: drumKit, folded: foldedDrums,
                               otherPitches: DrumRollLayout.otherPitches(of: pitches, drums: drumKit),
                               otherName: String(localized: "Other"),

@@ -509,7 +509,7 @@ final class PianoRollCanvas: NSView {
             drumLayout = nil
             return
         }
-        let pitches = Set((clip?.notes ?? []).map { Int($0.pitch) })
+        let pitches = controller.shownPitches
         if let drumLayout, drumLayout.folded == controller.foldedDrums,
            drumLayout.otherPitches == DrumRollLayout.otherPitches(of: pitches, drums: kit) {
             return
@@ -576,10 +576,26 @@ final class PianoRollCanvas: NSView {
 
     private func rect(ofNote index: Int, in clip: MIDIClip) -> NSRect {
         let note = clip.notes[index]
-        let start = clip.timelineTick(ofContentTick: note.startTick)
-        let left = x(ofTick: start)
-        let width = max(3, CGFloat(note.lengthTicks) * ppt)
-        return NSRect(x: left, y: y(ofPitch: Int(note.pitch)) + 1, width: width, height: max(2, rowHeight - 1))
+        return rect(of: note, startTick: clip.timelineTick(ofContentTick: note.startTick), lengthTicks: note.lengthTicks)
+    }
+
+    private func rect(of note: MIDINote, startTick: Int, lengthTicks: Int) -> NSRect {
+        NSRect(x: x(ofTick: startTick), y: y(ofPitch: Int(note.pitch)) + 1,
+               width: max(3, CGFloat(lengthTicks) * ppt), height: max(2, rowHeight - 1))
+    }
+
+    /// The notes on view: those inside the clip, and the ones being dragged
+    /// (the clip grows to hold them at the end). Notes a trim or a split
+    /// hides stay out: they moved with the clip, and looked like the notes of
+    /// the clip beside it, out of place.
+    private func shownNotes(in clip: MIDIClip) -> [Int] {
+        let visible = clip.contentOffsetTicks..<(clip.contentOffsetTicks + clip.lengthTicks)
+        var dragged: Set<Int> = []
+        switch drag {
+        case .move, .resizeStart, .resizeEnd: dragged = controller.selection
+        default: break
+        }
+        return clip.notes.indices.filter { visible.contains(clip.notes[$0].startTick) || dragged.contains($0) }
     }
 
     private func clampScroll() {
@@ -627,15 +643,19 @@ final class PianoRollCanvas: NSView {
     }
 
     /// Fits the whole clip in the width (a small margin either side), its
-    /// notes centred in height.
+    /// notes centred in height. While following the arranger, its time span
+    /// stays and only the height is set.
     private func scrollToClip() {
         guard let clip else { return }
-        let margin: CGFloat = 24
-        let fitted = Double(max(40, gridRect.width - 2 * margin)) / Double(max(1, clip.lengthTicks))
-        controller.pixelsPerTick = min(PianoRollController.zoomRange.upperBound,
-                                       max(PianoRollController.zoomRange.lowerBound, fitted))
-        controller.followsArranger = false
-        scrollTick = max(0, Double(clip.startTick) - Double(margin / ppt))
+        if controller.followsArranger {
+            _ = followArranger()
+        } else {
+            let margin: CGFloat = 24
+            let fitted = Double(max(40, gridRect.width - 2 * margin)) / Double(max(1, clip.lengthTicks))
+            controller.pixelsPerTick = min(PianoRollController.zoomRange.upperBound,
+                                           max(PianoRollController.zoomRange.lowerBound, fitted))
+            scrollTick = max(0, Double(clip.startTick) - Double(margin / ppt))
+        }
         let rows = clip.audibleNotes.map { row(ofPitch: Int($0.pitch)) }
         let emptyMiddle = drumLayout == nil ? row(ofPitch: 60) : 0
         let middle = rows.isEmpty ? emptyMiddle : (rows.min()! + rows.max()!) / 2
@@ -647,7 +667,7 @@ final class PianoRollCanvas: NSView {
     /// or right edge.
     private func note(at point: NSPoint) -> (index: Int, edge: Int)? {
         guard let clip, gridRect.contains(point) else { return nil }
-        for index in clip.notes.indices.reversed() {
+        for index in shownNotes(in: clip).reversed() {
             let noteRect = rect(ofNote: index, in: clip)
             guard noteRect.contains(point) else { continue }
             let zone = min(Self.edgeZone, noteRect.width / 3)
@@ -708,27 +728,19 @@ final class PianoRollCanvas: NSView {
         let clipRight = x(ofTick: clip.endTick)
         NSRect(x: grid.minX, y: grid.minY, width: max(0, clipLeft - grid.minX), height: grid.height).fill()
         NSRect(x: clipRight, y: grid.minY, width: max(0, grid.maxX - clipRight), height: grid.height).fill()
+        drawEmptyRanges(besides: clip, in: grid)
         drawTimeLines(in: grid, meter: meter)
 
         let selection = controller.selection
         let font = NSFont.systemFont(ofSize: max(7, min(10, rowHeight - 3)), weight: .semibold)
-        for index in clip.notes.indices {
+        drawOtherClips(in: grid, font: font)
+        for index in shownNotes(in: clip) {
             let noteRect = rect(ofNote: index, in: clip)
             guard noteRect.intersects(grid) else { continue }
             let note = clip.notes[index]
-            let inside = clip.audibleNotes.contains(note)
-            let color = Self.velocityColor(note.velocity, muted: note.isMuted || !inside)
-            let path = NSBezierPath(roundedRect: noteRect, xRadius: 2, yRadius: 2)
-            (note.isMuted ? color.withAlphaComponent(0.25) : color.withAlphaComponent(inside ? 0.9 : 0.35)).setFill()
-            path.fill()
-            (selection.contains(index) ? NSColor.white : color.shadow(withLevel: 0.4) ?? color).setStroke()
-            path.lineWidth = selection.contains(index) ? 1.5 : 1
-            path.stroke()
-            if noteRect.width > 28 && rowHeight >= 10 {
-                let name = (drumLayout?.hitName(ofPitch: Int(note.pitch)) ?? Self.noteName(Int(note.pitch))) as NSString
-                name.draw(at: NSPoint(x: noteRect.minX + 3, y: noteRect.minY + (noteRect.height - font.pointSize) / 2 - 2),
-                          withAttributes: [.font: font, .foregroundColor: NSColor.black.withAlphaComponent(0.8)])
-            }
+            let color = Self.velocityColor(note.velocity, muted: note.isMuted)
+            drawNote(note, in: noteRect, color: color, alpha: note.isMuted ? 0.25 : 0.9,
+                     isSelected: selection.contains(index), font: font)
         }
         if case .rubberBand(let start, let current, _) = drag {
             let band = NSRect(x: min(start.x, current.x), y: min(start.y, current.y),
@@ -749,6 +761,64 @@ final class PianoRollCanvas: NSView {
         drawVelocityLane(clip: clip, meter: meter)
         drawPlayhead(projectState: projectState)
         drawNoteTip(clip: clip)
+    }
+
+    private func drawNote(_ note: MIDINote, in noteRect: NSRect, color: NSColor, alpha: CGFloat,
+                          isSelected: Bool, font: NSFont) {
+        let path = NSBezierPath(roundedRect: noteRect, xRadius: 2, yRadius: 2)
+        color.withAlphaComponent(alpha).setFill()
+        path.fill()
+        (isSelected ? NSColor.white : color.shadow(withLevel: 0.4) ?? color).setStroke()
+        path.lineWidth = isSelected ? 1.5 : 1
+        path.stroke()
+        if noteRect.width > 28 && rowHeight >= 10 {
+            let name = (drumLayout?.hitName(ofPitch: Int(note.pitch)) ?? Self.noteName(Int(note.pitch))) as NSString
+            name.draw(at: NSPoint(x: noteRect.minX + 3, y: noteRect.minY + (noteRect.height - font.pointSize) / 2 - 2),
+                      withAttributes: [.font: font, .foregroundColor: NSColor.black.withAlphaComponent(0.8)])
+        }
+    }
+
+    /// Plain, without the rows' stripes, where the track has no clip: told
+    /// apart from the other clips' ranges, which keep them.
+    private func drawEmptyRanges(besides clip: MIDIClip, in grid: NSRect) {
+        NSColor(white: 0.055, alpha: 1).setFill()
+        var left = grid.minX
+        for covered in (controller.otherClips + [clip]).sorted(by: { $0.startTick < $1.startTick }) {
+            let start = min(grid.maxX, x(ofTick: covered.startTick))
+            if start > left {
+                NSRect(x: left, y: grid.minY, width: start - left, height: grid.height).fill()
+            }
+            left = max(left, x(ofTick: covered.endTick))
+        }
+        if left < grid.maxX {
+            NSRect(x: left, y: grid.minY, width: grid.maxX - left, height: grid.height).fill()
+        }
+    }
+
+    /// The notes of the track's other clips where they play, grey: only to
+    /// look at (a double-click there opens the clip).
+    private func drawOtherClips(in grid: NSRect, font: NSFont) {
+        drawnOtherClips = otherClipsState
+        for other in controller.otherClips {
+            guard x(ofTick: other.endTick) >= grid.minX, x(ofTick: other.startTick) <= grid.maxX else { continue }
+            for note in other.audibleNotes {
+                let start = other.timelineTick(ofContentTick: note.startTick)
+                // Cut at the clip's end, as it sounds.
+                let noteRect = rect(of: note, startTick: start, lengthTicks: min(note.lengthTicks, other.endTick - start))
+                guard noteRect.intersects(grid) else { continue }
+                drawNote(note, in: noteRect, color: Self.velocityColor(note.velocity, muted: true),
+                         alpha: note.isMuted || other.isMuted ? 0.15 : 0.35, isSelected: false, font: font)
+            }
+        }
+    }
+
+    /// Where the other clips are and what they hold, to redraw when that
+    /// changes (moved in the arranger, say).
+    private var otherClipsState: [Int] {
+        controller.otherClips.flatMap {
+            [ObjectIdentifier($0).hashValue, $0.startTick, $0.lengthTicks, $0.contentOffsetTicks,
+             $0.isMuted ? 1 : 0, $0.notes.count]
+        }
     }
 
     /// "F#2  Velocity 76" beside the pointer over a note (not while dragging;
@@ -970,7 +1040,7 @@ final class PianoRollCanvas: NSView {
         NSBezierPath(rect: lane).addClip()
         drawTimeLines(in: lane, meter: meter)
         let selection = controller.selection
-        for index in clip.notes.indices {
+        for index in shownNotes(in: clip) {
             let note = clip.notes[index]
             let barX = x(ofTick: clip.timelineTick(ofContentTick: note.startTick))
             guard barX >= lane.minX - 4, barX <= lane.maxX + 4 else { continue }
@@ -1224,12 +1294,15 @@ final class PianoRollCanvas: NSView {
 
     /// The meter of the last drawing: a change in the transport bar redraws.
     private var drawnMeter: MusicalMeter?
+    /// The other clips as last drawn.
+    private var drawnOtherClips: [Int] = []
 
     func startPlayheadTimer() {
         playheadTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
             onMainThread {
                 guard let self, let tick = self.playheadTick else { return }
-                if self.followArranger() || self.drawnMeter != self.projectState?.audioEngine.meter {
+                if self.followArranger() || self.drawnMeter != self.projectState?.audioEngine.meter
+                    || self.drawnOtherClips != self.otherClipsState {
                     self.needsDisplay = true
                 } else if abs(self.x(ofTick: tick) - self.lastPlayheadX) >= 0.5 {
                     self.needsDisplay = true
@@ -1549,7 +1622,7 @@ final class PianoRollCanvas: NSView {
             drag = .rubberBand(start: start, current: point, base: base)
             let band = NSRect(x: min(start.x, point.x), y: min(start.y, point.y),
                               width: abs(point.x - start.x), height: abs(point.y - start.y))
-            controller.selection = base.union(clip.notes.indices.filter { rect(ofNote: $0, in: clip).intersects(band) })
+            controller.selection = base.union(shownNotes(in: clip).filter { rect(ofNote: $0, in: clip).intersects(band) })
         case .erase:
             if let hit = note(at: point) {
                 controller.deleteNotes([hit.index])
@@ -1694,7 +1767,7 @@ final class PianoRollCanvas: NSView {
     /// The note whose velocity dot is under `point` (the nearest if several).
     private func velocityDot(at point: NSPoint, in clip: MIDIClip) -> Int? {
         var best: (index: Int, distance: CGFloat)?
-        for index in clip.notes.indices {
+        for index in shownNotes(in: clip) {
             let dot = velocityDotCenter(of: clip.notes[index], in: clip)
             let dx = abs(dot.x - point.x)
             let dy = abs(dot.y - point.y)
@@ -1738,9 +1811,10 @@ final class PianoRollCanvas: NSView {
         return max(1, min(127, Int(((lane.maxY - 2 - y) / (lane.height - 4) * 127).rounded())))
     }
 
-    /// The notes a velocity drag acts on: the selection when there is one.
+    /// The notes a velocity drag acts on: the selection when there is one,
+    /// else those on view.
     private func velocityTargets(in clip: MIDIClip) -> [Int] {
-        controller.selection.isEmpty ? Array(clip.notes.indices) : controller.validSelection(in: clip)
+        controller.selection.isEmpty ? shownNotes(in: clip) : controller.validSelection(in: clip)
     }
 
     private func setVelocity(near x: CGFloat, to value: Int, in clip: MIDIClip) {

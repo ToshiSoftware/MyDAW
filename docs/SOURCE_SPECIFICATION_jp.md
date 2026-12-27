@@ -271,8 +271,9 @@ SMF（Format 0/1、拍単位の分解能）を読み、960 PPQ に直す。`trac
 ドラム音源のピアノロールの行。`groups`（ドラム）と `rows`（奏法。たたんだドラムは 1 行で、ピッチは最初の奏法）。`row(ofPitch:)`、`hitName(ofPitch:)`、`fullName(ofPitch:)`、`variation(from:step:crossesDrums:)`（同じ音の行と Choke を飛ばす）。キットにないピッチは末尾の「その他」の行にする。
 
 ### `PianoRollController.swift`（V4.0 新規）
-ピアノロールの状態と編集（@MainActor、`ObservableObject`）。対象は `trackID`／`clipID` で、`clip` は毎回 ID で引く（UNDO はクリップのオブジェクトを作り直すため）。`tool`（arrow／pencil／eraser）、グリッド（`gridDivision` 1〜32、`isTripletGrid`、`gridTicks`、`snapped`／`snappedDown`）、`defaultVelocity`、`auditionsNotes`、`selection`（クリップの `notes` の添字）、ズーム（`pixelsPerTick`、`rowHeight`）、`followsArranger`、`scrollRequest`（開いたときにキャンバスがクリップに合わせる）。
+ピアノロールの状態と編集（@MainActor、`ObservableObject`）。対象は `trackID`／`clipID` で、`clip` は毎回 ID で引く（UNDO はクリップのオブジェクトを作り直すため）。`tool`（arrow／pencil／eraser）、グリッド（`gridDivision` 1〜32、`isTripletGrid`、`gridTicks`、`snapped`／`snappedDown`）、`defaultVelocity`、`auditionsNotes`、`selection`（クリップの `notes` の添字）、ズーム（`pixelsPerTick`、`rowHeight`）、`followsArranger`、`scrollRequest`（開いたときにキャンバスがクリップに合わせる。`followsArranger` が ON なら縦だけ）。
 - **編集の枠**: `beginEdit()`／`endEdit()`。終わりに、その編集で追加・変更したノートが入るようクリップを小節単位で広げ（トリムで隠れたノートは対象外）、内容が変わったときだけ再生計画を同期する。
+- **表示するノート**: 開いているクリップの範囲内のノートと、ドラッグ中のノートだけ（`PianoRollCanvas.shownNotes`。クリック、囲み、ベロシティ欄も同じ）。トリムや分割で隠れたノートは描かない（クリップと一緒に動くので、隣のクリップのノートがずれて見えた）。同じトラックの他のクリップ（`otherClips`）のノートは、鳴る位置に灰色で描く（`drawOtherClips`、編集不可）。トラックにクリップがない範囲は行の縞を塗りつぶす（`drawEmptyRanges`）。他のクリップの変化は 1/30 秒のタイマーで見て描き直す。
 - **ノート**: `addNote(atTimelineTick:pitch:lengthTicks:velocity:)`、`deleteNotes(_:)`（選択の添字を詰め直す）、`deleteSelection()`、`transposeSelection(by:)`（全体が収まる量まで）、`selectAll()`（見えている範囲のノートだけ）、`setSelectionMuted(_:)`、クリップボード（`copySelection`、`cutSelection`、`paste`＝再生位置のグリッドへ）、`handle(...)`（キーを持つ間の編集キー）。
 - **クォンタイズ**: `quantizesStart`／`quantizesEnd`／`quantizeKeepsLength`（`toggle...` で排他を守る）、`quantize()`（選択のみ。最も近いグリッドへ。終了が開始に届けば 1 グリッドの長さ）。
 - **調整**（選択のみ、1 回の UNDO）: `applyFixedLength()`、`removeOverlaps()`、`applyFixedVelocity()`、`applyVelocityScale()`、`applyVelocityOffset()`、`applySwing()`（ベロシティと開始を範囲内でランダムに。開始は 1/128 小節単位、ノートはクリップの範囲を出ない。最後に重なり除去）。
