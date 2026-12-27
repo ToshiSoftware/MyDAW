@@ -52,6 +52,7 @@ extension ProjectState {
         clearSelection()
         let takes = (1...Self.initialTakeCount).map { AudioTrack(takeNumber: $0, of: track) }
         takes[0].replaceClips(track.clips)
+        track.clips.forEach { $0.sourceTakeNumber = nil }
         track.replaceClips([])
         // Recording goes to a take from now on.
         track.setArmedTake(nil)
@@ -181,6 +182,7 @@ extension ProjectState {
         let clip = AudioClip(startTime: start, fileURL: fileURL)
         clip.loadMetadata()
         clip.setTrim(startTime: start, sourceStartTime: sourceStartTime, duration: end - start)
+        clip.sourceTakeNumber = take.takeNumber
         return clip
     }
 

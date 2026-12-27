@@ -35,7 +35,8 @@ struct TakeHeaderView: View {
                 .frame(width: 6)
 
             HStack(spacing: 6) {
-                Text(take.name)
+                Text(verbatim: "TAKE \(take.name)")
+                    .fixedSize()
                     .font(.system(size: 12, weight: .semibold).monospacedDigit())
                     .foregroundColor(isSelected ? .black : .white)
                     .padding(.horizontal, 4)

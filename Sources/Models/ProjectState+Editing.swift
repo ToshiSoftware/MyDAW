@@ -21,6 +21,7 @@ public struct ClipboardClip {
     let fadeOutDuration: Double
     let fadeInCurve: FadeCurve
     let fadeOutCurve: FadeCurve
+    let sourceTakeNumber: Int?
     let timeOffset: Double
     let trackOffset: Int
 }
@@ -371,6 +372,8 @@ extension ProjectState {
                 fadeOutDuration: item.clip.fadeOutDuration,
                 fadeInCurve: item.clip.fadeInCurve,
                 fadeOutCurve: item.clip.fadeOutCurve,
+                sourceTakeNumber: lanes[item.trackIndex].kind == .take
+                    ? lanes[item.trackIndex].takeNumber : item.clip.sourceTakeNumber,
                 timeOffset: item.clip.startTime - origin,
                 trackOffset: item.trackIndex - topIndex
             )
@@ -417,6 +420,7 @@ extension ProjectState {
             clip.setFadeOutDuration(item.fadeOutDuration)
             clip.fadeInCurve = item.fadeInCurve
             clip.fadeOutCurve = item.fadeOutCurve
+            clip.sourceTakeNumber = track.kind == .take ? nil : item.sourceTakeNumber
             track.restoreClip(clip)
             track.selectedClipIDs.insert(clip.id)
         }
@@ -779,6 +783,7 @@ extension ProjectState {
     /// Remembers where every selected clip starts so they can move together.
     public func beginGroupDrag() {
         groupDragStarts = [:]
+        dragCopyIDs = []
         for track in tracks {
             for clip in track.clips where track.selectedClipIDs.contains(clip.id) {
                 groupDragStarts[clip.id] = clip.startTime
@@ -791,7 +796,9 @@ extension ProjectState {
     public func duplicateSelectedClipsInPlace() {
         for track in tracks {
             for clip in track.clips where track.selectedClipIDs.contains(clip.id) {
-                track.insertClip(clip.duplicate(at: clip.startTime), below: clip.id)
+                let copy = clip.duplicate(at: clip.startTime)
+                dragCopyIDs.insert(copy.id)
+                track.insertClip(copy, below: clip.id)
             }
         }
     }
@@ -837,8 +844,22 @@ extension ProjectState {
     /// Moves the selected clips `trackDelta` tracks down (up when negative),
     /// provided every one of them has a track to land on.
     public func endGroupDrag(trackDelta: Int) {
-        defer { groupDragStarts = [:] }
-        guard trackDelta != 0, canMoveSelectedClips(trackDelta: trackDelta) else { return }
+        defer {
+            groupDragStarts = [:]
+            dragCopyIDs = []
+        }
+        guard trackDelta != 0, canMoveSelectedClips(trackDelta: trackDelta) else {
+            // A copy exactly under its original would only be hidden there.
+            let isMoved = tracks.contains { track in
+                track.clips.contains { clip in groupDragStarts[clip.id].map { $0 != clip.startTime } ?? false }
+            }
+            if !isMoved {
+                for track in tracks where track.clips.contains(where: { dragCopyIDs.contains($0.id) }) {
+                    track.replaceClips(track.clips.filter { !dragCopyIDs.contains($0.id) })
+                }
+            }
+            return
+        }
         var moves: [(clipID: UUID, from: AudioTrack, to: AudioTrack)] = []
         let lanes = visibleTracks
         for (index, track) in lanes.enumerated() {
@@ -850,6 +871,11 @@ extension ProjectState {
         }
         for move in moves {
             guard let clip = move.from.removeClipForTransfer(id: move.clipID) else { continue }
+            if move.to.kind == .take {
+                clip.sourceTakeNumber = nil
+            } else if move.from.kind == .take {
+                clip.sourceTakeNumber = move.from.takeNumber
+            }
             move.to.restoreClip(clip)
             move.to.selectedClipIDs.insert(clip.id)
         }

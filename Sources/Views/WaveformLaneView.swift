@@ -671,7 +671,10 @@ private struct MIDIClipView: View {
                 let startTick = dragStartTick ?? clip.startTick
                 let startSeconds = MIDITiming.seconds(ticks: startTick, bpm: projectState.audioEngine.bpm)
                 let rawSeconds = startSeconds + Double(value.translation.width / projectState.pixelsPerSecond)
-                projectState.updateMIDIClipDrag(deltaTicks: projectState.snappedTick(seconds: rawSeconds) - startTick)
+                // Shift keeps the time, as for audio clips.
+                let isTimeKept = NSEvent.modifierFlags.contains(.shift)
+                projectState.updateMIDIClipDrag(
+                    deltaTicks: isTimeKept ? 0 : projectState.snappedTick(seconds: rawSeconds) - startTick)
                 let pointerTrack = projectState.trackID(atTimelineY: value.location.y)
                 dragTrackDelta = trackDelta(to: pointerTrack)
                 // Off its own track the clip follows the pointer, also over
@@ -753,6 +756,40 @@ private struct ClipLayerBadge: View {
                 .fixedSize()
                 .allowsHitTesting(false)
         }
+    }
+}
+
+/// The take a clip on a track was copied from, in a box of its own after
+/// the layer number. Clicks pass through it.
+private struct ClipTakeBadge: View {
+    static let spacing: CGFloat = 3
+    private static let font = NSFont.monospacedDigitSystemFont(ofSize: 9, weight: .bold)
+
+    let take: Int
+
+    private static func label(_ take: Int) -> String { "TAKE " + String(format: "%02d", take) }
+
+    private static func boxWidth(_ text: String) -> CGFloat {
+        max(12, ceil((text as NSString).size(withAttributes: [.font: font]).width) + 6)
+    }
+
+    /// Whether the box lies inside the clip, with the layer number before it
+    /// and the same margin at both ends.
+    static func fits(take: Int, layerNumber: Int?, clipWidth: CGFloat) -> Bool {
+        let layerWidth = layerNumber.map { boxWidth("\($0)") + spacing } ?? 0
+        return 4 + layerWidth + boxWidth(label(take)) + 4 <= clipWidth
+    }
+
+    var body: some View {
+        Text(verbatim: Self.label(take))
+            .font(Font(Self.font))
+            .foregroundColor(.white)
+            .padding(.horizontal, 3)
+            .frame(minHeight: 11, maxHeight: 11)
+            .background(RoundedRectangle(cornerRadius: 2.5).fill(Color(white: 0.12)))
+            .overlay(RoundedRectangle(cornerRadius: 2.5).stroke(Color.white.opacity(0.45), lineWidth: 0.5))
+            .fixedSize()
+            .allowsHitTesting(false)
     }
 }
 
@@ -1264,7 +1301,11 @@ private struct AudioClipView: View {
                             let initialLocationX = dragStartLocationX ?? value.startLocation.x
                             let horizontalDelta = value.location.x - initialLocationX
                             let rawStartTime = initialStartTime + Double(horizontalDelta / pixelsPerSecond)
-                            let newStartTime = projectState.snappedTimelineTime(rawStartTime)
+                            // Shift keeps the clips at their time, to move
+                            // them straight up or down.
+                            let newStartTime = NSEvent.modifierFlags.contains(.shift)
+                                ? initialStartTime
+                                : projectState.snappedTimelineTime(rawStartTime)
                             projectState.updateGroupDrag(delta: newStartTime - initialStartTime)
                             let targetTrackId = projectState.trackID(atTimelineY: value.location.y)
                             dragTargetTrackId = targetTrackId
@@ -1331,8 +1372,14 @@ private struct AudioClipView: View {
 
     /// Below the fade dot, whose hit area reaches 8 points down.
     private func layerBadge(clipWidth: CGFloat) -> some View {
-        ClipLayerBadge(number: layerNumber, clipWidth: clipWidth)
-            .offset(x: 4, y: 8)
+        HStack(spacing: ClipTakeBadge.spacing) {
+            ClipLayerBadge(number: layerNumber, clipWidth: clipWidth)
+            if let take = clip.sourceTakeNumber,
+               ClipTakeBadge.fits(take: take, layerNumber: layerNumber, clipWidth: clipWidth) {
+                ClipTakeBadge(take: take)
+            }
+        }
+        .offset(x: 4, y: 8)
     }
 
     private var missingFileView: some View {

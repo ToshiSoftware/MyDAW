@@ -102,9 +102,12 @@ extension ProjectState {
     public func beginMIDIClipDrag(copy: Bool) {
         beginClipEdit()
         midiDragStarts = Dictionary(selectedMIDIClips.map { ($0.clip.id, $0.clip.startTick) }, uniquingKeysWith: { first, _ in first })
+        dragCopyIDs = []
         guard copy else { return }
         for (track, clip) in selectedMIDIClips {
-            track.insertMIDIClip(clip.duplicate(at: clip.startTick), below: clip.id)
+            let duplicate = clip.duplicate(at: clip.startTick)
+            dragCopyIDs.insert(duplicate.id)
+            track.insertMIDIClip(duplicate, below: clip.id)
         }
     }
 
@@ -123,8 +126,18 @@ extension ProjectState {
     /// Ends the drag, moving the clips `trackDelta` instrument tracks down
     /// (up when negative) when every one of them has one to land on.
     public func endMIDIClipDrag(trackDelta: Int) {
+        var isMoved = selectedMIDIClips.contains { _, clip in midiDragStarts[clip.id].map { $0 != clip.startTick } ?? false }
         defer {
+            // As for audio clips: no copy exactly under its original.
+            if !isMoved {
+                for track in tracks {
+                    for clip in track.midiClips where dragCopyIDs.contains(clip.id) {
+                        track.removeMIDIClip(id: clip.id)
+                    }
+                }
+            }
             midiDragStarts = [:]
+            dragCopyIDs = []
             endClipEdit()
             audioEngine.syncAfterClipEdit(tracks, fxChannels: fxChannels)
         }
@@ -136,6 +149,7 @@ extension ProjectState {
                   lanes.indices.contains(index + trackDelta) else { return }
             moves.append((clip, track, lanes[index + trackDelta]))
         }
+        isMoved = isMoved || !moves.isEmpty
         for move in moves {
             move.from.removeMIDIClip(id: move.clip.id)
             move.to.restoreMIDIClip(move.clip)

@@ -64,3 +64,4 @@ The Windows version is ported once the Mac version has settled.
 - 2026-12-27: stage 3 implemented. `TakeRangeArea` lies over the lower half; the inversion is drawn with difference blending (`.blendMode(.difference)`). A range started in a take stays in it, and one started on a track leaves out the takes in between.
 - 2026-12-27: stage 3 confirmed by the user; the pointer over the upper half is now an open hand.
 - 2026-12-27: stage 4 implemented. The mixing for playback moved to `TrackPlaybackPlan.mix`, which also makes the copied file (`Copy_Track name_01_…`). It is mono when every file in the range is mono. A range without any clip to hear cannot be copied.
+- 2026-12-27: stage 4 confirmed by the user. Added: Shift keeps the time while dragging clips (MIDI too); take headers read "TAKE 01"; clips on a track show the take they came from (`AudioClip.sourceTakeNumber`, saved; also set for clips dragged or pasted from a take).

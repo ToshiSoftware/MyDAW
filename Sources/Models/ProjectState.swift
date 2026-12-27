@@ -38,6 +38,7 @@ public final class ProjectState: ObservableObject {
         let fadeOutDuration: Double
         let fadeInCurve: FadeCurve
         let fadeOutCurve: FadeCurve
+        let sourceTakeNumber: Int?
         let isMuted: Bool
         let fileURL: URL
 
@@ -150,6 +151,9 @@ public final class ProjectState: ObservableObject {
     @Published public internal(set) var midiClipboard: [MIDIClipboardClip] = []
     /// Start ticks of the MIDI clips being dragged, from when the drag began.
     var midiDragStarts: [UUID: Int] = [:]
+    /// The copies an Option-drag left in place, audio and MIDI. They are
+    /// taken away again when the drag ends where it began.
+    var dragCopyIDs: Set<UUID> = []
     /// The pointer's vertical travel while MIDI clips are dragged to another
     /// track (0 otherwise); the arranger then draws them above the lanes.
     @Published public var midiDragVerticalOffset: CGFloat = 0
@@ -621,6 +625,7 @@ public final class ProjectState: ObservableObject {
                         fadeOutDuration: clip.fadeOutDuration,
                         fadeInCurve: clip.fadeInCurve,
                         fadeOutCurve: clip.fadeOutCurve,
+                        sourceTakeNumber: clip.sourceTakeNumber,
                         isMuted: clip.isMuted,
                         fileURL: clip.fileURL
                     )
@@ -736,6 +741,7 @@ public final class ProjectState: ObservableObject {
                 clip.setFadeOutDuration(item.fadeOutDuration)
                 clip.fadeInCurve = item.fadeInCurve
                 clip.fadeOutCurve = item.fadeOutCurve
+                clip.sourceTakeNumber = item.sourceTakeNumber
                 clip.isMuted = item.isMuted
                 return clip
             }
@@ -1788,6 +1794,7 @@ public final class ProjectState: ObservableObject {
                             fadeOutDuration: clip.fadeOutDuration,
                             fadeInCurve: clip.fadeInCurve,
                             fadeOutCurve: clip.fadeOutCurve,
+                            sourceTakeNumber: clip.sourceTakeNumber,
                             filePath: relativePath(for: clip.fileURL, to: projectFolderURL)
                         )
                     },
@@ -2224,6 +2231,7 @@ public final class ProjectState: ObservableObject {
                     clip.setFadeOutDuration(clipDocument.fadeOutDuration)
                     clip.fadeInCurve = clipDocument.fadeInCurve
                     clip.fadeOutCurve = clipDocument.fadeOutCurve
+                    clip.sourceTakeNumber = clipDocument.sourceTakeNumber
                     track.restoreClip(clip)
                 }
                 if trackDocument.kind == .instrument {

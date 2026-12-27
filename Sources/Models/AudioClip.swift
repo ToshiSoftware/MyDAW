@@ -14,6 +14,9 @@ public final class AudioClip: Identifiable, ObservableObject {
     @Published public private(set) var fadeOutDuration: Double
     @Published public var fadeInCurve: FadeCurve = .auto
     @Published public var fadeOutCurve: FadeCurve = .auto
+    /// The number of the take a clip on a track was copied or moved from,
+    /// shown on the clip. Nil for clips in takes and all others.
+    @Published public var sourceTakeNumber: Int?
     @Published public private(set) var sampleRate: Double = 48000.0
     @Published public private(set) var fileURL: URL
     @Published public private(set) var duration: Double
@@ -129,6 +132,7 @@ public final class AudioClip: Identifiable, ObservableObject {
         )
         copy.gainDB = gainDB
         copy.isMuted = isMuted
+        copy.sourceTakeNumber = sourceTakeNumber
         if start == startTime {
             copy.setFadeInDuration(fadeInDuration)
             copy.fadeInCurve = fadeInCurve
@@ -154,6 +158,7 @@ public final class AudioClip: Identifiable, ObservableObject {
         copy.setFadeOutDuration(fadeOutDuration)
         copy.fadeInCurve = fadeInCurve
         copy.fadeOutCurve = fadeOutCurve
+        copy.sourceTakeNumber = sourceTakeNumber
         return copy
     }
 }

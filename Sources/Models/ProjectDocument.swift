@@ -444,11 +444,14 @@ public struct ClipDocument: Codable {
     public let fadeOutDuration: Double
     public let fadeInCurve: FadeCurve
     public let fadeOutCurve: FadeCurve
+    /// The take the clip was copied from (see `AudioClip`); not saved when
+    /// nil, and unknown to MyDAW 5.1 and earlier.
+    public let sourceTakeNumber: Int?
     public let filePath: String
 
     private enum CodingKeys: String, CodingKey {
         case id, startTime, sourceStartTime, duration, originalDuration, gainDB, isMuted, fadeInDuration, fadeOutDuration
-        case fadeInCurve, fadeOutCurve, filePath
+        case fadeInCurve, fadeOutCurve, sourceTakeNumber, filePath
     }
 
     public init(
@@ -463,6 +466,7 @@ public struct ClipDocument: Codable {
         fadeOutDuration: Double = 0.0,
         fadeInCurve: FadeCurve = .auto,
         fadeOutCurve: FadeCurve = .auto,
+        sourceTakeNumber: Int? = nil,
         filePath: String
     ) {
         self.id = id
@@ -477,6 +481,7 @@ public struct ClipDocument: Codable {
         self.fadeOutDuration = max(0.0, fadeOutDuration)
         self.fadeInCurve = fadeInCurve
         self.fadeOutCurve = fadeOutCurve
+        self.sourceTakeNumber = sourceTakeNumber
         self.filePath = filePath
     }
 
@@ -493,6 +498,7 @@ public struct ClipDocument: Codable {
         fadeOutDuration = max(0.0, try values.decodeIfPresent(Double.self, forKey: .fadeOutDuration) ?? 0.0)
         fadeInCurve = (try? values.decodeIfPresent(FadeCurve.self, forKey: .fadeInCurve)) ?? .auto
         fadeOutCurve = (try? values.decodeIfPresent(FadeCurve.self, forKey: .fadeOutCurve)) ?? .auto
+        sourceTakeNumber = (try? values.decodeIfPresent(Int.self, forKey: .sourceTakeNumber)) ?? nil
         filePath = try values.decode(String.self, forKey: .filePath)
     }
 }
