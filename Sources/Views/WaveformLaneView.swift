@@ -337,7 +337,7 @@ private enum LaneMenu {
         return "\(url.lastPathComponent), \(parts.joined(separator: " "))"
     }
 
-    /// The "Bring Hidden Clip to Top" submenu ("2:Guitar_001.wav  (5:1:0)"),
+    /// The "Bring Hidden Clip to Top" submenu ("[2] Guitar_001.wav  (5:1:0)"),
     /// when clips are hidden. The number is the one drawn on the clip.
     private static func addHiddenClipItems(
         to menu: NSMenu, _ hidden: [(id: UUID, name: String, ticks: Double)], numbers: [UUID: Int],
@@ -351,7 +351,7 @@ private enum LaneMenu {
         let submenu = NSMenu()
         submenu.autoenablesItems = false
         for clip in hidden {
-            let number = numbers[clip.id].map { "\($0):" } ?? ""
+            let number = numbers[clip.id].map { "[\($0)] " } ?? ""
             // The position tells pieces of one file apart.
             let position = ControlUnits.bbtText(ticks: clip.ticks, in: projectState)
             submenu.addItem(ClosureMenuItem(
@@ -560,7 +560,7 @@ private struct MIDIClipView: View {
     @ObservedObject var track: AudioTrack
     @ObservedObject var projectState: ProjectState
     let height: CGFloat
-    /// Place in the track's layer order (1 = top).
+    /// Place in the track's layer order (1 = bottom).
     let layerNumber: Int?
     @State private var dragStartTick: Int?
     @State private var dragTrackDelta = 0
@@ -719,7 +719,7 @@ private struct MIDIClipView: View {
 }
 
 /// The small number at a clip's top left that shows its place in the
-/// track's layer order (1 = top). Clicks pass through it.
+/// track's layer order (1 = bottom). Clicks pass through it.
 private struct ClipLayerBadge: View {
     let number: Int?
     let clipWidth: CGFloat
@@ -951,7 +951,7 @@ private struct AudioClipView: View {
     let height: CGFloat
     /// The lane's layering (`ClipLayering.spans`), shared by its clips.
     let layerSpans: [ClipLayerSpan]
-    /// Place in the track's layer order (1 = top).
+    /// Place in the track's layer order (1 = bottom).
     let layerNumber: Int?
     /// The playhead, passed in for the take being recorded only.
     let liveTime: Double?

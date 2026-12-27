@@ -359,9 +359,9 @@ extension ClipLayering {
 
     /// The number shown on each clip: its place in the track's layer order,
     /// counted through all clips of the track whether they overlap or not.
-    /// 1 is the topmost.
+    /// 1 is the bottom one; a clip in a higher layer has a higher number.
     public static func layerNumbers(_ spans: [ClipLayerSpan]) -> [UUID: Int] {
-        Dictionary(spans.reversed().enumerated().map { ($1.id, $0 + 1) }, uniquingKeysWith: { first, _ in first })
+        Dictionary(spans.enumerated().map { ($1.id, $0 + 1) }, uniquingKeysWith: { _, upper in upper })
     }
 
     /// The clips lying wholly under other clips and beneath `id` somewhere,

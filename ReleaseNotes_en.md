@@ -13,7 +13,7 @@ Released: 2026-12-26
 - The master mix can now be exported offline. The song is not played, so the export is silent and usually takes less time than the song lasts. Real-time export, as before, can still be chosen under “Rendering” in the export dialog (Offline is the default). Exports by the AI are offline too.
 - While the AI exports the song, for example to measure levels, the playhead now moves and the view follows it with auto-scroll (also for exports from the File menu). Afterwards the playhead and the view return to where they were. Stopping playback or moving the playhead during an export now cancels it, instead of leaving a file that turns silent partway.
 - You can change which of the overlapping clips is on top: right-click a clip and choose Bring This Clip to Top. A clip hidden completely underneath can be brought up from the same menu. When an edit makes clips newly overlap, a join without a fade automatically gets a 10 ms fade.
-- Clips now show a small number at their top left for their layer order, counted through the whole track (1 is the top). The Bring Hidden Clip to Top list shows the same number, as “number:file name”. MIDI clips have the numbers and the Bring to Top commands too.
+- Clips now show a small number at their top left for their layer order, counted through the whole track (1 is the bottom, and higher layers have higher numbers). The Bring Hidden Clip to Top list shows the same number, as “[number] file name”. MIDI clips have the numbers and the Bring to Top commands too.
 - Added steps to chapter 18 of the operation manual for registering MyDAW with ChatGPT and other AI besides Claude.
 
 ## Changes in 5.0
