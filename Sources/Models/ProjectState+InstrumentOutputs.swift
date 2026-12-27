@@ -76,13 +76,14 @@ extension ProjectState {
 
     /// `rows` with each instrument output right after its instrument track,
     /// in bus order, in its folder; an output whose track is gone is dropped.
+    /// The same for takes and their audio track, in number order.
     /// Nil when they are in place already.
-    func rowsWithInstrumentOutputsInPlace() -> [ArrangerRow]? {
-        guard rows.contains(where: { $0.track?.kind == .instrumentOutput }) else { return nil }
+    func rowsWithChildTracksInPlace() -> [ArrangerRow]? {
+        guard rows.contains(where: { $0.track?.kind.isChild == true }) else { return nil }
         var outputs: [UUID: [AudioTrack]] = [:]
         var newRows: [ArrangerRow] = []
         for row in rows {
-            if let track = row.track, track.kind == .instrumentOutput, let parent = track.parentTrackID {
+            if let track = row.track, track.kind.isChild, let parent = track.parentTrackID {
                 outputs[parent, default: []].append(track)
             } else {
                 newRows.append(row)

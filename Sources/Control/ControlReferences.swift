@@ -131,7 +131,8 @@ enum ControlReferences {
     /// `"track": 3`.
     static func arrangerTracks(_ state: ProjectState) -> [AudioTrack] {
         state.rows.compactMap { row in
-            if case .track(let track) = row { return track }
+            // Takes are not reached by commands yet.
+            if case .track(let track) = row, track.kind != .take { return track }
             return nil
         }
     }
@@ -158,7 +159,7 @@ enum ControlReferences {
             throw ControlError.invalid(field, "a track ID, number (from 1) or name")
         }
         if let id = UUID(uuidString: text) {
-            guard let track = state.tracks.first(where: { $0.id == id }) else {
+            guard let track = state.tracks.first(where: { $0.id == id && $0.kind != .take }) else {
                 throw ControlError(.notFound, "No track with ID \(text).", field: field)
             }
             return track
@@ -166,7 +167,7 @@ enum ControlReferences {
         if let index = Int(text), index >= 1, index <= arranger.count {
             return arranger[index - 1]
         }
-        let matches = state.tracks.filter { $0.name == text }
+        let matches = state.tracks.filter { $0.name == text && $0.kind != .take }
         if matches.count == 1 { return matches[0] }
         if matches.isEmpty {
             throw ControlError(

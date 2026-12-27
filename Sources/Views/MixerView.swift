@@ -54,7 +54,7 @@ public struct MixerView: View {
             switch row {
             case .folder(let folder): return .folderEdge(folder)
             case .track(let track):
-                if track.kind == .bus { return nil }
+                if track.kind == .bus || track.kind == .take { return nil }
                 if let parent = track.parentTrackID, hiddenParents.contains(parent) { return nil }
                 return .track(track)
             }

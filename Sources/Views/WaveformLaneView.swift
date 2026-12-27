@@ -101,7 +101,7 @@ public struct WaveformLaneView: View {
                     }
                 }
                 .frame(width: timelineWidth, height: rowHeight, alignment: .topLeading)
-            } else {
+            } else if track.kind == .audio && !track.hasTakes || track.kind == .instrument {
                 // Empty lane placeholder
                 HStack {
                     Spacer()

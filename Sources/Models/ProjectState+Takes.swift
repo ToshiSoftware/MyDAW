@@ -1,0 +1,180 @@
+import Foundation
+import SwiftUI
+
+// MARK: - Takes
+
+/// A take is a track of kind `.take` whose `parentTrackID` is its audio
+/// track. It holds clips and nothing else: channel mode, colour, fader,
+/// plug-ins and the rest are its track's, and the engine never sees it as a
+/// channel. Its row follows the track's directly, in number order, and it is
+/// in `tracks`, so undo, saving and the clean-up of unused recordings cover
+/// its clips like any others.
+extension ProjectState {
+    /// Take numbers run from 1 to this.
+    public static let maximumTakeNumber = 99
+    /// Takes a track gets when its take mode is turned on.
+    static let initialTakeCount = 2
+
+    /// The track's takes in number order.
+    public func takes(of track: AudioTrack) -> [AudioTrack] {
+        guard track.kind == .audio else { return [] }
+        return tracks.filter { $0.kind == .take && $0.parentTrackID == track.id }
+    }
+
+    /// The track a take belongs to.
+    public func parentTrack(ofTake take: AudioTrack) -> AudioTrack? {
+        guard take.kind == .take else { return nil }
+        return tracks.first { $0.id == take.parentTrackID }
+    }
+
+    /// Take rows come and go only while stopped, as tracks are duplicated.
+    public var canChangeTakes: Bool {
+        !audioEngine.isPlaying && !audioEngine.isRecordingLocked
+    }
+
+    // MARK: Take mode
+
+    /// Asks before turning take mode on, since it cannot be turned off.
+    public func confirmTurnOnTakeMode(for track: AudioTrack) {
+        guard canChangeTakes, track.kind == .audio, !track.hasTakes else { return }
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Turn on take mode for “\(track.name)”?")
+        alert.informativeText = String(localized: "The track's clips move to take 01 and the track becomes empty. Take mode cannot be turned off again, and the undo history is cleared.")
+        alert.addButton(withTitle: String(localized: "Turn On"))
+        alert.addButton(withTitle: String(localized: "Cancel")).keyEquivalent = "\u{1b}"
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        turnOnTakeMode(for: track)
+    }
+
+    /// Gives the track its first takes and moves its clips to take 01.
+    func turnOnTakeMode(for track: AudioTrack) {
+        guard canChangeTakes, track.kind == .audio, !track.hasTakes else { return }
+        clearSelection()
+        let takes = (1...Self.initialTakeCount).map { AudioTrack(takeNumber: $0, of: track) }
+        takes[0].replaceClips(track.clips)
+        track.replaceClips([])
+        // Recording goes to a take from now on.
+        track.isRecordArmed = false
+        track.areTakesShown = true
+        insertTakes(takes, of: track)
+        selectedTrackId = track.id
+        // Undoing an earlier edit would bring the clips back on the track
+        // while the take keeps them.
+        clearClipEditHistory()
+        audioEngine.syncTracks(tracks, fxChannels: fxChannels)
+    }
+
+    /// Shows or hides the track's takes. Hidden takes keep their clips but
+    /// let go of their selection, since edits never reach hidden rows.
+    public func toggleTakesShown(of track: AudioTrack) {
+        guard track.hasTakes else { return }
+        // The arranger draws from this object, not from the track.
+        objectWillChange.send()
+        track.areTakesShown.toggle()
+        guard !track.areTakesShown else { return }
+        let hidden = takes(of: track)
+        releaseSelection(ofHidden: hidden)
+        if hidden.contains(where: { $0.id == selectedTrackId }) { selectedTrackId = track.id }
+    }
+
+    // MARK: Adding and deleting
+
+    /// The number of the next take: after the highest one, or once 99 is
+    /// taken the lowest free one. Nil when all are taken.
+    static func nextTakeNumber(taken: Set<Int>) -> Int? {
+        let next = (taken.max() ?? 0) + 1
+        if next <= maximumTakeNumber { return next }
+        return (1...maximumTakeNumber).first { !taken.contains($0) }
+    }
+
+    public func canAddTake(to track: AudioTrack) -> Bool {
+        canChangeTakes && track.hasTakes && takes(of: track).count < Self.maximumTakeNumber
+    }
+
+    /// Adds an empty take and shows the takes.
+    public func addTake(to track: AudioTrack) {
+        guard canAddTake(to: track),
+              let number = Self.nextTakeNumber(taken: Set(takes(of: track).map(\.takeNumber))) else { return }
+        track.areTakesShown = true
+        insertTakes([AudioTrack(takeNumber: number, of: track)], of: track)
+        audioEngine.syncTracks(tracks, fxChannels: fxChannels)
+    }
+
+    /// The last take stays: a track in take mode always has one.
+    public func canDeleteTake(_ take: AudioTrack) -> Bool {
+        guard canChangeTakes, let parent = parentTrack(ofTake: take) else { return false }
+        return takes(of: parent).count > 1
+    }
+
+    /// Asks before deleting, since removing a take cannot be undone. The
+    /// other takes keep their numbers.
+    public func confirmDeleteTake(_ take: AudioTrack) {
+        guard canDeleteTake(take), let parent = parentTrack(ofTake: take),
+              confirmDeletion(
+                  name: "\(parent.name) \(take.name)",
+                  detail: String(localized: "The take and its clips will be removed. This cannot be undone.")
+              ) else { return }
+        deleteTake(take)
+    }
+
+    func deleteTake(_ take: AudioTrack) {
+        guard canDeleteTake(take), let parent = parentTrack(ofTake: take) else { return }
+        releaseSelection(ofHidden: [take])
+        rows.removeAll { $0.id == take.id }
+        if selectedTrackId == take.id { selectedTrackId = parent.id }
+        audioEngine.syncTracks(tracks, fxChannels: fxChannels)
+    }
+
+    private func insertTakes(_ takes: [AudioTrack], of track: AudioTrack) {
+        guard let index = rows.firstIndex(where: { $0.id == track.id }) else { return }
+        // `rowsDidChange` puts them in number order and in the track's folder.
+        rows.insert(contentsOf: takes.map { .track($0) }, at: index + 1)
+    }
+
+    // MARK: Naming
+
+    /// The name for files made from a track's clips: "Vocal", or for a take
+    /// "Vocal 01".
+    func recordingName(for track: AudioTrack) -> String {
+        guard let parent = parentTrack(ofTake: track) else { return track.name }
+        return "\(parent.name) \(track.name)"
+    }
+
+    // MARK: Opening a project
+
+    /// Which of a project's tracks are takes, by index, with their numbers.
+    ///
+    /// MyDAW 5.1 and earlier read a take as an audio track and save it as
+    /// one, but keep its `parentTrackID` and its number (`outputBus`), which
+    /// no other audio track has. So an audio track with a parent is a take
+    /// again. One whose track is gone stays an audio track (nil here).
+    static func takeNumbers(in documents: [TrackDocument]) -> [Int: Int] {
+        func isTake(_ document: TrackDocument) -> Bool {
+            document.kind == .take || (document.kind == .audio && document.parentTrackID != nil)
+        }
+        let parents = Set(documents.filter { $0.kind == .audio && !isTake($0) }.map(\.id))
+        let takes = documents.indices.filter { index in
+            isTake(documents[index]) && documents[index].parentTrackID.map(parents.contains) == true
+        }
+        var taken: [UUID: Set<Int>] = [:]
+        var numbers: [Int: Int] = [:]
+        var unnumbered: [Int] = []
+        for index in takes {
+            guard let parent = documents[index].parentTrackID else { continue }
+            let number = documents[index].outputBus
+            if (1...maximumTakeNumber).contains(number), taken[parent, default: []].insert(number).inserted {
+                numbers[index] = number
+            } else {
+                unnumbered.append(index)
+            }
+        }
+        // Missing or repeated numbers (an edited file) get free ones.
+        for index in unnumbered {
+            guard let parent = documents[index].parentTrackID,
+                  let number = nextTakeNumber(taken: taken[parent, default: []]) else { continue }
+            taken[parent, default: []].insert(number)
+            numbers[index] = number
+        }
+        return numbers
+    }
+}

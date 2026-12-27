@@ -366,7 +366,10 @@ public struct ArrangerView: View {
     /// dragged folder with its tracks.
     private func reorderMovingIDs() -> Set<UUID> {
         guard let draggedID = reorderRowID else { return [] }
-        guard let folder = projectState.folder(withID: draggedID) else { return [draggedID] }
+        guard let folder = projectState.folder(withID: draggedID) else {
+            // A track takes its takes along.
+            return Set([draggedID] + projectState.tracks.filter { $0.parentTrackID == draggedID }.map(\.id))
+        }
         return Set([draggedID] + projectState.tracks(in: folder).map(\.id))
     }
 
@@ -413,6 +416,8 @@ public struct ArrangerView: View {
         for gap in 0...others.count {
             let above = gap > 0 ? others[gap - 1].row : nil
             let below = gap < others.count ? others[gap] : nil
+            // Nothing goes between a track and its takes.
+            if below?.row.track?.kind == .take { continue }
             let lineY = below.map { $0.top - 0.5 }
                 ?? others.last.map { $0.top + $0.height + 0.5 }
                 ?? 0
@@ -516,6 +521,16 @@ public struct ArrangerView: View {
             projectState.selectedTrackId = track.id
         }
         let menu = NSMenu()
+        if let take = row.track, let parent = projectState.parentTrack(ofTake: take) {
+            menu.autoenablesItems = false
+            menu.addItem(ClosureMenuItem(String(localized: "Add Take"), symbol: "plus.rectangle", enabled: projectState.canAddTake(to: parent)) {
+                projectState.addTake(to: parent)
+            })
+            menu.addItem(ClosureMenuItem(String(localized: "Delete Take"), symbol: "trash", enabled: projectState.canDeleteTake(take)) {
+                projectState.confirmDeleteTake(take)
+            })
+            return menu
+        }
         menu.addItem(ClosureMenuItem(String(localized: "Add Audio Track"), symbol: "plus.rectangle", enabled: true) {
             projectState.addTrack(above: row.id)
         })
@@ -661,7 +676,7 @@ public struct ArrangerView: View {
             VStack(spacing: 0) {
                 HStack(spacing: 0) {
                     HStack {
-                        Text("TRACKS (\(projectState.tracks.filter { !$0.kind.isMixerOnly }.count))")
+                        Text("TRACKS (\(projectState.tracks.filter { !$0.kind.isMixerOnly && $0.kind != .take }.count))")
                             .font(.system(size: 11, weight: .bold))
                             .foregroundColor(.white.opacity(0.6))
                         Spacer()
@@ -735,6 +750,22 @@ public struct ArrangerView: View {
                         VStack(alignment: .leading, spacing: 1) {
                             ForEach(visibleRows) { row in
                                 switch row {
+                                case .track(let take) where take.kind == .take:
+                                    let folder = projectState.folder(withID: take.folderID)
+                                    TakeHeaderView(
+                                        take: take,
+                                        projectState: projectState,
+                                        isTransportRunning: audioEngine.isPlaying || audioEngine.isRecording
+                                    )
+                                    .background(LaneMenuMonitor { _ in headerMenu(for: row) })
+                                    .modifier(reorderLift(for: row, moving: movingIDs, color: take.color))
+                                    .padding(.leading, ArrangerLayout.folderIndent * (folder == nil ? 1 : 2))
+                                    .background(alignment: .leading) {
+                                        if let folder {
+                                            FolderIndentGuide(folder: folder)
+                                                .offset(y: movingIDs.contains(take.id) ? reorderTranslation.height : 0)
+                                        }
+                                    }
                                 case .track(let track):
                                     let folder = projectState.folder(withID: track.folderID)
                                     TrackHeaderView(

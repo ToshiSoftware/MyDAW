@@ -339,8 +339,8 @@ public final class ProjectState: ObservableObject {
     /// first returns manually resized tracks to the standard height, so every
     /// track follows the scale from the same size.
     public func setTrackHeightScale(_ scale: CGFloat) {
-        for track in tracks where track.trackHeight != AudioTrack.defaultTrackHeight {
-            track.trackHeight = AudioTrack.defaultTrackHeight
+        for track in tracks where track.trackHeight != track.defaultHeight {
+            track.trackHeight = track.defaultHeight
         }
         trackHeightScale = scale
     }
@@ -379,10 +379,12 @@ public final class ProjectState: ObservableObject {
     }
 
     /// Where the last clip ends, audio or MIDI (the export's default end).
+    /// Takes do not count: what they hold is not in the mix.
     public var audioContentEndTime: Double {
         let bpm = audioEngine.bpm
         return max(
             tracks
+                .filter { $0.kind != .take }
                 .flatMap { $0.clips }
                 .map { $0.startTime + $0.duration }
                 .max() ?? 0.0,
@@ -703,6 +705,12 @@ public final class ProjectState: ObservableObject {
         updateHistoryAvailability()
     }
 
+    func clearClipEditHistory() {
+        undoStack.removeAll()
+        redoStack.removeAll()
+        updateHistoryAvailability()
+    }
+
     private func updateHistoryAvailability() {
         canUndo = !undoStack.isEmpty
         canRedo = !redoStack.isEmpty
@@ -845,7 +853,7 @@ public final class ProjectState: ObservableObject {
         instrument: TrackPluginDescriptor? = nil,
         at place: (index: Int, folder: TrackFolder?)
     ) -> AudioTrack {
-        let index = tracks.filter { !$0.kind.isMixerOnly }.count + 1
+        let index = tracks.filter { !$0.kind.isMixerOnly && $0.kind != .take }.count + 1
         let trackName = name ?? (kind == .instrument ? "Instrument \(index)" : "Audio \(index)")
 
         let newTrack = AudioTrack(
@@ -1046,7 +1054,7 @@ public final class ProjectState: ObservableObject {
     public func importAudioFile(_ url: URL, intoTrackId trackId: UUID) {
         guard !audioEngine.isPlaying && !audioEngine.isRecording,
               let track = tracks.first(where: { $0.id == trackId }),
-              track.kind == .audio else { return }
+              track.kind.holdsAudioClips else { return }
 
         do {
             // Files at another sample rate or bit depth are converted to a
@@ -1510,8 +1518,9 @@ public final class ProjectState: ObservableObject {
     public func deleteTrack(id: UUID) {
         // Not a track being recorded: its take is still being written.
         guard !(audioEngine.isRecordingLocked && tracks.first(where: { $0.id == id })?.isRecordArmed == true) else { return }
+        // Its takes go with it (see `rowsWithChildTracksInPlace`).
         rows.removeAll { $0.id == id }
-        if selectedTrackId == id {
+        if !tracks.contains(where: { $0.id == selectedTrackId }) {
             selectedTrackId = tracks.first?.id
         }
         audioEngine.syncTracks(tracks, fxChannels: fxChannels)
@@ -1523,7 +1532,9 @@ public final class ProjectState: ObservableObject {
               !(audioEngine.isRecordingLocked && track.isRecordArmed),
               confirmDeletion(
                   name: track.name,
-                  detail: String(localized: "The track's clips, plug-ins and sends will be removed. This cannot be undone.")
+                  detail: track.hasTakes
+                      ? String(localized: "The track's takes, clips, plug-ins and sends will be removed. This cannot be undone.")
+                      : String(localized: "The track's clips, plug-ins and sends will be removed. This cannot be undone.")
               ) else { return }
         deleteTrack(id: id)
     }
@@ -1555,6 +1566,8 @@ public final class ProjectState: ObservableObject {
     public func toggleRecordArm(for track: AudioTrack) {
         // What is recorded is fixed for the whole take (also the R key).
         guard !audioEngine.isRecordingLocked else { return }
+        // A track in take mode records into its takes only.
+        guard !track.hasTakes, track.kind != .take else { return }
         track.isRecordArmed.toggle()
         audioEngine.syncTracks(tracks, fxChannels: fxChannels)
     }
@@ -1658,7 +1671,7 @@ public final class ProjectState: ObservableObject {
         guard sourceTrackId != destinationTrackId,
               let sourceTrack = tracks.first(where: { $0.id == sourceTrackId }),
               let destinationTrack = tracks.first(where: { $0.id == destinationTrackId }),
-              destinationTrack.kind == .audio,
+              destinationTrack.kind.holdsAudioClips,
               let clip = sourceTrack.removeClipForTransfer(id: clipId) else {
             return false
         }
@@ -1742,11 +1755,14 @@ public final class ProjectState: ObservableObject {
                 TrackDocument(
                     id: track.id,
                     kind: track.kind,
-                    name: track.name,
+                    // MyDAW 5.1 and earlier show a take as an audio track:
+                    // named after its track and muted, so that the takes
+                    // do not all play there at once.
+                    name: recordingName(for: track),
                     channelMode: track.channelMode,
                     inputChannelIndex: track.inputChannelIndex,
                     isRecordArmed: track.isRecordArmed,
-                    isMuted: track.isMuted,
+                    isMuted: track.isMuted || track.kind == .take,
                     isSoloed: track.isSoloed,
                     isInputMonitoring: track.isInputMonitoring,
                     volume: track.volume,
@@ -1780,7 +1796,8 @@ public final class ProjectState: ObservableObject {
                     outputDestinationID: track.outputDestinationID,
                     areOutputChannelsHidden: track.areOutputChannelsHidden,
                     isVolumeAutomationEnabled: track.isVolumeAutomationEnabled,
-                    volumeAutomation: track.volumeAutomation
+                    volumeAutomation: track.volumeAutomation,
+                    areTakesShown: track.areTakesShown
                 )
             },
             folders: rows.enumerated().compactMap { position, row in
@@ -2158,27 +2175,34 @@ public final class ProjectState: ObservableObject {
                 }
             }
             var restoredTracks: [AudioTrack] = []
-            for trackDocument in document.tracks {
+            let takeNumbers = Self.takeNumbers(in: document.tracks)
+            for (index, trackDocument) in document.tracks.enumerated() {
+                let takeNumber = takeNumbers[index]
+                // A take whose track is gone is an audio track.
+                let kind = takeNumber != nil ? .take : (trackDocument.kind == .take ? .audio : trackDocument.kind)
+                let isTake = kind == .take
                 let track = AudioTrack(
                     id: trackDocument.id,
-                    kind: trackDocument.kind,
-                    name: trackDocument.name,
+                    kind: kind,
+                    name: takeNumber.map(AudioTrack.takeName) ?? trackDocument.name,
                     channelMode: trackDocument.channelMode,
                     inputChannelIndex: trackDocument.inputChannelIndex,
-                    isRecordArmed: trackDocument.isRecordArmed,
-                    isMuted: trackDocument.isMuted,
-                    isSoloed: trackDocument.isSoloed,
-                    isInputMonitoring: trackDocument.isInputMonitoring,
-                    volume: trackDocument.volume,
-                    pan: trackDocument.pan,
+                    // A take has no controls of its own, whatever MyDAW 5.1
+                    // or earlier did to it as an audio track.
+                    isRecordArmed: !isTake && trackDocument.isRecordArmed,
+                    isMuted: !isTake && trackDocument.isMuted,
+                    isSoloed: !isTake && trackDocument.isSoloed,
+                    isInputMonitoring: !isTake && trackDocument.isInputMonitoring,
+                    volume: isTake ? 1.0 : trackDocument.volume,
+                    pan: isTake ? 0.0 : trackDocument.pan,
                     trackHeight: CGFloat(trackDocument.trackHeight),
                     color: trackDocument.color.color,
                     instrument: trackDocument.instrument.flatMap { uniquePluginInstances([$0]).first },
-                    plugins: uniquePluginInstances(trackDocument.plugins),
-                    fxSends: trackDocument.fxSends,
-                    parentTrackID: trackDocument.parentTrackID,
-                    outputBus: trackDocument.outputBus,
-                    outputDestinationID: trackDocument.outputDestinationID
+                    plugins: isTake ? [] : uniquePluginInstances(trackDocument.plugins),
+                    fxSends: isTake ? [] : trackDocument.fxSends,
+                    parentTrackID: kind.isChild ? trackDocument.parentTrackID : nil,
+                    outputBus: takeNumber ?? (kind.isChild ? trackDocument.outputBus : 0),
+                    outputDestinationID: isTake ? nil : trackDocument.outputDestinationID
                 )
                 for clipDocument in trackDocument.clips {
                     let clipURL = resolveClipURL(clipDocument.filePath, relativeTo: projectFolderURL)
@@ -2201,8 +2225,9 @@ public final class ProjectState: ObservableObject {
                     track.replaceMIDIClips(trackDocument.midiClips.map { $0.makeClip() })
                 }
                 track.areOutputChannelsHidden = trackDocument.areOutputChannelsHidden
-                track.isVolumeAutomationEnabled = trackDocument.isVolumeAutomationEnabled
-                track.volumeAutomation = trackDocument.volumeAutomation
+                track.isVolumeAutomationEnabled = !isTake && trackDocument.isVolumeAutomationEnabled
+                track.volumeAutomation = isTake ? [] : trackDocument.volumeAutomation
+                track.areTakesShown = trackDocument.areTakesShown
                 track.selectedClipId = trackDocument.selectedClipId
                 track.folderID = trackDocument.folderID
                 restoredTracks.append(track)

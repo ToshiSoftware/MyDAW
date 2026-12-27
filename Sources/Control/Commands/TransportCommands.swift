@@ -40,10 +40,10 @@ enum ProjectCommands {
             ) { context in
                 let state = context.state
                 var result: [String: Any] = [:]
-                if let id = state.selectedTrackId, let track = state.tracks.first(where: { $0.id == id }) {
+                if let id = state.selectedTrackId, let track = state.tracks.first(where: { $0.id == id && $0.kind != .take }) {
                     result["track"] = ["name": track.name, "id": track.id.uuidString]
                 }
-                result["clips"] = state.tracks.flatMap { track in
+                result["clips"] = state.tracks.filter { $0.kind != .take }.flatMap { track in
                     track.clips.filter { track.selectedClipIDs.contains($0.id) }.map { ClipCommands.clipJSON($0, on: track, in: state) }
                 }
                 result["midiClips"] = state.tracks.flatMap { track in
@@ -53,7 +53,7 @@ enum ProjectCommands {
                     result["timeRange"] = [
                         "start": ControlUnits.positionJSON(seconds: range.start, in: state),
                         "end": ControlUnits.positionJSON(seconds: range.end, in: state),
-                        "tracks": state.tracks.filter { range.trackIDs.contains($0.id) }.map(\.name),
+                        "tracks": state.tracks.filter { range.trackIDs.contains($0.id) && $0.kind != .take }.map(\.name),
                     ]
                 }
                 if state.bottomPanel == .pianoRoll, let track = state.pianoRoll.track, let clip = state.pianoRoll.clip {

@@ -1,0 +1,60 @@
+# Takes: Development Plan
+
+Written: 2026-12-27. Target version: V5.2 (tentative). Modelled on Pro Tools playlists, but not the same.
+
+## 1. Specification
+
+### 1.1 Take mode and takes
+
+- Audio tracks get a TAKE button. Off, everything works as before. Once on, it cannot be turned off (MyDAW asks first).
+- Turning it on creates two takes below the track. The track's clips move to take 01 and the track becomes empty. The undo history is cleared; otherwise undo could bring the clips back on the track while the take keeps them.
+- Numbers run from 01 to 99. [+] on the track adds a take and [×] on a take deletes it (asks first; one always stays). The others keep their numbers. A new take gets the number after the highest one, or the lowest free one once 99 is in use.
+- A triangle button shows and hides the takes. They are indented like tracks in a folder.
+- Channel mode, input, I, volume, pan, plug-ins, sends, [A] and colour are the track's. Takes have none of their own.
+- A take's row starts at half the normal height and can be resized on its own.
+
+### 1.2 Recording and playback
+
+- R on a track in take mode cannot be pressed. Only one take's R is on at a time, the last one pressed, and recording goes to that take. The track's R is lit red while a take is armed.
+- Only one take's S is on at a time. While it is on, that take plays instead of the track, through the track's plug-ins and fader. It is independent of the track's S. A muted track stays silent.
+- S is released when the takes are hidden, also by closing the track's folder. It is not saved, and it is not turned on automatically after recording.
+- Exports contain what is heard, so a take whose S is on is exported.
+
+### 1.3 Range selection and copying to the track
+
+- The upper half of a take edits clips as before; the lower half selects a range, shown inverted, within one take.
+- Copy to Track in the right-click menu, or the take's [↑], copies the range to the track.
+- The copy goes on top of any clips already there (10 ms fades at the joins). Silence in the range is copied too.
+- A range filled by one unedited clip becomes a new clip on the same file. With edits (gain, fades, overlaps, mutes) or gaps, a 32-bit float WAV is rendered with the same calculation as playback.
+- The new clip is independent of the take.
+
+## 2. Design
+
+1. **Data**: `TrackKind.take`, with the track in `parentTrackID` and the take number in `outputBus` (`takeNumber`). Takes are in `rows` and `tracks`; `rowsDidChange` keeps them right below their track in number order. Undo, saving, moving unused files and optimizing recordings therefore cover them automatically.
+2. **Engine**: takes are not channels; `AudioEngineManager.channels(_:)` leaves them out at the entry points. S works by making the track's `TrackPlaybackPlan` from the take's clips.
+3. **Recording**: capture and file writing keep using the track's ID; only the clip is added to the armed take.
+4. **Range selection**: a transparent layer over the lower half of the lane, using the existing `TimeSelection`. Fade curve handles are kept in the upper half.
+5. **External control (AI)**: takes are not exposed, or counted in track numbers, until stage 5.
+
+### 2.1 File format (v8) and earlier versions
+
+- MyDAW 5.1 and earlier read `take` as an audio track and save it as `audio`, but write `parentTrackID` and `outputBus` back. The new version turns an `audio` track with a `parentTrackID` back into a take (`ProjectState.takeNumbers(in:)`).
+- Takes are saved muted and named "Track name 01", so that they do not all play at once in 5.1 and earlier.
+- A take whose track was deleted there becomes an ordinary muted track. Whether the takes were shown, and R, are lost.
+- V3.x and earlier do not know `parentTrackID`, so takes saved there do not come back as takes. The Windows version has not been checked (to be done before porting).
+
+## 3. Stages
+
+| Stage | Content | To check | Status |
+|---|---|---|---|
+| 1 | Data, saving, turning take mode on, rows, show/hide, add/delete | Reopening, folders, duplicating, files saved by 5.1 | Implemented, awaiting check |
+| 2 | R and S on takes, recording and playback | Recording position, punch-in, switching S while playing | – |
+| 3 | Upper/lower halves, range selection, inverted display | Low rows, zoom speed | – |
+| 4 | Copy to Track | Take and track sound the same, undo | – |
+| 5 | AI control, manual, release notes, analysis docs | Track numbers in AI control | – |
+
+The Windows version is ported once the Mac version has settled.
+
+## 4. Progress
+
+- 2026-12-27: plan decided; stage 1 implemented. In stage 1 a track in take mode cannot record and takes cannot be heard (stage 2).

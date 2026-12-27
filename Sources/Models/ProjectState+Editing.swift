@@ -402,7 +402,7 @@ extension ProjectState {
         for item in clipboard {
             let track = lanes[min(lanes.count - 1, baseIndex + item.trackOffset)]
             // Audio clips land only on audio tracks.
-            guard track.kind == .audio else { continue }
+            guard track.kind.holdsAudioClips else { continue }
             let startTime = pasteTime + item.timeOffset
             let clip = AudioClip(startTime: startTime, fileURL: item.fileURL)
             clip.loadMetadata()
@@ -616,7 +616,7 @@ extension ProjectState {
 
     /// Reverse for one clip (also used by external control).
     func reverseAudio(of clip: AudioClip) throws {
-        let trackName = tracks.first { $0.clips.contains { $0 === clip } }?.name ?? ""
+        let trackName = tracks.first { $0.clips.contains { $0 === clip } }.map(recordingName(for:)) ?? ""
         let destination = RecordingFileName.nextURL(
             in: audioEngine.recordingsDirectory,
             stem: "Reverse_" + RecordingFileName.cleanTrackName(trackName)
@@ -811,7 +811,7 @@ extension ProjectState {
         let lanes = visibleTracks
         return lanes.indices.allSatisfy { index in
             lanes[index].selectedClipIDs.isEmpty
-                || (lanes.indices.contains(index + trackDelta) && lanes[index + trackDelta].kind == .audio)
+                || (lanes.indices.contains(index + trackDelta) && lanes[index + trackDelta].kind.holdsAudioClips)
         }
     }
 

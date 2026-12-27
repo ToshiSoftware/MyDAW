@@ -32,7 +32,14 @@ public enum TrackKind: String, Codable, Sendable {
     case instrumentOutput
     /// A mixer channel that other channels send to (see ProjectState+OutputRouting).
     case bus
+    /// One take of an audio track: clips only, no mixer channel of its own
+    /// (see ProjectState+Takes).
+    case take
 
+    /// Its row belongs right below the track `parentTrackID`.
+    public var isChild: Bool { self == .instrumentOutput || self == .take }
+    /// Whether the track's lane takes audio clips.
+    public var holdsAudioClips: Bool { self == .audio || self == .take }
     /// Shown in the mixer only, not in the arranger.
     public var isMixerOnly: Bool { self == .instrumentOutput || self == .bus }
 }
@@ -42,9 +49,21 @@ public final class AudioTrack: Identifiable, ObservableObject {
     public let id: UUID
     public let kind: TrackKind
     /// `.instrumentOutput` only: the instrument track and which of its
-    /// plug-in's output buses (1 and up).
+    /// plug-in's output buses (1 and up). `.take`: the audio track, and the
+    /// take's number (see `takeNumber`).
     public let parentTrackID: UUID?
     public let outputBus: Int
+    /// `.take` only: 1...99. Kept in `outputBus`, which MyDAW 5.1 and earlier
+    /// save back as it was, so a take is still one after a visit there.
+    public var takeNumber: Int { outputBus }
+    /// An audio track in take mode: it has takes (kept in step with the rows
+    /// by `ProjectState.rowsDidChange`).
+    @Published public internal(set) var hasTakes = false
+    /// Its takes' rows are shown in the arranger.
+    @Published public internal(set) var areTakesShown = false
+    /// A take's colour and channel mode follow its track's.
+    private weak var followedParent: AudioTrack?
+    private var parentObservers: [AnyCancellable] = []
     /// The channel whose fader this channel's output goes to; nil: MASTER.
     @Published public var outputDestinationID: UUID?
     /// An instrument track: its output channels are hidden in the mixer
@@ -79,6 +98,9 @@ public final class AudioTrack: Identifiable, ObservableObject {
     /// A plain constant, so default arguments (evaluated outside the main
     /// actor) can use it.
     public nonisolated static let defaultTrackHeight: CGFloat = 170.0
+    /// Height of a take nobody has resized.
+    public nonisolated static let defaultTakeHeight: CGFloat = 85.0
+    public var defaultHeight: CGFloat { kind == .take ? Self.defaultTakeHeight : Self.defaultTrackHeight }
     @Published public var color: Color
     @Published public var audioFileURL: URL?
     @Published public private(set) var clips: [AudioClip] = [] {
@@ -158,6 +180,38 @@ public final class AudioTrack: Identifiable, ObservableObject {
             clip.loadMetadata()
         }
         observeClips()
+    }
+
+    /// An empty take of `parent`.
+    public convenience init(takeNumber: Int, of parent: AudioTrack) {
+        self.init(
+            kind: .take,
+            name: Self.takeName(takeNumber),
+            channelMode: parent.channelMode,
+            trackHeight: Self.defaultTakeHeight,
+            color: parent.color,
+            parentTrackID: parent.id,
+            outputBus: takeNumber
+        )
+    }
+
+    /// "01" ... "99".
+    public nonisolated static func takeName(_ number: Int) -> String {
+        String(format: "%02d", number)
+    }
+
+    /// Keeps a take's colour and channel mode the same as its track's.
+    func followParent(_ parent: AudioTrack) {
+        guard followedParent !== parent else { return }
+        followedParent = parent
+        parentObservers = [
+            parent.$color.sink { [weak self] color in
+                if let self, self.color != color { self.color = color }
+            },
+            parent.$channelMode.sink { [weak self] mode in
+                if let self, self.channelMode != mode { self.channelMode = mode }
+            },
+        ]
     }
 
     private func observeClips() {

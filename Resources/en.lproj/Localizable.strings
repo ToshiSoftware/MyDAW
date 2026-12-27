@@ -521,3 +521,15 @@
 "Its chords are deleted too. This cannot be undone." = "Its chords are deleted too. This cannot be undone.";
 "Waiting for the instruments' sounds to load…" = "Waiting for the instruments' sounds to load…";
 "The instruments' sounds could not be loaded in time." = "The instruments' sounds could not be loaded in time.";
+"The track's takes, clips, plug-ins and sends will be removed. This cannot be undone." = "The track's takes, clips, plug-ins and sends will be removed. This cannot be undone.";
+"The take and its clips will be removed. This cannot be undone." = "The take and its clips will be removed. This cannot be undone.";
+"Turn on take mode for “%@”?" = "Turn on take mode for “%@”?";
+"The track's clips move to take 01 and the track becomes empty. Take mode cannot be turned off again, and the undo history is cleared." = "The track's clips move to take 01 and the track becomes empty. Take mode cannot be turned off again, and the undo history is cleared.";
+"Turn On" = "Turn On";
+"TAKE" = "TAKE";
+"Turn On Take Mode" = "Turn On Take Mode";
+"Take Mode (On)" = "Take Mode (On)";
+"Show Takes" = "Show Takes";
+"Hide Takes" = "Hide Takes";
+"Add Take" = "Add Take";
+"Delete Take" = "Delete Take";

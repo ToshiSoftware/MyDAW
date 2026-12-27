@@ -20,7 +20,7 @@ enum ClipCommands {
     static func clip(_ params: ControlParams, _ key: String = "clip", in state: ProjectState) throws -> (track: AudioTrack, clip: AudioClip) {
         guard let value = params.raw(key) else { throw ControlError.missing(key) }
         if let text = value as? String, let id = UUID(uuidString: text) {
-            for track in state.tracks {
+            for track in state.tracks where track.kind != .take {
                 if let clip = track.clips.first(where: { $0.id == id }) { return (track, clip) }
             }
             throw ControlError(.notFound, "No audio clip has ID \(text).", field: key, hint: "List clips with clip.list.")

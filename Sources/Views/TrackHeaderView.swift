@@ -156,8 +156,10 @@ public struct TrackHeaderView: View {
 
                     Spacer()
 
-                    // Mono / Stereo Badge (instrument tracks are stereo)
+                    // Take mode, then Mono / Stereo badge (instrument tracks
+                    // are stereo and have no takes)
                     if track.kind == .audio {
+                    TakeModeControls(track: track, projectState: projectState)
                     Menu {
                         Button("Mono") { projectState.setInputRouting(for: track, channelMode: .mono) }
                         Button("Stereo") { projectState.setInputRouting(for: track, channelMode: .stereo) }
@@ -203,9 +205,10 @@ public struct TrackHeaderView: View {
                         )
                     }
                     .buttonStyle(PlainButtonStyle())
-                    .disabled(isRecordLocked)
+                    // A track in take mode records into its takes only.
+                    .disabled(isRecordLocked || track.hasTakes)
                     // An armed track keeps its red light while it records.
-                    .opacity(isRecordLocked && !track.isRecordArmed ? 0.5 : 1.0)
+                    .opacity((isRecordLocked || track.hasTakes) && !track.isRecordArmed ? 0.5 : 1.0)
                     .trackRowHelp(track.isRecordArmed ? "Recording Mode (Armed)" : "Playback Mode (Click to Arm Record)")
 
                     // Mute [M]

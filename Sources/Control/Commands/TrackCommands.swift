@@ -286,6 +286,9 @@ enum TrackCommands {
                 let track = try ControlReferences.track(context.params, in: state)
                 guard !track.kind.isMixerOnly else { throw ControlError.invalid("track", "an audio or instrument track") }
                 if state.audioEngine.isRecordingLocked { throw ControlError(.recording, "Not while recording.") }
+                guard !track.hasTakes else {
+                    throw ControlError(.invalidParams, "Track \"\(track.name)\" is in take mode; it is armed with a take's R button in MyDAW.")
+                }
                 if track.isRecordArmed != (try requiredBool(context.params, "value")) {
                     state.toggleRecordArm(for: track)
                 }
@@ -555,7 +558,7 @@ enum TrackCommands {
                 let state = context.state
                 return [
                     "playing": state.audioEngine.isPlaying,
-                    "tracks": state.tracks.filter { $0.kind != .instrumentOutput }.map { ["name": $0.name, "peak": peakJSON($0.outputStereoPeak)] },
+                    "tracks": state.tracks.filter { !$0.kind.isChild }.map { ["name": $0.name, "peak": peakJSON($0.outputStereoPeak)] },
                     "fx": state.fxChannels.map { ["name": $0.name, "peak": peakJSON($0.outputStereoPeak)] },
                     "master": peakJSON(state.audioEngine.masterStereoPeak),
                 ]

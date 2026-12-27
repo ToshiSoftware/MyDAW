@@ -509,3 +509,15 @@ Your version: %@","最新のバージョン: %@
 517,クリップ・右クリックメニュー・ツールチップ,Bring These Clips to Top (%lld),これらのクリップを最上位にする（%lld個）,Bring These Clips to Top (%lld),これらのクリップを最上位にする（%lld個）,V5.1,Sources/Views/WaveformLaneView.swift
 518,クリップ・右クリックメニュー・ツールチップ,Bring Hidden Clip to Top,隠れているクリップを最上位にする,Bring Hidden Clip to Top,隠れているクリップを最上位にする,V5.1,Sources/Views/WaveformLaneView.swift
 519,クリップ・右クリックメニュー・ツールチップ,MIDI Clip,MIDI クリップ,MIDI Clip,MIDI クリップ,V5.1,Sources/Views/WaveformLaneView.swift
+520,削除の確認（トラック・FX チャンネル）,"The track's takes, clips, plug-ins and sends will be removed. This cannot be undone.",トラックのテイク、クリップ、プラグイン、センドも削除されます。この操作は取り消せません。,"The track's takes, clips, plug-ins and sends will be removed. This cannot be undone.",トラックのテイク、クリップ、プラグイン、センドも削除されます。この操作は取り消せません。,V5.2,Sources/Models/ProjectState.swift
+521,テイク削除の確認,The take and its clips will be removed. This cannot be undone.,テイクとそのクリップが削除されます。この操作は取り消せません。,The take and its clips will be removed. This cannot be undone.,テイクとそのクリップが削除されます。この操作は取り消せません。,V5.2,Sources/Models/ProjectState+Takes.swift
+522,テイクモードの確認,Turn on take mode for “%@”?,「%@」のテイクモードを ON にしますか？,Turn on take mode for “%@”?,「%@」のテイクモードを ON にしますか？,V5.2,Sources/Models/ProjectState+Takes.swift
+523,テイクモードの確認,"The track's clips move to take 01 and the track becomes empty. Take mode cannot be turned off again, and the undo history is cleared.",トラックのクリップはテイク 01 へ移り、トラックは空になります。テイクモードは OFF に戻せません。取り消し（⌘Z）の履歴も消えます。,"The track's clips move to take 01 and the track becomes empty. Take mode cannot be turned off again, and the undo history is cleared.",トラックのクリップはテイク 01 へ移り、トラックは空になります。テイクモードは OFF に戻せません。取り消し（⌘Z）の履歴も消えます。,V5.2,Sources/Models/ProjectState+Takes.swift
+524,テイクモードの確認,Turn On,ON にする,Turn On,ON にする,V5.2,Sources/Models/ProjectState+Takes.swift
+525,トラックヘッダー,TAKE,TAKE,TAKE,TAKE,V5.2,Sources/Views/TakeHeaderView.swift
+526,トラックヘッダ（ツールチップ）,Turn On Take Mode,テイクモードを ON にする,Turn On Take Mode,テイクモードを ON にする,V5.2,Sources/Views/TakeHeaderView.swift
+527,トラックヘッダ（ツールチップ）,Take Mode (On),テイクモード（ON）,Take Mode (On),テイクモード（ON）,V5.2,Sources/Views/TakeHeaderView.swift
+528,トラックヘッダ（ツールチップ）,Show Takes,テイクを表示,Show Takes,テイクを表示,V5.2,Sources/Views/TakeHeaderView.swift
+529,トラックヘッダ（ツールチップ）,Hide Takes,テイクを隠す,Hide Takes,テイクを隠す,V5.2,Sources/Views/TakeHeaderView.swift
+530,トラックヘッダ（ツールチップ）,Add Take,テイクを追加,Add Take,テイクを追加,V5.2,Sources/Views/TakeHeaderView.swift
+531,テイクヘッダ（ツールチップ・右クリックメニュー）,Delete Take,テイクを削除,Delete Take,テイクを削除,V5.2,Sources/Views/TakeHeaderView.swift

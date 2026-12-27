@@ -2057,7 +2057,14 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
         syncTracks(tracks, fxChannels: [])
     }
 
-    public func syncTracks(_ tracks: [AudioTrack], fxChannels: [FXChannel]) {
+    /// The tracks that are channels of the graph. Takes are not: they only
+    /// hold clips for their track.
+    private static func channels(_ tracks: [AudioTrack]) -> [AudioTrack] {
+        tracks.filter { $0.kind != .take }
+    }
+
+    public func syncTracks(_ allTracks: [AudioTrack], fxChannels: [FXChannel]) {
+        let tracks = Self.channels(allTracks)
         syncedFXChannels = fxChannels
         syncedTracks = tracks
         meterTrackNames = Dictionary(tracks.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
@@ -2623,9 +2630,10 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
     }
 
     public func updateMixerLevels(
-        tracks: [AudioTrack],
+        tracks allTracks: [AudioTrack],
         fxChannels: [FXChannel]
     ) {
+        let tracks = Self.channels(allTracks)
         let audible = audibility(tracks: tracks, fxChannels: fxChannels)
         applyInstrumentMainMutes(audible)
         for track in tracks {
@@ -4698,11 +4706,12 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
     // MARK: - Transport: Play / Record
 
     public func startPlayOrRecord(
-        tracks: [AudioTrack],
+        tracks allTracks: [AudioTrack],
         fxChannels: [FXChannel] = [],
         isRetry: Bool = false,
         recordArmedTracks: Bool = true
     ) {
+        let tracks = Self.channels(allTracks)
         noteGraphEvent("startPlayOrRecord\(isRetry ? " (retry)" : "")")
         if isStartingPlayback && !isRetry && !isPlaying && !isRecording {
             startPlaybackTask?.cancel()
@@ -5657,11 +5666,12 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
         to url: URL,
         startTime: Double,
         endTime: Double,
-        tracks: [AudioTrack],
+        tracks allTracks: [AudioTrack],
         fxChannels: [FXChannel],
         inRealTime: Bool = false,
         progress: ((Double) -> Void)? = nil
     ) async throws -> Double {
+        let tracks = Self.channels(allTracks)
         guard !isPlaying && !isRecording && !isRenderingOffline else {
             throw NSError(domain: "MyDAW.Export", code: 1, userInfo: [NSLocalizedDescriptionKey: String(localized: "Stop playback before exporting.")])
         }

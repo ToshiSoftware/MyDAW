@@ -17,12 +17,15 @@ extension ProjectState {
         tracks.filter { $0.folderID == folder.id }
     }
 
-    /// The rows drawn in the arranger: all but the tracks of closed folders,
-    /// which are not drawn at all.
+    /// The rows drawn in the arranger: all but the tracks of closed folders
+    /// and hidden takes, which are not drawn at all.
     public var visibleRows: [ArrangerRow] {
         let closed = Set(folders.filter { !$0.isOpen }.map(\.id))
+        let showingTakes = Set(tracks.filter(\.areTakesShown).map(\.id))
         return rows.filter { row in
             if row.track?.kind.isMixerOnly == true { return false }
+            if let track = row.track, track.kind == .take,
+               track.parentTrackID.map(showingTakes.contains) != true { return false }
             guard let folderID = row.track?.folderID else { return true }
             return !closed.contains(folderID)
         }
@@ -36,7 +39,8 @@ extension ProjectState {
     }
 
     public func isTrackVisible(_ track: AudioTrack) -> Bool {
-        folder(withID: track.folderID)?.isOpen ?? true
+        if track.kind == .take, parentTrack(ofTake: track)?.areTakesShown != true { return false }
+        return folder(withID: track.folderID)?.isOpen ?? true
     }
 
     /// Height a row is drawn at.
@@ -53,7 +57,7 @@ extension ProjectState {
     /// that is not in the folder's block (right below its header, among its
     /// other tracks), so a folder's tracks always stay together.
     func rowsDidChange() {
-        if let inPlace = rowsWithInstrumentOutputsInPlace() {
+        if let inPlace = rowsWithChildTracksInPlace() {
             rows = inPlace
         }
         var currentFolderID: UUID?
@@ -74,6 +78,21 @@ extension ProjectState {
             tracks = newTracks
             resetMissingOutputDestinations()
         }
+        updateTakeParents()
+    }
+
+    /// Tells each audio track whether it has takes, and each take its track.
+    private func updateTakeParents() {
+        var parentIDs = Set<UUID>()
+        let tracksByID = Dictionary(tracks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        for take in tracks where take.kind == .take {
+            guard let parent = take.parentTrackID.flatMap({ tracksByID[$0] }) else { continue }
+            parentIDs.insert(parent.id)
+            take.followParent(parent)
+        }
+        for track in tracks where track.hasTakes != parentIDs.contains(track.id) {
+            track.hasTakes.toggle()
+        }
     }
 
     /// Sets each track's folder-held mute and solo from its folder's buttons.
@@ -82,9 +101,9 @@ extension ProjectState {
     func applyFolderStates() -> Bool {
         let foldersByID = Dictionary(folders.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         var changed = false
-        // An instrument output is in its instrument track's folder.
+        // An instrument output or a take is in its track's folder.
         let tracksByID = Dictionary(tracks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        for track in tracks where track.kind == .instrumentOutput {
+        for track in tracks where track.kind.isChild {
             if let parent = track.parentTrackID.flatMap({ tracksByID[$0] }), track.folderID != parent.folderID {
                 track.folderID = parent.folderID
             }
@@ -115,7 +134,7 @@ extension ProjectState {
         releaseSelection(ofHidden: tracks.filter { !isTrackVisible($0) })
     }
 
-    private func releaseSelection(ofHidden hiddenTracks: [AudioTrack]) {
+    func releaseSelection(ofHidden hiddenTracks: [AudioTrack]) {
         for track in hiddenTracks where !track.selectedClipIDs.isEmpty {
             track.selectedClipIDs = []
         }
@@ -157,7 +176,7 @@ extension ProjectState {
     public func addFolder() {
         var index = rows.count
         if let current = tracks.first(where: { $0.id == selectedTrackId }) {
-            let anchorID = current.folderID ?? current.id
+            let anchorID = current.folderID ?? parentTrack(ofTake: current)?.id ?? current.id
             index = rows.firstIndex(where: { $0.id == anchorID }) ?? rows.count
         }
         insertNewFolder(at: index)
@@ -202,7 +221,7 @@ extension ProjectState {
               let track = rows[index].track else { return }
         var takenNames = Set(tracks.map(\.name))
         let copy = makeCopy(of: track, takenNames: &takenNames, folderID: track.folderID)
-        rows.insert(.track(copy), at: index + 1)
+        rows.insert(contentsOf: ([copy] + makeTakeCopies(of: track, for: copy)).map { .track($0) }, at: index + 1)
         applyFolderStates()
         selectedTrackId = copy.id
         audioEngine.syncTracks(tracks, fxChannels: fxChannels)
@@ -221,10 +240,25 @@ extension ProjectState {
             isSoloed: folder.isSoloed
         )
         var takenNames = Set(tracks.map(\.name))
-        let trackCopies = tracks(in: folder).filter { !$0.kind.isMixerOnly }.map { makeCopy(of: $0, takenNames: &takenNames, folderID: folderCopy.id) }
+        let trackCopies = tracks(in: folder).filter { !$0.kind.isMixerOnly && $0.kind != .take }.flatMap { track in
+            let copy = makeCopy(of: track, takenNames: &takenNames, folderID: folderCopy.id)
+            return [copy] + makeTakeCopies(of: track, for: copy)
+        }
         rows.insert(contentsOf: [.folder(folderCopy)] + trackCopies.map { .track($0) }, at: endOfFolderIndex(folder))
         applyFolderStates()
         audioEngine.syncTracks(tracks, fxChannels: fxChannels)
+    }
+
+    /// Copies of a track's takes, with their clips, for its copy.
+    private func makeTakeCopies(of track: AudioTrack, for trackCopy: AudioTrack) -> [AudioTrack] {
+        trackCopy.areTakesShown = track.areTakesShown
+        return takes(of: track).map { take in
+            let copy = AudioTrack(takeNumber: take.takeNumber, of: trackCopy)
+            copy.trackHeight = take.trackHeight
+            copy.folderID = trackCopy.folderID
+            copy.replaceClips(take.clips.map { $0.duplicate(at: $0.startTime) })
+            return copy
+        }
     }
 
     private func makeCopy(of track: AudioTrack, takenNames: inout Set<String>, folderID: UUID?) -> AudioTrack {
@@ -349,7 +383,8 @@ extension ProjectState {
     /// folder's block leaves the track out of any folder. The audio graph is
     /// keyed by track, not by position, so nothing needs to be rewired.
     public func moveTrack(id: UUID, beforeRowID: UUID?, folderID: UUID?) {
-        guard let track = tracks.first(where: { $0.id == id }), beforeRowID != id else { return }
+        // A take stays with its track.
+        guard let track = tracks.first(where: { $0.id == id }), track.kind != .take, beforeRowID != id else { return }
         var newRows = rows
         newRows.removeAll { $0.id == id }
         let index = beforeRowID.flatMap { rowID in newRows.firstIndex { $0.id == rowID } } ?? newRows.count

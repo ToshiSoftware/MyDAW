@@ -521,3 +521,15 @@
 "Its chords are deleted too. This cannot be undone." = "書かれているコードも削除されます。この操作は取り消せません。";
 "Waiting for the instruments' sounds to load…" = "音源の音色の読み込みを待っています…";
 "The instruments' sounds could not be loaded in time." = "音源の音色を時間内に読み込めませんでした。";
+"The track's takes, clips, plug-ins and sends will be removed. This cannot be undone." = "トラックのテイク、クリップ、プラグイン、センドも削除されます。この操作は取り消せません。";
+"The take and its clips will be removed. This cannot be undone." = "テイクとそのクリップが削除されます。この操作は取り消せません。";
+"Turn on take mode for “%@”?" = "「%@」のテイクモードを ON にしますか？";
+"The track's clips move to take 01 and the track becomes empty. Take mode cannot be turned off again, and the undo history is cleared." = "トラックのクリップはテイク 01 へ移り、トラックは空になります。テイクモードは OFF に戻せません。取り消し（⌘Z）の履歴も消えます。";
+"Turn On" = "ON にする";
+"TAKE" = "TAKE";
+"Turn On Take Mode" = "テイクモードを ON にする";
+"Take Mode (On)" = "テイクモード（ON）";
+"Show Takes" = "テイクを表示";
+"Hide Takes" = "テイクを隠す";
+"Add Take" = "テイクを追加";
+"Delete Take" = "テイクを削除";
