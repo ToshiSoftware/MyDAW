@@ -135,6 +135,7 @@ public struct WaveformLaneView: View {
             if track.isVolumeAutomationEnabled {
                 VolumeAutomationOverlay(
                     owner: track,
+                    selection: projectState.automationSelection,
                     projectState: projectState,
                     timelineWidth: timelineWidth,
                     rowHeight: rowHeight
@@ -160,6 +161,7 @@ public struct WaveformLaneView: View {
         )
         .onTapGesture {
             projectState.clearSelection()
+            projectState.automationSelection.setMasterTarget(false)
         }
         // Right-click menus are built in AppKit at the click, after the
         // clicked clip is selected (a SwiftUI menu is built beforehand).
@@ -298,11 +300,11 @@ private enum LaneMenu {
     private static func addEditItems(to menu: NSMenu, _ projectState: ProjectState) {
         let isRecording = projectState.audioEngine.isRecording
         menu.addItem(ClosureMenuItem(String(localized: "Cut"), symbol: "scissors",
-                                     enabled: !isRecording && projectState.hasSelection, shortcut: .cut) {
+                                     enabled: !isRecording && projectState.canCopy, shortcut: .cut) {
             projectState.cutSelection()
         })
         menu.addItem(ClosureMenuItem(String(localized: "Copy"), symbol: "doc.on.doc",
-                                     enabled: projectState.hasSelection, shortcut: .copy) {
+                                     enabled: projectState.canCopy, shortcut: .copy) {
             projectState.copySelection()
         })
         menu.addItem(ClosureMenuItem(String(localized: "Paste at Playhead"), symbol: "doc.on.clipboard",

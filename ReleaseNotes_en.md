@@ -11,6 +11,8 @@ Release dates before 4.0 are estimated from the development records.
 - Audio tracks now have **takes**: record several versions on one track and collect the best parts. Turn on TAKE in the track header and the takes appear below the track (it cannot be turned off again). A take's R chooses where to record, and its S lets you compare takes. Drag over the lower half of a take to select a range, then copy it to the track with “Copy to Track” in the right-click menu or the ↑ button. A copied clip shows the take it came from, such as “TAKE 01”.
 - Dragging clips with ⇧ held moves them to another track or take without changing their time. Hold ⌥ as well to copy (MIDI clips too).
 - The AI can work with takes too: list, add and delete them, set R and S, and copy a range to the track.
+- Several volume automation dots can be selected and moved or deleted together. Click a dot to select it and ⇧-click to add more, drag a box around them from an empty part of the lane, or ⌘-drag to select a time range. ⌘C and ⌘V copy the selected dots to the playhead, on another track or MASTER too.
+- Fixed: duplicating a track or folder lost the curves of its volume automation line, leaving straight lines.
 
 ## Changes in 5.1 (Latest)
 

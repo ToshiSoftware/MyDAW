@@ -5,7 +5,7 @@ private let automationBlue = Color(red: 0.25, green: 0.62, blue: 1.0)
 private let automationScaleMarks: [Double] = [12, 6, 0, -6, -12, -24, -48]
 
 /// Where levels lie in a lane, with room for a dot at the top and bottom.
-private struct AutomationLaneScale {
+struct AutomationLaneScale {
     static let inset: CGFloat = 6
     let height: CGFloat
 
@@ -79,6 +79,7 @@ struct VolumeAutomationOverlay<Owner: VolumeAutomationOwner>: View {
     @EnvironmentObject var timelineGeometry: TimelineGeometry
     @EnvironmentObject var waveformDrawWindow: DrawWindowState
     @ObservedObject var owner: Owner
+    @ObservedObject var selection: AutomationSelection
     let projectState: ProjectState
     let timelineWidth: CGFloat
     let rowHeight: CGFloat
@@ -89,6 +90,16 @@ struct VolumeAutomationOverlay<Owner: VolumeAutomationOwner>: View {
     /// ⌥-drag on the line: the segment's first dot and its curve at the start.
     @State private var bendStart: (id: UUID, curve: Double)?
     @State private var isBendIgnored = false
+    /// A press on a dot, until the button is released.
+    @State private var pointPress: PointPress?
+
+    private enum PointPress {
+        /// On a dot already selected: without a drag, it alone stays so.
+        case onSelected
+        case selecting
+        /// ⇧ took the dot out of the selection: nothing to drag.
+        case deselected
+    }
 
     var body: some View {
         let pixelsPerSecond = projectState.pixelsPerSecond
@@ -121,9 +132,10 @@ struct VolumeAutomationOverlay<Owner: VolumeAutomationOwner>: View {
                 .gesture(lineGesture(pixelsPerSecond: pixelsPerSecond, scale: scale))
 
             ForEach(points.filter { window.contains($0.time) || $0.id == draggedPointID }) { point in
+                let isSelected = selection.ids.contains(point.id)
                 Circle()
-                    .fill(automationBlue)
-                    .overlay(Circle().stroke(Color.white, lineWidth: 1))
+                    .fill(isSelected ? Color.white : automationBlue)
+                    .overlay(Circle().stroke(isSelected ? automationBlue : Color.white, lineWidth: isSelected ? 2.5 : 1))
                     .frame(width: 11, height: 11)
                     // A larger target than the dot itself.
                     .frame(width: 17, height: 17)
@@ -178,6 +190,8 @@ struct VolumeAutomationOverlay<Owner: VolumeAutomationOwner>: View {
                     draggedPointID = projectState.addVolumeAutomationPoint(to: owner, at: time)
                         ?? owner.volumeAutomation.first { abs($0.time - time) < 0.001 }?.id
                     let level = VolumeAutomationScale.level(at: time, in: owner.volumeAutomation)
+                    if let draggedPointID { projectState.selectAutomationPoint(of: owner, id: draggedPointID) }
+                    projectState.beginAutomationDrag()
                     pointDragStart = (time, level)
                 }
                 guard let id = draggedPointID, let start = pointDragStart else { return }
@@ -188,22 +202,43 @@ struct VolumeAutomationOverlay<Owner: VolumeAutomationOwner>: View {
             }
     }
 
+    /// A click selects the dot (⇧ adds it to the selection or takes it out);
+    /// a drag moves every selected dot with it.
     private func pointGesture(
         _ point: VolumeAutomationPoint,
         pixelsPerSecond: CGFloat,
         scale: AutomationLaneScale
     ) -> some Gesture {
-        DragGesture(minimumDistance: 1, coordinateSpace: .named("automationLane"))
+        DragGesture(minimumDistance: 0, coordinateSpace: .named("automationLane"))
             .onChanged { value in
+                if pointPress == nil {
+                    let wasSelected = selection.ids.contains(point.id)
+                    if NSEvent.modifierFlags.contains(.shift) {
+                        projectState.selectAutomationPoint(of: owner, id: point.id, toggle: true)
+                        pointPress = wasSelected ? .deselected : .selecting
+                    } else if wasSelected {
+                        pointPress = .onSelected
+                    } else {
+                        projectState.selectAutomationPoint(of: owner, id: point.id)
+                        pointPress = .selecting
+                    }
+                }
+                if case .deselected = pointPress { return }
                 if pointDragStart == nil {
+                    guard hypot(value.translation.width, value.translation.height) >= 1 else { return }
                     projectState.beginClipEdit()
                     draggedPointID = point.id
+                    projectState.beginAutomationDrag()
                     pointDragStart = (point.time, point.level)
                 }
                 guard let start = pointDragStart else { return }
                 drag(id: point.id, from: start, translation: value.translation, pixelsPerSecond: pixelsPerSecond, scale: scale)
             }
             .onEnded { _ in
+                if case .onSelected = pointPress, pointDragStart == nil {
+                    projectState.selectAutomationPoint(of: owner, id: point.id)
+                }
+                pointPress = nil
                 endDrag()
             }
     }
@@ -223,7 +258,7 @@ struct VolumeAutomationOverlay<Owner: VolumeAutomationOwner>: View {
         // The two last pixels at the bottom reach silence for sure.
         var level = scale.level(forY: startY + translation.height)
         if scale.y(forLevel: level) >= rowHeight - AutomationLaneScale.inset - 2 { level = 0 }
-        projectState.moveVolumeAutomationPoint(of: owner, id: id, time: time, level: level)
+        projectState.dragAutomationSelection(draggedID: id, timeOffset: time - start.time, levelOffset: level - start.level)
         guard let moved = owner.volumeAutomation.first(where: { $0.id == id }) else { return }
         dragLabel = (
             CGFloat(moved.time) * pixelsPerSecond,
@@ -234,6 +269,7 @@ struct VolumeAutomationOverlay<Owner: VolumeAutomationOwner>: View {
 
     private func endDrag() {
         if pointDragStart != nil || bendStart != nil { projectState.endClipEdit() }
+        projectState.endAutomationDrag()
         pointDragStart = nil
         draggedPointID = nil
         bendStart = nil
@@ -245,6 +281,53 @@ struct VolumeAutomationOverlay<Owner: VolumeAutomationOwner>: View {
     static func curveText(_ curve: Double) -> String {
         let percent = Int((curve * 100).rounded())
         return percent == 0 ? String(localized: "Straight Line") : String(format: String(localized: "Curve %+d %%"), percent)
+    }
+}
+
+/// The empty part of the master's lane: a drag selects the dots in the
+/// rectangle (⇧ adds to the selection), a click deselects.
+struct MasterAutomationMarqueeArea: View {
+    let projectState: ProjectState
+    let rowHeight: CGFloat
+    @State private var rect: CGRect?
+
+    var body: some View {
+        Color.clear
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 3)
+                    .onChanged { value in
+                        if rect == nil {
+                            let isAdditive = NSEvent.modifierFlags.contains(.shift)
+                            if !isAdditive { projectState.clearSelection() }
+                            projectState.automationSelection.setMasterTarget(true)
+                            projectState.beginAutomationMarquee(additive: isAdditive)
+                        }
+                        let new = CGRect(
+                            x: min(value.startLocation.x, value.location.x),
+                            y: min(value.startLocation.y, value.location.y),
+                            width: abs(value.translation.width),
+                            height: abs(value.translation.height)
+                        )
+                        rect = new
+                        projectState.updateMasterAutomationMarquee(new, rowHeight: rowHeight)
+                    }
+                    .onEnded { _ in rect = nil }
+            )
+            .onTapGesture {
+                projectState.clearSelection()
+                projectState.automationSelection.setMasterTarget(true)
+            }
+            .overlay(alignment: .topLeading) {
+                if let rect {
+                    Rectangle()
+                        .fill(Color.white.opacity(0.08))
+                        .overlay(Rectangle().stroke(Color.white.opacity(0.8), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+                        .frame(width: rect.width, height: rect.height)
+                        .offset(x: rect.minX, y: rect.minY)
+                        .allowsHitTesting(false)
+                }
+            }
     }
 }
 
@@ -363,6 +446,22 @@ struct VolumeAutomationReadout<Owner: VolumeAutomationOwner>: View {
     }
 }
 
+/// The master lane's name, shown reversed like the current track's while
+/// copied dots would be pasted there.
+struct MasterAutomationTitle: View {
+    @ObservedObject var selection: AutomationSelection
+
+    var body: some View {
+        Text(verbatim: "MASTER")
+            .font(.system(size: 11, weight: .bold))
+            .foregroundColor(selection.isMasterTarget ? .black : .white.opacity(0.85))
+            .padding(.horizontal, 4)
+            .background(selection.isMasterTarget ? Color.white : Color.clear)
+            .cornerRadius(3)
+            .padding(.horizontal, -4)
+    }
+}
+
 /// The master's [A] button, on its mixer strip and in its lane.
 struct MasterAutomationToggle: View {
     @ObservedObject var automation: MasterVolumeAutomation
@@ -399,11 +498,28 @@ enum VolumeAutomationMenu {
         guard let id = hit?.id else {
             return segmentMenu(at: location, owner: owner, projectState: projectState, scale: scale)
         }
+        if !projectState.automationSelection.ids.contains(id) {
+            projectState.selectAutomationPoint(of: owner, id: id)
+        }
         let menu = NSMenu()
         menu.autoenablesItems = false
         menu.addItem(ClosureMenuItem(String(localized: "Enter Value…"), symbol: "number", enabled: true) {
             projectState.enterVolumeAutomationLevel(of: owner, id: id)
         })
+        let isRecording = projectState.audioEngine.isRecording
+        menu.addItem(ClosureMenuItem(String(localized: "Copy"), symbol: "doc.on.doc", enabled: true, shortcut: .copy) {
+            projectState.copySelectedAutomationPoints()
+        })
+        menu.addItem(ClosureMenuItem(String(localized: "Paste at Playhead"), symbol: "doc.on.clipboard",
+                                     enabled: !isRecording && projectState.canPaste, shortcut: .paste) {
+            projectState.paste()
+        })
+        if projectState.automationSelection.ids.count > 1 {
+            menu.addItem(ClosureMenuItem(String(localized: "Delete Selected Points"), symbol: "trash", enabled: true) {
+                projectState.deleteSelectedAutomationPoints()
+            })
+            return menu
+        }
         menu.addItem(ClosureMenuItem(String(localized: "Delete"), symbol: "trash", enabled: true) {
             projectState.deleteVolumeAutomationPoint(of: owner, id: id)
         })

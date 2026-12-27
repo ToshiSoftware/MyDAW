@@ -430,6 +430,7 @@
 "Enter a level in dB, from +12 down to -inf." = "レベルを dB で入力してください（+12 〜 -inf）。";
 "Straight Line" = "直線";
 "Curve %+d %%" = "カーブ %+d %%";
+"Delete Selected Points" = "選択した点をすべて削除";
 "Straighten Curve" = "直線に戻す";
 "METER" = "拍子";
 "Use the MIDI file's time signature?" = "MIDI ファイルの拍子を使いますか？";

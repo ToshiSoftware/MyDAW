@@ -302,7 +302,7 @@ extension ProjectState {
         )
         copy.folderID = folderID
         copy.isVolumeAutomationEnabled = track.isVolumeAutomationEnabled
-        copy.volumeAutomation = track.volumeAutomation.map { VolumeAutomationPoint(time: $0.time, level: $0.level) }
+        copy.volumeAutomation = track.volumeAutomation.map { VolumeAutomationPoint(time: $0.time, level: $0.level, curve: $0.curve) }
         copy.replaceClips(track.clips.map { $0.duplicate(at: $0.startTime) })
         copy.replaceMIDIClips(track.midiClips.map { $0.duplicate(at: $0.startTick) })
         audioEngine.copyPluginStates(pluginCopies)

@@ -121,6 +121,7 @@ public final class ProjectState: ObservableObject {
     public var selectedTrackId: UUID? {
         get { trackSelection.currentTrackID }
         set {
+            automationSelection.setMasterTarget(false)
             guard newValue != trackSelection.currentTrackID else { return }
             trackSelection.currentTrackID = newValue
             // The extra mixer targets go with the current track they were
@@ -189,6 +190,8 @@ public final class ProjectState: ObservableObject {
     private var waveformRenderSyncTask: Task<Void, Never>?
     /// The timeline seconds waveforms are drawn for (see `DrawWindowState`).
     public let waveformDrawWindow = DrawWindowState()
+    /// The selected automation dots, of every track and the master.
+    public let automationSelection = AutomationSelection()
     /// Width of the visible timeline in points, kept up to date by the arranger.
     public var timelineViewportWidth: CGFloat = 1200 {
         didSet {
@@ -1647,6 +1650,7 @@ public final class ProjectState: ObservableObject {
             track.selectedMIDIClipIDs = []
         }
         timeSelection = nil
+        clearAutomationSelection()
         selectedTrackId = trackId
     }
 

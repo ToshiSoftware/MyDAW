@@ -131,6 +131,48 @@ public enum VolumeAutomationScale {
         return segmentLevel(from: points[low], to: points[high], fraction: (time - points[low].time) / span)
     }
 
+    /// `offset` limited so that no dot of `ids` passes the start of the song
+    /// or a neighbour that stays where it is, on any of `lines`.
+    public static func groupTimeOffset(
+        _ offset: Double, moving ids: Set<UUID>, in lines: [[VolumeAutomationPoint]], spacing: Double
+    ) -> Double {
+        var earliest = -Double.infinity
+        var latest = Double.infinity
+        for points in lines {
+            for (index, point) in points.enumerated() where ids.contains(point.id) {
+                if index == 0 {
+                    earliest = max(earliest, -point.time)
+                } else if !ids.contains(points[index - 1].id) {
+                    earliest = max(earliest, points[index - 1].time + spacing - point.time)
+                }
+                if index + 1 < points.count, !ids.contains(points[index + 1].id) {
+                    latest = min(latest, points[index + 1].time - spacing - point.time)
+                }
+            }
+        }
+        // Dots already closer than `spacing` must not be pushed apart.
+        return min(max(0, latest), max(min(0, earliest), offset))
+    }
+
+    /// New dots like those of `ids` in `points`. A curve is kept only where
+    /// the dot it leads to is copied too.
+    static func copies(of ids: Set<UUID>, in points: [VolumeAutomationPoint]) -> [VolumeAutomationPoint] {
+        points.indices.filter { ids.contains(points[$0].id) }.map { index in
+            let leadsToCopy = index + 1 < points.count && ids.contains(points[index + 1].id)
+            return VolumeAutomationPoint(
+                time: points[index].time, level: points[index].level, curve: leadsToCopy ? points[index].curve : 0)
+        }
+    }
+
+    /// `points` with `copies` (in time order) in place of the dots in the
+    /// time they cover.
+    static func line(
+        _ points: [VolumeAutomationPoint], replacedBy copies: [VolumeAutomationPoint], spacing: Double
+    ) -> [VolumeAutomationPoint] {
+        guard let start = copies.first?.time, let end = copies.last?.time else { return points }
+        return points.filter { $0.time <= start - spacing } + copies + points.filter { $0.time >= end + spacing }
+    }
+
     // MARK: Curves
 
     /// How far a curve of 1 bends: the exponent of the segment's shape.

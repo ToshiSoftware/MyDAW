@@ -33,6 +33,7 @@ extension ProjectState {
     /// selection with `toggle`), and makes its track current.
     public func selectMIDIClip(trackId: UUID, clipId: UUID, toggle: Bool = false) {
         timeSelection = nil
+        clearAutomationSelection()
         for track in tracks {
             if toggle {
                 if track.id == trackId {

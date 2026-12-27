@@ -1658,9 +1658,7 @@ private struct MasterAutomationLane: View {
     }
 
     private var title: some View {
-        Text(verbatim: "MASTER")
-            .font(.system(size: 11, weight: .bold))
-            .foregroundColor(.white.opacity(0.85))
+        MasterAutomationTitle(selection: projectState.automationSelection)
     }
 
     private var controls: some View {
@@ -1695,11 +1693,16 @@ private struct MasterAutomationLane: View {
             .padding(.horizontal, 10)
             .frame(width: ArrangerLayout.headerColumnWidth, height: height, alignment: .leading)
             .background(Color(red: 0.15, green: 0.16, blue: 0.18))
+            // Makes the master the place dots are pasted.
+            .contentShape(Rectangle())
+            .onTapGesture { projectState.automationSelection.setMasterTarget(true) }
             .zIndex(1)
 
             ZStack(alignment: .topLeading) {
+                MasterAutomationMarqueeArea(projectState: projectState, rowHeight: height)
                 VolumeAutomationOverlay(
                     owner: automation,
+                    selection: projectState.automationSelection,
                     projectState: projectState,
                     timelineWidth: timelineWidth,
                     rowHeight: height

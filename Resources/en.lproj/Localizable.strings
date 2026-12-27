@@ -430,6 +430,7 @@
 "Enter a level in dB, from +12 down to -inf." = "Enter a level in dB, from +12 down to -inf.";
 "Straight Line" = "Straight Line";
 "Curve %+d %%" = "Curve %+d %%";
+"Delete Selected Points" = "Delete Selected Points";
 "Straighten Curve" = "Straighten Curve";
 "METER" = "METER";
 "Use the MIDI file's time signature?" = "Use the MIDI file's time signature?";

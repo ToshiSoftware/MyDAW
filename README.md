@@ -80,7 +80,7 @@ The app is published on the [Releases](../../releases) page (`MyDAW.zip`). It is
 - **Operate several channels together**: ⇧- or ⌘-click mixer channels to add them to the current track (click again to remove). Their faders move together keeping their dB differences, pan and sends keep their differences, and M / S follow the channel you click. Inserts are not included. Selecting another track clears the added channels.
 - dB-scaled faders up to **+6 dB**, stereo L/R meters with peak hold, horizontal pan, mute/solo, double-click to type exact values.
 - Tracks, FX channels (renamable, with mute/solo) and a master channel. Sends are post-insert and post-pan. Soloing an FX channel plays only its return. A new FX channel is numbered one past the highest existing "FX n".
-- **Volume automation**: **[A]** in a track header or on the MASTER channel shows a blue line; add dots to draw the level (+12 dB to -∞). It is a gain apart from the fader; turning [A] off bypasses it and keeps the dots. MASTER is edited in a fixed lane below the tracks and comes after the Post plug-ins, so exports include it.
+- **Volume automation**: **[A]** in a track header or on the MASTER channel shows a blue line; add dots to draw the level (+12 dB to -∞). Dots can be selected together, moved, and copied to other tracks (⌘C / ⌘V). It is a gain apart from the fader; turning [A] off bypasses it and keeps the dots. MASTER is edited in a fixed lane below the tracks and comes after the Post plug-ins, so exports include it.
 - Track colours selectable from a palette.
 
 ### Plug-ins
