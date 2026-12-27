@@ -519,7 +519,7 @@ AU のパラメータツリーからスライダー一覧を生成する汎用 U
 ### `TransportBarView.swift`
 - ボタン（左から）: 設定、Undo、Redo、Rewind、Play／Pause（Space）、Record（armed トラックを録音。R キー）、P（パンチ有効化）、ロールバック（↺ と小節数。`recordRollbackEnabled` を切り替え。パンチ ON の間は薄く表示、再生中は無効。ツールチップは `rollbackHelp`）、メトロノーム（再生・録音中も切り替え可。右クリック（`RightClickCatcher`：ローカルイベントモニター）でクリックの音量の縦フェーダー `ClickVolumeFader` をポップオーバーで開き、`metronomeVolume` を再生中も即時変更）、チューナー（v3.1。音叉。`isTunerVisible` を切り替え。開くとき、選択中のトラックが録音待機ならその入力をチューナーの入力にする）、保存、開く、スナップ、自動スクロール（`ProjectState.autoScrollEnabled`。UserDefaults `MyDAW.autoScroll` に保存）。ツールチップは標準 `.help`。 P は `isRecordPass` の間は無効で、パンチが ON ならその間、パンチ範囲のバーと同じく、範囲外では `Blinking` で点滅し、範囲内の録音中（`isPunchRecording`）は点灯する（v3.1）。
 - 表示: TIME（時間／小節・拍）、TEMPO（BPM 入力 20〜400）、FORMAT（24-bit WAV とサンプルレート）。幅は中身に合わせる。
-- バー全体は左寄せで、ウィンドウより幅が広いときは右端から切れる（`frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)` と `clipped()`）。
+- 幅が足りないとき（`TransportBarLayout`。`GeometryReader` で幅を受け取る）: 右側の 3 本のスライダーを 40 まで縮め、それでも足りなければ波形、トラックの高さ、時間軸ズームのスライダー、FORMAT、METER、拡大・縮小ボタン、ルーラー切替、AI ランプ、TEMPO の順に隠す（`Part` の並び順）。左のボタン、TIME、チャットボタンはいつも残る。バーの高さは 62 で固定。Windows 版と同じ規則（TEMPO を隠すのは Mac 版だけ）。
 - 右側: 時間軸ズーム、トラック高さ倍率、波形縦倍率、ルーラー切替（v2.1 でマスター音量のスライダーは削除。マスター音量はミキサーの MASTER フェーダーで操作）。
 - **`BufferSettingsView`**（歯車、見出し「Settings」。`projectState` も受け取る）: `Divider` で区切った大項目ごとに `sectionHeader` と説明文（`note`）— 環境（言語、`AppLanguage`）、オーディオ（録音フォルダ、入力／出力デバイス、サンプルレート 44.1〜96 kHz、バッファサイズ）、補正（録音遅延（オプション）、クリックタイミング）、その他（クリックの音量、録音時のロールバックの小節数。`commitRollbackBars` が Return か適用で 1〜16 に収める）。言語・デバイス・サンプルレートの変更が適用されると `onAudioDevicesChanged` で再起動の確認を呼ぶ。
 

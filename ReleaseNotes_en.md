@@ -17,6 +17,7 @@ Released: 2026-12-27
 - Fixed: duplicating a track or folder lost the curves of its volume automation line, leaving straight lines.
 - Fixed: after a split MIDI clip was moved, the piano roll showed grey notes in the wrong place. It now shows the notes of the track’s other clips where they play, and the ranges without any clip are plain, without stripes.
 - With “Follow the Track View” on in the piano roll, opening a MIDI clip now leaves it on and does not zoom.
+- Fixed: in a narrow window, the chat button at the right end of the transport bar was hidden. When there is not enough room, the view scaling sliders now get shorter, and in a still narrower window some items are hidden.
 
 ## Changes in 5.1
 

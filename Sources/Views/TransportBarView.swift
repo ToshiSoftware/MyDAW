@@ -10,6 +10,8 @@ public struct TransportBarView: View {
     @EnvironmentObject var timelineGeometry: TimelineGeometry
     @ObservedObject public var audioEngine: AudioEngineManager
     @ObservedObject public var projectState: ProjectState
+    /// Whether the AI lamp takes room in the bar.
+    @ObservedObject private var controlCenter = ControlCenter.shared
     @State private var showingBufferSettings = false
     @State private var isShowingClickVolume = false
     @State private var bpmText = "120"
@@ -60,264 +62,310 @@ public struct TransportBarView: View {
     }
 
     public var body: some View {
-        HStack(spacing: 12) {
-            // Transport Controls: Rewind, Stop, Play, Record
-            HStack(spacing: 4) {
-                Button(action: { showingBufferSettings = true }) {
-                    Image(systemName: "gearshape")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundColor(.white.opacity(0.75))
-                        .frame(width: 34, height: 28)
-                        .background(Color.white.opacity(0.08))
-                        .cornerRadius(5)
-                }
-                .buttonStyle(PlainButtonStyle())
-                .disabled(audioEngine.isPlaying || audioEngine.isRecording)
-                .help("Settings")
-
-                Button(action: { projectState.undo() }) {
-                    Image(systemName: "arrow.uturn.backward")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundColor(projectState.canUndo ? .white : .white.opacity(0.3))
-                        .frame(width: 34, height: 28)
-                        .background(Color.white.opacity(0.08))
-                        .cornerRadius(5)
-                }
-                .buttonStyle(PlainButtonStyle())
-                .disabled(!projectState.canUndo || audioEngine.isPlaying || audioEngine.isRecording)
-                .help("Undo Clip Edit")
-
-                Button(action: { projectState.redo() }) {
-                    Image(systemName: "arrow.uturn.forward")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundColor(projectState.canRedo ? .white : .white.opacity(0.3))
-                        .frame(width: 34, height: 28)
-                        .background(Color.white.opacity(0.08))
-                        .cornerRadius(5)
-                }
-                .buttonStyle(PlainButtonStyle())
-                .disabled(!projectState.canRedo || audioEngine.isPlaying || audioEngine.isRecording)
-                .help("Redo Clip Edit")
-
-                // Rewind (|<<)
-                Button(action: {
-                    projectState.rewindToSongStart()
-                }) {
-                    Image(systemName: "backward.end.fill")
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundColor(.white)
-                        .frame(width: 34, height: 28)
-                        .background(Color.white.opacity(0.12))
-                        .cornerRadius(5)
-                }
-                .buttonStyle(PlainButtonStyle())
-                .help("Rewind to Song Start (on or before it: to 00:00.000)")
-
-                Button(action: {
+        // The width decides what the bar shows (TransportBarLayout).
+        GeometryReader { geometry in
+            bar(TransportBarLayout(
+                width: geometry.size.width,
+                showsBeats: projectState.showsBeats,
+                hasLamp: controlCenter.isEnabled
+            ))
+            .frame(width: geometry.size.width, height: geometry.size.height, alignment: .leading)
+        }
+        .frame(height: TransportBarLayout.height)
+        .clipped()
+        .background(Color(red: 0.16, green: 0.17, blue: 0.20))
+        .overlay(
+            Rectangle()
+                .stroke(Color.white.opacity(0.08), lineWidth: 0.5)
+        )
+        .zIndex(2)
+        .sheet(isPresented: $showingBufferSettings) {
+            BufferSettingsView(
+                deviceManager: projectState.deviceManager,
+                audioEngine: audioEngine,
+                projectState: projectState,
+                onAudioDevicesChanged: {
+                    // Let the sheet close before the modal alert appears.
                     DispatchQueue.main.async {
-                        projectState.toggleTransport(recordArmedTracks: false)
-                    }
-                }) {
-                    Image(systemName: isTransportActive ? "pause.fill" : "play.fill")
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundColor(isTransportActive ? .black : .green)
-                        .frame(width: 40, height: 28)
-                        .background(
-                            isTransportActive
-                                ? Color.green
-                                : Color.green.opacity(0.18)
-                        )
-                        .cornerRadius(5)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 5)
-                                .stroke(Color.green.opacity(0.6), lineWidth: 1)
-                        )
-                }
-                .buttonStyle(PlainButtonStyle())
-                // Not while the chat's input has the keyboard: Space types there.
-                .keyboardShortcut(chatFocus.isFocused ? nil : KeyboardShortcut(.space, modifiers: []))
-                .help("Start / Pause (Spacebar)")
-
-                // Record status indicator / start recording
-                let anyArmed = projectState.tracks.contains { $0.isRecordArmed }
-                Button(action: {
-                    DispatchQueue.main.async {
-                        projectState.toggleTransport(recordArmedTracks: true)
-                    }
-                }) {
-                    Circle()
-                        .fill(audioEngine.isRecording ? Color.red : (anyArmed ? Color.red.opacity(0.8) : Color.white.opacity(0.12)))
-                        .frame(width: 14, height: 14)
-                        .frame(width: 34, height: 28)
-                        .background(Color.white.opacity(0.08))
-                        .cornerRadius(5)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 5)
-                                .stroke(audioEngine.isRecording ? Color.red : Color.clear, lineWidth: 1.5)
-                        )
-                }
-                .buttonStyle(PlainButtonStyle())
-                .help(anyArmed ? "Record Armed Tracks (R)" : "No Tracks Armed for Recording")
-
-                // Fixed from the Record button until stop; an enabled punch
-                // blinks meanwhile while standing by and is lit while
-                // recording inside the range (like the punch range).
-                Button {
-                    projectState.setPunchEnabled(!projectState.punchRange.enabled)
-                } label: {
-                    let isOn = projectState.punchRange.enabled
-                    Blinking(isActive: isOn && audioEngine.isRecordPass && !audioEngine.isPunchRecording) { isLit in
-                        Text("P")
-                            .font(.system(size: 11, weight: .black))
-                            .foregroundColor(isOn ? .black : .red.opacity(0.75))
-                            .frame(width: 34, height: 20)
-                            .background(isOn ? Color.red.opacity(isLit ? 1.0 : 0.35) : Color.white.opacity(0.08))
-                            .cornerRadius(3)
+                        projectState.promptRestartForAudioSettings()
                     }
                 }
-                .buttonStyle(PlainButtonStyle())
-                .disabled(audioEngine.isRecordPass)
-                .help(projectState.punchRange.enabled ? "Disable Punch In/Out" : "Enable Punch In/Out")
+            )
+        }
+    }
 
-                // Rollback recording; a punch recording ignores it (dimmed).
-                Button {
-                    projectState.recordRollbackEnabled.toggle()
-                } label: {
-                    let isOn = projectState.recordRollbackEnabled
-                    HStack(spacing: 1) {
-                        Image(systemName: "arrow.counterclockwise")
-                            .font(.system(size: 9, weight: .black))
-                        Text(verbatim: "\(projectState.recordRollbackBars)")
-                            .font(.system(size: 11, weight: .black))
-                    }
-                    .foregroundColor(isOn ? .black : .red.opacity(0.75))
-                    .frame(width: 34, height: 20)
-                    .background(isOn ? Color.red : Color.white.opacity(0.08))
-                    .cornerRadius(3)
-                    .opacity(isOn && projectState.punchRange.enabled ? 0.45 : 1.0)
-                }
-                .buttonStyle(PlainButtonStyle())
-                .disabled(audioEngine.isPlaying || audioEngine.isRecording)
-                .help(rollbackHelp)
+    private func bar(_ layout: TransportBarLayout) -> some View {
+        HStack(spacing: layout.gap) {
+            transportButtons
+            display(layout)
+            viewControls(layout)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+        }
+        .padding(.leading, TransportBarLayout.margin)
+        .padding(.trailing, layout.trailingMargin)
+    }
 
-                // MIDI recording: overdub (keep the notes already there) or
-                // replace (remove them in the recorded range).
-                Button {
-                    projectState.midiRecordMode = projectState.midiRecordMode == .overdub ? .replace : .overdub
-                } label: {
-                    let isReplace = projectState.midiRecordMode == .replace
-                    HStack(spacing: 1) {
-                        Image(systemName: "pianokeys")
-                            .font(.system(size: 8, weight: .bold))
-                        Image(systemName: isReplace ? "arrow.left.arrow.right" : "plus")
-                            .font(.system(size: 8, weight: .black))
-                    }
-                    .foregroundColor(isReplace ? .black : .red.opacity(0.75))
-                    .frame(width: 34, height: 20)
-                    .background(isReplace ? Color.red : Color.white.opacity(0.08))
-                    .cornerRadius(3)
-                }
-                .buttonStyle(PlainButtonStyle())
-                .disabled(audioEngine.isRecording)
-                .help(projectState.midiRecordMode == .replace
-                    ? "MIDI Recording: Replace (notes in the recorded range are removed)"
-                    : "MIDI Recording: Overdub (notes already there are kept)")
-
-                Toggle(isOn: $audioEngine.metronomeEnabled) {
-                    Image(systemName: "metronome")
-                        .font(.system(size: 13, weight: .bold))
-                }
-                .toggleStyle(.button)
-                .tint(audioEngine.metronomeEnabled ? .orange : .white.opacity(0.35))
-                .frame(width: 34, height: 28)
-                .help("Toggle Metronome Click (right-click for click volume)")
-                // Right-click: a fader for the click volume, usable while
-                // playing.
-                .background(RightClickCatcher { isShowingClickVolume = true })
-                .popover(isPresented: $isShowingClickVolume, arrowEdge: .bottom) {
-                    ClickVolumeFader(audioEngine: audioEngine)
-                }
-
-                Toggle(isOn: tunerVisibility) {
-                    Image(systemName: "tuningfork")
-                        .font(.system(size: 13, weight: .bold))
-                }
-                .toggleStyle(.button)
-                .tint(audioEngine.isTunerVisible ? .cyan : .white.opacity(0.35))
-                .frame(width: 34, height: 28)
-                .help("Show/Hide Tuner")
-
-                Button(action: { projectState.saveProjectAndShowConfirmation() }) {
-                    Image(systemName: "square.and.arrow.down")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundColor(.cyan.opacity(audioEngine.isPlaying ? 0.35 : 0.9))
-                        .frame(width: 34, height: 28)
-                        .background(Color.white.opacity(0.08))
-                        .cornerRadius(5)
-                }
-                .buttonStyle(PlainButtonStyle())
-                .disabled(audioEngine.isPlaying || audioEngine.isRecording)
-                .help("Save Project")
-
-                Button(action: { projectState.loadProject() }) {
-                    Image(systemName: "folder")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundColor(.cyan.opacity(audioEngine.isPlaying ? 0.35 : 0.9))
-                        .frame(width: 34, height: 28)
-                        .background(Color.white.opacity(0.08))
-                        .cornerRadius(5)
-                }
-                .buttonStyle(PlainButtonStyle())
-                .disabled(audioEngine.isPlaying || audioEngine.isRecording)
-                .help("Open Project")
-
-                Button(action: { projectState.snapToGrid.toggle() }) {
-                    Image(systemName: projectState.snapToGrid ? "square.grid.3x3.fill" : "square.grid.3x3")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundColor(projectState.snapToGrid ? .black : .white.opacity(0.75))
-                        .frame(width: 34, height: 28)
-                        .background(projectState.snapToGrid ? Color.orange : Color.white.opacity(0.08))
-                        .cornerRadius(5)
-                }
-                .buttonStyle(PlainButtonStyle())
-                .help(projectState.snapToGrid ? "Disable Beat Snap" : "Enable Beat Snap")
-
-                Button(action: { projectState.autoScrollEnabled.toggle() }) {
-                    // |-> : the view follows the playhead.
-                    HStack(spacing: 1) {
-                        Rectangle()
-                            .frame(width: 2, height: 12)
-                        Image(systemName: "arrow.right")
-                            .font(.system(size: 12, weight: .bold))
-                    }
-                    .foregroundColor(projectState.autoScrollEnabled ? .black : .white.opacity(0.75))
+    private var transportButtons: some View {
+        // Transport Controls: Rewind, Stop, Play, Record
+        HStack(spacing: 4) {
+            Button(action: { showingBufferSettings = true }) {
+                Image(systemName: "gearshape")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundColor(.white.opacity(0.75))
                     .frame(width: 34, height: 28)
-                    .background(projectState.autoScrollEnabled ? Color.orange : Color.white.opacity(0.08))
+                    .background(Color.white.opacity(0.08))
                     .cornerRadius(5)
+            }
+            .buttonStyle(PlainButtonStyle())
+            .disabled(audioEngine.isPlaying || audioEngine.isRecording)
+            .help("Settings")
+
+            Button(action: { projectState.undo() }) {
+                Image(systemName: "arrow.uturn.backward")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundColor(projectState.canUndo ? .white : .white.opacity(0.3))
+                    .frame(width: 34, height: 28)
+                    .background(Color.white.opacity(0.08))
+                    .cornerRadius(5)
+            }
+            .buttonStyle(PlainButtonStyle())
+            .disabled(!projectState.canUndo || audioEngine.isPlaying || audioEngine.isRecording)
+            .help("Undo Clip Edit")
+
+            Button(action: { projectState.redo() }) {
+                Image(systemName: "arrow.uturn.forward")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundColor(projectState.canRedo ? .white : .white.opacity(0.3))
+                    .frame(width: 34, height: 28)
+                    .background(Color.white.opacity(0.08))
+                    .cornerRadius(5)
+            }
+            .buttonStyle(PlainButtonStyle())
+            .disabled(!projectState.canRedo || audioEngine.isPlaying || audioEngine.isRecording)
+            .help("Redo Clip Edit")
+
+            // Rewind (|<<)
+            Button(action: {
+                projectState.rewindToSongStart()
+            }) {
+                Image(systemName: "backward.end.fill")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundColor(.white)
+                    .frame(width: 34, height: 28)
+                    .background(Color.white.opacity(0.12))
+                    .cornerRadius(5)
+            }
+            .buttonStyle(PlainButtonStyle())
+            .help("Rewind to Song Start (on or before it: to 00:00.000)")
+
+            Button(action: {
+                DispatchQueue.main.async {
+                    projectState.toggleTransport(recordArmedTracks: false)
                 }
-                .buttonStyle(PlainButtonStyle())
-                .help(projectState.autoScrollEnabled ? "Disable Auto-Scroll" : "Enable Auto-Scroll")
+            }) {
+                Image(systemName: isTransportActive ? "pause.fill" : "play.fill")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundColor(isTransportActive ? .black : .green)
+                    .frame(width: 40, height: 28)
+                    .background(
+                        isTransportActive
+                            ? Color.green
+                            : Color.green.opacity(0.18)
+                    )
+                    .cornerRadius(5)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 5)
+                            .stroke(Color.green.opacity(0.6), lineWidth: 1)
+                    )
+            }
+            .buttonStyle(PlainButtonStyle())
+            // Not while the chat's input has the keyboard: Space types there.
+            .keyboardShortcut(chatFocus.isFocused ? nil : KeyboardShortcut(.space, modifiers: []))
+            .help("Start / Pause (Spacebar)")
+
+            // Record status indicator / start recording
+            let anyArmed = projectState.tracks.contains { $0.isRecordArmed }
+            Button(action: {
+                DispatchQueue.main.async {
+                    projectState.toggleTransport(recordArmedTracks: true)
+                }
+            }) {
+                Circle()
+                    .fill(audioEngine.isRecording ? Color.red : (anyArmed ? Color.red.opacity(0.8) : Color.white.opacity(0.12)))
+                    .frame(width: 14, height: 14)
+                    .frame(width: 34, height: 28)
+                    .background(Color.white.opacity(0.08))
+                    .cornerRadius(5)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 5)
+                            .stroke(audioEngine.isRecording ? Color.red : Color.clear, lineWidth: 1.5)
+                    )
+            }
+            .buttonStyle(PlainButtonStyle())
+            .help(anyArmed ? "Record Armed Tracks (R)" : "No Tracks Armed for Recording")
+
+            // Fixed from the Record button until stop; an enabled punch
+            // blinks meanwhile while standing by and is lit while
+            // recording inside the range (like the punch range).
+            Button {
+                projectState.setPunchEnabled(!projectState.punchRange.enabled)
+            } label: {
+                let isOn = projectState.punchRange.enabled
+                Blinking(isActive: isOn && audioEngine.isRecordPass && !audioEngine.isPunchRecording) { isLit in
+                    Text("P")
+                        .font(.system(size: 11, weight: .black))
+                        .foregroundColor(isOn ? .black : .red.opacity(0.75))
+                        .frame(width: 34, height: 20)
+                        .background(isOn ? Color.red.opacity(isLit ? 1.0 : 0.35) : Color.white.opacity(0.08))
+                        .cornerRadius(3)
+                }
+            }
+            .buttonStyle(PlainButtonStyle())
+            .disabled(audioEngine.isRecordPass)
+            .help(projectState.punchRange.enabled ? "Disable Punch In/Out" : "Enable Punch In/Out")
+
+            // Rollback recording; a punch recording ignores it (dimmed).
+            Button {
+                projectState.recordRollbackEnabled.toggle()
+            } label: {
+                let isOn = projectState.recordRollbackEnabled
+                HStack(spacing: 1) {
+                    Image(systemName: "arrow.counterclockwise")
+                        .font(.system(size: 9, weight: .black))
+                    Text(verbatim: "\(projectState.recordRollbackBars)")
+                        .font(.system(size: 11, weight: .black))
+                }
+                .foregroundColor(isOn ? .black : .red.opacity(0.75))
+                .frame(width: 34, height: 20)
+                .background(isOn ? Color.red : Color.white.opacity(0.08))
+                .cornerRadius(3)
+                .opacity(isOn && projectState.punchRange.enabled ? 0.45 : 1.0)
+            }
+            .buttonStyle(PlainButtonStyle())
+            .disabled(audioEngine.isPlaying || audioEngine.isRecording)
+            .help(rollbackHelp)
+
+            // MIDI recording: overdub (keep the notes already there) or
+            // replace (remove them in the recorded range).
+            Button {
+                projectState.midiRecordMode = projectState.midiRecordMode == .overdub ? .replace : .overdub
+            } label: {
+                let isReplace = projectState.midiRecordMode == .replace
+                HStack(spacing: 1) {
+                    Image(systemName: "pianokeys")
+                        .font(.system(size: 8, weight: .bold))
+                    Image(systemName: isReplace ? "arrow.left.arrow.right" : "plus")
+                        .font(.system(size: 8, weight: .black))
+                }
+                .foregroundColor(isReplace ? .black : .red.opacity(0.75))
+                .frame(width: 34, height: 20)
+                .background(isReplace ? Color.red : Color.white.opacity(0.08))
+                .cornerRadius(3)
+            }
+            .buttonStyle(PlainButtonStyle())
+            .disabled(audioEngine.isRecording)
+            .help(projectState.midiRecordMode == .replace
+                ? "MIDI Recording: Replace (notes in the recorded range are removed)"
+                : "MIDI Recording: Overdub (notes already there are kept)")
+
+            Toggle(isOn: $audioEngine.metronomeEnabled) {
+                Image(systemName: "metronome")
+                    .font(.system(size: 13, weight: .bold))
+            }
+            .toggleStyle(.button)
+            .tint(audioEngine.metronomeEnabled ? .orange : .white.opacity(0.35))
+            .frame(width: 34, height: 28)
+            .help("Toggle Metronome Click (right-click for click volume)")
+            // Right-click: a fader for the click volume, usable while
+            // playing.
+            .background(RightClickCatcher { isShowingClickVolume = true })
+            .popover(isPresented: $isShowingClickVolume, arrowEdge: .bottom) {
+                ClickVolumeFader(audioEngine: audioEngine)
             }
 
-            // LCD Display: Time & Audio Format (dark glass style)
-            HStack(spacing: 16) {
-                // Time counter
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("TIME")
-                        .font(.system(size: 8, weight: .black))
-                        .foregroundColor(.white.opacity(0.4))
-                    TransportTimeText(
-                        clock: audioEngine.transportClock,
-                        showsBeats: projectState.showsBeats,
-                        bpm: audioEngine.bpm,
-                        meter: audioEngine.meter
-                    )
-                        .font(.system(size: 17, weight: .bold, design: .monospaced))
-                        .foregroundColor(audioEngine.isRecording ? Color.red : Color.cyan)
-                        .lineLimit(1)
-                        .fixedSize(horizontal: true, vertical: false)
-                }
+            Toggle(isOn: tunerVisibility) {
+                Image(systemName: "tuningfork")
+                    .font(.system(size: 13, weight: .bold))
+            }
+            .toggleStyle(.button)
+            .tint(audioEngine.isTunerVisible ? .cyan : .white.opacity(0.35))
+            .frame(width: 34, height: 28)
+            .help("Show/Hide Tuner")
 
+            Button(action: { projectState.saveProjectAndShowConfirmation() }) {
+                Image(systemName: "square.and.arrow.down")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundColor(.cyan.opacity(audioEngine.isPlaying ? 0.35 : 0.9))
+                    .frame(width: 34, height: 28)
+                    .background(Color.white.opacity(0.08))
+                    .cornerRadius(5)
+            }
+            .buttonStyle(PlainButtonStyle())
+            .disabled(audioEngine.isPlaying || audioEngine.isRecording)
+            .help("Save Project")
+
+            Button(action: { projectState.loadProject() }) {
+                Image(systemName: "folder")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundColor(.cyan.opacity(audioEngine.isPlaying ? 0.35 : 0.9))
+                    .frame(width: 34, height: 28)
+                    .background(Color.white.opacity(0.08))
+                    .cornerRadius(5)
+            }
+            .buttonStyle(PlainButtonStyle())
+            .disabled(audioEngine.isPlaying || audioEngine.isRecording)
+            .help("Open Project")
+
+            Button(action: { projectState.snapToGrid.toggle() }) {
+                Image(systemName: projectState.snapToGrid ? "square.grid.3x3.fill" : "square.grid.3x3")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundColor(projectState.snapToGrid ? .black : .white.opacity(0.75))
+                    .frame(width: 34, height: 28)
+                    .background(projectState.snapToGrid ? Color.orange : Color.white.opacity(0.08))
+                    .cornerRadius(5)
+            }
+            .buttonStyle(PlainButtonStyle())
+            .help(projectState.snapToGrid ? "Disable Beat Snap" : "Enable Beat Snap")
+
+            Button(action: { projectState.autoScrollEnabled.toggle() }) {
+                // |-> : the view follows the playhead.
+                HStack(spacing: 1) {
+                    Rectangle()
+                        .frame(width: 2, height: 12)
+                    Image(systemName: "arrow.right")
+                        .font(.system(size: 12, weight: .bold))
+                }
+                .foregroundColor(projectState.autoScrollEnabled ? .black : .white.opacity(0.75))
+                .frame(width: 34, height: 28)
+                .background(projectState.autoScrollEnabled ? Color.orange : Color.white.opacity(0.08))
+                .cornerRadius(5)
+            }
+            .buttonStyle(PlainButtonStyle())
+            .help(projectState.autoScrollEnabled ? "Disable Auto-Scroll" : "Enable Auto-Scroll")
+        }
+    }
+
+    /// LCD Display: Time & Audio Format (dark glass style)
+    private func display(_ layout: TransportBarLayout) -> some View {
+        HStack(spacing: 16) {
+            // Time counter
+            VStack(alignment: .leading, spacing: 2) {
+                Text("TIME")
+                    .font(.system(size: 8, weight: .black))
+                    .foregroundColor(.white.opacity(0.4))
+                TransportTimeText(
+                    clock: audioEngine.transportClock,
+                    showsBeats: projectState.showsBeats,
+                    bpm: audioEngine.bpm,
+                    meter: audioEngine.meter
+                )
+                    .font(.system(size: 17, weight: .bold, design: .monospaced))
+                    .foregroundColor(audioEngine.isRecording ? Color.red : Color.cyan)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+            }
+
+            if layout.shows(.tempo) {
                 Divider()
                     .frame(height: 24)
                     .background(Color.white.opacity(0.15))
@@ -364,14 +412,19 @@ public struct TransportBarView: View {
                     }
                 }
 
+            }
+
+            if layout.shows(.meter) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("METER")
                         .font(.system(size: 8, weight: .black))
                         .foregroundColor(.white.opacity(0.4))
                     TimeSignaturePicker(audioEngine: audioEngine)
                 }
+            }
 
-                // Format & Sample Rate Badge
+            // Format & Sample Rate Badge
+            if layout.shows(.format) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("FORMAT")
                         .font(.system(size: 8, weight: .black))
@@ -390,157 +443,230 @@ public struct TransportBarView: View {
                             .cornerRadius(3)
                     }
                 }
-
             }
-            .frame(height: 38, alignment: .leading)
-            .layoutPriority(1)
-            .fixedSize(horizontal: true, vertical: true)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 4)
-            .background(Color(red: 0.10, green: 0.11, blue: 0.13))
-            .cornerRadius(6)
-            .overlay(
-                RoundedRectangle(cornerRadius: 6)
-                    .stroke(Color.white.opacity(0.12), lineWidth: 0.5)
-            )
-
-            Spacer()
-
-            // Zoom Controls
-            HStack(spacing: 2) {
-                Button(action: { projectState.zoomOut() }) {
-                    Image(systemName: "minus.magnifyingglass")
-                        .font(.system(size: 11))
-                        .foregroundColor(.white.opacity(0.7))
-                        .frame(width: 24, height: 24)
-                        .background(Color.white.opacity(0.08))
-                        .cornerRadius(4)
-                }
-                .buttonStyle(PlainButtonStyle())
-
-                Button(action: { projectState.zoomIn() }) {
-                    Image(systemName: "plus.magnifyingglass")
-                        .font(.system(size: 11))
-                        .foregroundColor(.white.opacity(0.7))
-                        .frame(width: 24, height: 24)
-                        .background(Color.white.opacity(0.08))
-                        .cornerRadius(4)
-                }
-                .buttonStyle(PlainButtonStyle())
-            }
-
-            HStack(spacing: 5) {
-                Image(systemName: "timeline.selection")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundColor(.white.opacity(0.6))
-                // Logarithmic, so each step zooms by the same ratio.
-                Slider(
-                    value: Binding(
-                        get: { log2(Double(projectState.pixelsPerSecond)) },
-                        set: { projectState.setPixelsPerSecond(CGFloat(pow(2.0, $0))) }
-                    ),
-                    in: log2(Double(ProjectState.minimumPixelsPerSecond))...log2(Double(ProjectState.maximumPixelsPerSecond))
-                )
-                .frame(width: 90)
-                .accentColor(.cyan)
-                Text("\(Int(projectState.pixelsPerSecond))")
-                    .font(.system(size: 9, weight: .bold, design: .monospaced))
-                    .foregroundColor(.white.opacity(0.7))
-                    .frame(width: 28, alignment: .trailing)
-                    .help("Timeline pixels per second")
-            }
-
-            HStack(spacing: 4) {
-                Image(systemName: "rectangle.split.3x1")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundColor(.white.opacity(0.6))
-                Slider(
-                    value: Binding(
-                        get: { projectState.trackHeightScale },
-                        set: { projectState.zoomTrackHeightAroundCurrentTrack($0) }
-                    ),
-                    in: ProjectState.minimumTrackHeightScale...ProjectState.maximumTrackHeightScale
-                )
-                    .frame(width: 70)
-                    .accentColor(.yellow)
-                    // Double-click: back to the smallest height that still
-                    // shows the track buttons.
-                    .background(DoubleClickMonitor {
-                        projectState.zoomTrackHeightAroundCurrentTrack(ProjectState.controlsTrackHeightScale)
-                    })
-                    .help("Double-click: smallest height with buttons")
-                Text("×\(String(format: "%.1f", projectState.trackHeightScale))")
-                    .font(.system(size: 9, weight: .bold, design: .monospaced))
-                    .foregroundColor(.white.opacity(0.7))
-                    .frame(width: 28, alignment: .trailing)
-                    .help("All track heights")
-
-                Image(systemName: "waveform.path.ecg")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundColor(.white.opacity(0.6))
-                Slider(
-                    value: Binding(
-                        get: { log2(Double(projectState.waveformScalePreview.target ?? projectState.waveformVerticalScale)) },
-                        set: { projectState.previewWaveformVerticalScale(CGFloat(pow(2.0, $0))) }
-                    ),
-                    in: 0.0...log2(Double(ProjectState.maximumWaveformVerticalScale))
-                )
-                .frame(width: 70)
-                .accentColor(.orange)
-                PreviewValueText(preview: projectState.waveformScalePreview, value: projectState.waveformVerticalScale) {
-                    "×\(String(format: $0 < 10.0 ? "%.1f" : "%.0f", $0))"
-                }
-                    .font(.system(size: 9, weight: .bold, design: .monospaced))
-                    .foregroundColor(.white.opacity(0.7))
-                    .frame(width: 30, alignment: .trailing)
-                    .help("Waveform vertical scale")
-            }
-
-            ControlLampView(controlCenter: ControlCenter.shared, activity: ControlCenter.shared.activity)
-
-            Button(action: {
-                projectState.showsBeats.toggle()
-            }) {
-                Image(systemName: projectState.showsBeats ? "music.note.list" : "clock")
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundColor(projectState.showsBeats ? .orange : .cyan)
-                    .frame(width: 34, height: 24)
-                    .background(Color.white.opacity(0.08))
-                    .cornerRadius(4)
-            }
-            .buttonStyle(PlainButtonStyle())
-            .help(projectState.showsBeats ? "Show Time Ruler" : "Show Bars and Beats Ruler")
-
-            ChatButtonView(chat: ChatCenter.shared)
-
         }
+        .frame(height: 38, alignment: .leading)
+        .layoutPriority(1)
+        .fixedSize(horizontal: true, vertical: true)
         .padding(.horizontal, 14)
-        .padding(.vertical, 8)
-        // When the window is narrower than the bar, pin it to the left and
-        // cut off the right end, so the transport buttons stay visible
-        // (by default the overflow is centred, clipping both ends).
-        // minWidth 0: without it the frame grows to the bar's full width.
-        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-        .clipped()
-        .background(Color(red: 0.16, green: 0.17, blue: 0.20))
+        .padding(.vertical, 4)
+        .background(Color(red: 0.10, green: 0.11, blue: 0.13))
+        .cornerRadius(6)
         .overlay(
-            Rectangle()
-                .stroke(Color.white.opacity(0.08), lineWidth: 0.5)
+            RoundedRectangle(cornerRadius: 6)
+                .stroke(Color.white.opacity(0.12), lineWidth: 0.5)
         )
-        .zIndex(2)
-        .sheet(isPresented: $showingBufferSettings) {
-            BufferSettingsView(
-                deviceManager: projectState.deviceManager,
-                audioEngine: audioEngine,
-                projectState: projectState,
-                onAudioDevicesChanged: {
-                    // Let the sheet close before the modal alert appears.
-                    DispatchQueue.main.async {
-                        projectState.promptRestartForAudioSettings()
+    }
+
+    /// Zoom, track height, waveform scale, the AI lamp, the ruler switch and
+    /// the chat, at the right end.
+    private func viewControls(_ layout: TransportBarLayout) -> some View {
+        HStack(spacing: TransportBarLayout.spacing) {
+            // Zoom Controls
+            if layout.shows(.zoomButtons) {
+                HStack(spacing: 2) {
+                    Button(action: { projectState.zoomOut() }) {
+                        Image(systemName: "minus.magnifyingglass")
+                            .font(.system(size: 11))
+                            .foregroundColor(.white.opacity(0.7))
+                            .frame(width: 24, height: 24)
+                            .background(Color.white.opacity(0.08))
+                            .cornerRadius(4)
+                    }
+                    .buttonStyle(PlainButtonStyle())
+
+                    Button(action: { projectState.zoomIn() }) {
+                        Image(systemName: "plus.magnifyingglass")
+                            .font(.system(size: 11))
+                            .foregroundColor(.white.opacity(0.7))
+                            .frame(width: 24, height: 24)
+                            .background(Color.white.opacity(0.08))
+                            .cornerRadius(4)
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                }
+            }
+
+            if layout.shows(.zoomSlider) {
+                HStack(spacing: 5) {
+                    Image(systemName: "timeline.selection")
+                        .font(.system(size: 10, weight: .semibold))
+                        .frame(width: TransportBarLayout.iconWidth)
+                        .foregroundColor(.white.opacity(0.6))
+                    // Logarithmic, so each step zooms by the same ratio.
+                    Slider(
+                        value: Binding(
+                            get: { log2(Double(projectState.pixelsPerSecond)) },
+                            set: { projectState.setPixelsPerSecond(CGFloat(pow(2.0, $0))) }
+                        ),
+                        in: log2(Double(ProjectState.minimumPixelsPerSecond))...log2(Double(ProjectState.maximumPixelsPerSecond))
+                    )
+                    .frame(width: layout.zoomLength)
+                    .accentColor(.cyan)
+                    Text("\(Int(projectState.pixelsPerSecond))")
+                        .font(.system(size: 9, weight: .bold, design: .monospaced))
+                        .foregroundColor(.white.opacity(0.7))
+                        .frame(width: 28, alignment: .trailing)
+                        .help("Timeline pixels per second")
+                }
+            }
+
+            if layout.shows(.heightSlider) {
+                HStack(spacing: 4) {
+                    Image(systemName: "rectangle.split.3x1")
+                        .font(.system(size: 10, weight: .semibold))
+                        .frame(width: TransportBarLayout.iconWidth)
+                        .foregroundColor(.white.opacity(0.6))
+                    Slider(
+                        value: Binding(
+                            get: { projectState.trackHeightScale },
+                            set: { projectState.zoomTrackHeightAroundCurrentTrack($0) }
+                        ),
+                        in: ProjectState.minimumTrackHeightScale...ProjectState.maximumTrackHeightScale
+                    )
+                        .frame(width: layout.otherLength)
+                        .accentColor(.yellow)
+                        // Double-click: back to the smallest height that still
+                        // shows the track buttons.
+                        .background(DoubleClickMonitor {
+                            projectState.zoomTrackHeightAroundCurrentTrack(ProjectState.controlsTrackHeightScale)
+                        })
+                        .help("Double-click: smallest height with buttons")
+                    Text("×\(String(format: "%.1f", projectState.trackHeightScale))")
+                        .font(.system(size: 9, weight: .bold, design: .monospaced))
+                        .foregroundColor(.white.opacity(0.7))
+                        .frame(width: 28, alignment: .trailing)
+                        .help("All track heights")
+
+                    if layout.shows(.waveformSlider) {
+                        Image(systemName: "waveform.path.ecg")
+                            .font(.system(size: 10, weight: .semibold))
+                            .frame(width: TransportBarLayout.iconWidth)
+                            .foregroundColor(.white.opacity(0.6))
+                        Slider(
+                            value: Binding(
+                                get: { log2(Double(projectState.waveformScalePreview.target ?? projectState.waveformVerticalScale)) },
+                                set: { projectState.previewWaveformVerticalScale(CGFloat(pow(2.0, $0))) }
+                            ),
+                            in: 0.0...log2(Double(ProjectState.maximumWaveformVerticalScale))
+                        )
+                        .frame(width: layout.otherLength)
+                        .accentColor(.orange)
+                        PreviewValueText(preview: projectState.waveformScalePreview, value: projectState.waveformVerticalScale) {
+                            "×\(String(format: $0 < 10.0 ? "%.1f" : "%.0f", $0))"
+                        }
+                            .font(.system(size: 9, weight: .bold, design: .monospaced))
+                            .foregroundColor(.white.opacity(0.7))
+                            .frame(width: 30, alignment: .trailing)
+                            .help("Waveform vertical scale")
                     }
                 }
-            )
+            }
+
+            if layout.shows(.lamp) {
+                ControlLampView(controlCenter: controlCenter, activity: controlCenter.activity)
+            }
+
+            if layout.shows(.rulerSwitch) {
+                Button(action: {
+                    projectState.showsBeats.toggle()
+                }) {
+                    Image(systemName: projectState.showsBeats ? "music.note.list" : "clock")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundColor(projectState.showsBeats ? .orange : .cyan)
+                        .frame(width: 34, height: 24)
+                        .background(Color.white.opacity(0.08))
+                        .cornerRadius(4)
+                }
+                .buttonStyle(PlainButtonStyle())
+                .help(projectState.showsBeats ? "Show Time Ruler" : "Show Bars and Beats Ruler")
+            }
+
+            ChatButtonView(chat: ChatCenter.shared)
         }
+    }
+}
+
+/// What the bar shows at a width. In a narrow window the sliders get shorter,
+/// then the parts go away one by one (in the order of `Part`), so that the chat
+/// button at the right end always stays. The Windows version has the same rules.
+struct TransportBarLayout {
+    /// In the order they are hidden.
+    enum Part: Int, CaseIterable {
+        case waveformSlider, heightSlider, zoomSlider, format, meter, zoomButtons, rulerSwitch, lamp, tempo
+    }
+
+    static let height: CGFloat = 62
+    static let margin: CGFloat = 14
+    static let spacing: CGFloat = 12
+    static let iconWidth: CGFloat = 14
+    private static let fullZoomLength: CGFloat = 90
+    private static let fullOtherLength: CGFloat = 70
+    private static let shortestLength: CGFloat = 40
+    /// 14 buttons of 34 and the play button of 40, 4 apart.
+    private static let buttonsWidth: CGFloat = 14 * 34 + 40 + 14 * 4
+    private static let timeWidth = textWidth("00:00:00.000", size: 17, weight: .bold)
+    private static let beatsWidth = textWidth("0000:00", size: 17, weight: .bold)
+    private static let formatWidth = textWidth("24-bit WAV", size: 11, weight: .semibold) + 6
+        + NSAttributedString(string: "192 kHz", attributes: [.font: NSFont.systemFont(ofSize: 10, weight: .bold)]).size().width + 8
+    private static let tempoWidth: CGFloat = 38 + 3 + 25
+    /// Two values of two digits, and the slash.
+    private static let meterWidth: CGFloat = 50
+
+    private let visible: Set<Part>
+    let zoomLength: CGFloat
+    let otherLength: CGFloat
+    /// Between the buttons, the display and the right side.
+    let gap: CGFloat
+    let trailingMargin: CGFloat
+
+    func shows(_ part: Part) -> Bool { visible.contains(part) }
+
+    init(width: CGFloat, showsBeats: Bool, hasLamp: Bool) {
+        var visible = Set(Part.allCases)
+        if !hasLamp { visible.remove(.lamp) }
+
+        // Room left over beside the shortest sliders.
+        func spare(_ visible: Set<Part>) -> CGFloat {
+            func part(_ part: Part, _ width: CGFloat) -> CGFloat { visible.contains(part) ? width : 0 }
+            let display = 28 + (showsBeats ? Self.beatsWidth : Self.timeWidth)
+                + part(.tempo, 16 + 1 + 16 + Self.tempoWidth)
+                + part(.meter, 16 + Self.meterWidth)
+                + part(.format, 16 + Self.formatWidth)
+            let right = part(.zoomButtons, 24 + 2 + 24 + Self.spacing)
+                + part(.zoomSlider, Self.iconWidth + 5 + Self.shortestLength + 5 + 28 + Self.spacing)
+                + part(.heightSlider, Self.iconWidth + 4 + Self.shortestLength + 4 + 28 + Self.spacing)
+                + part(.waveformSlider, 4 + Self.iconWidth + 4 + Self.shortestLength + 4 + 30)
+                + part(.lamp, 28 + Self.spacing)
+                + part(.rulerSwitch, 34 + Self.spacing)
+                + 34
+            return width - 2 * Self.margin - 2 * Self.spacing - Self.buttonsWidth - display - right
+        }
+
+        for part in Part.allCases where spare(visible) < 0 {
+            visible.remove(part)
+        }
+        self.visible = visible
+
+        // The room is shared in proportion to the sliders' full lengths.
+        let room = spare(visible)
+        let otherCount = CGFloat((visible.contains(.heightSlider) ? 1 : 0) + (visible.contains(.waveformSlider) ? 1 : 0))
+        let stretch = (visible.contains(.zoomSlider) ? Self.fullZoomLength - Self.shortestLength : 0)
+            + otherCount * (Self.fullOtherLength - Self.shortestLength)
+        let share = stretch > 0 ? min(1, max(0, room / stretch)) : 0
+        zoomLength = (Self.shortestLength + share * (Self.fullZoomLength - Self.shortestLength)).rounded(.down)
+        otherLength = (Self.shortestLength + share * (Self.fullOtherLength - Self.shortestLength)).rounded(.down)
+
+        // At the smallest window width the chat button takes some of the
+        // space around the display and at the right end.
+        let missing = max(0, -room)
+        gap = max(4, Self.spacing - missing / 3)
+        trailingMargin = max(4, Self.margin - missing / 3)
+    }
+
+    private static func textWidth(_ text: String, size: CGFloat, weight: NSFont.Weight) -> CGFloat {
+        let font = NSFont.monospacedSystemFont(ofSize: size, weight: weight)
+        return NSAttributedString(string: text, attributes: [.font: font]).size().width.rounded(.up)
     }
 }
 
