@@ -103,6 +103,87 @@ extension ProjectState {
         audioEngine.updatePlayedClips(of: parent)
     }
 
+    // MARK: Copying to the track
+
+    /// Whether the selected range lies in `take` and has anything to hear.
+    public func canCopyToTrack(from take: AudioTrack) -> Bool {
+        guard !audioEngine.isRecording, take.kind == .take,
+              let selection = timeSelection, selection.trackIDs == [take.id],
+              selection.end - selection.start >= 0.02 else { return false }
+        return take.clips.contains {
+            !$0.isMuted && $0.startTime < selection.end && $0.startTime + $0.duration > selection.start
+        }
+    }
+
+    /// Copies the selected range of `take` to its track as one new clip on
+    /// top of the clips there. The clip is independent of the take.
+    public func copySelectedRangeToTrack(from take: AudioTrack) {
+        guard canCopyToTrack(from: take), let selection = timeSelection,
+              let parent = parentTrack(ofTake: take) else { return }
+        let clip: AudioClip
+        do {
+            clip = try Self.makeClip(
+                from: take, start: selection.start, end: selection.end,
+                rate: audioEngine.hardwareSampleRate,
+                directory: audioEngine.recordingsDirectory,
+                name: recordingName(for: take)
+            )
+        } catch {
+            let alert = NSAlert()
+            alert.alertStyle = .warning
+            alert.messageText = String(localized: "The range could not be copied to the track.")
+            alert.informativeText = error.localizedDescription
+            alert.runModal()
+            return
+        }
+        beginClipEdit()
+        parent.restoreClip(clip)
+        endClipEdit()
+        audioEngine.syncAfterClipEdit(tracks, fxChannels: fxChannels)
+    }
+
+    /// A clip that sounds like the range of `take`. An unedited part of one
+    /// clip plays from the same file; anything else (gain, fades, overlaps,
+    /// gaps) is written to a new file in `directory`.
+    static func makeClip(
+        from take: AudioTrack, start: Double, end: Double, rate: Double, directory: URL, name: String
+    ) throws -> AudioClip {
+        // Playback leaves missing files out; a copy without them would not
+        // be what the take holds.
+        let spans = ClipLayering.spans(for: take.clips)
+        for clip in take.clips where !clip.isMuted && clip.isFileMissing {
+            let isHeard = ClipLayering.segments(spans, clip: clip.id).contains {
+                $0.kind != .hidden && $0.start < end && $0.end > start
+            }
+            if isHeard {
+                throw CocoaError(.fileReadNoSuchFile, userInfo: [NSFilePathErrorKey: clip.fileURL.path])
+            }
+        }
+
+        let plan = TrackPlaybackPlan.make(for: take)
+        let fileURL: URL
+        let sourceStartTime: Double
+        if let source = plan.untouchedClip(from: start, to: end, tolerance: 0.5 / rate) {
+            fileURL = source.fileURL
+            sourceStartTime = source.sourceStartTime + (start - source.startTime)
+        } else {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            fileURL = RecordingFileName.nextURL(
+                in: directory, stem: "Copy_" + RecordingFileName.cleanTrackName(name))
+            do {
+                try plan.write(from: start, to: end, rate: rate, destination: fileURL)
+            } catch {
+                try? FileManager.default.removeItem(at: fileURL)
+                throw error
+            }
+            sourceStartTime = 0
+        }
+        let clip = AudioClip(startTime: start, fileURL: fileURL)
+        clip.loadMetadata()
+        clip.setTrim(startTime: start, sourceStartTime: sourceStartTime, duration: end - start)
+        return clip
+    }
+
     // MARK: Adding and deleting
 
     /// The number of the next take: after the highest one, or once 99 is

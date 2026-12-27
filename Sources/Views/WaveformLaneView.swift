@@ -244,7 +244,7 @@ public struct WaveformLaneView: View {
         if let selection = projectState.timeSelection,
            selection.trackIDs.contains(track.id),
            time >= selection.start, time <= selection.end {
-            return LaneMenu.editMenu(projectState)
+            return LaneMenu.editMenu(projectState, take: track.kind == .take ? track : nil)
         }
         if let clip = clip(atX: x) {
             projectState.selectForMenu(trackId: track.id, clipId: clip.id)
@@ -280,9 +280,17 @@ public struct WaveformLaneView: View {
 @MainActor
 private enum LaneMenu {
     /// Clipboard commands, plus the range commands when a range is selected.
-    static func editMenu(_ projectState: ProjectState) -> NSMenu {
+    /// In a take's range, copying it to the track comes first.
+    static func editMenu(_ projectState: ProjectState, take: AudioTrack? = nil) -> NSMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
+        if let take {
+            menu.addItem(ClosureMenuItem(String(localized: "Copy to Track"), symbol: "arrow.up",
+                                         enabled: projectState.canCopyToTrack(from: take)) {
+                projectState.copySelectedRangeToTrack(from: take)
+            })
+            menu.addItem(.separator())
+        }
         addEditItems(to: menu, projectState)
         return menu
     }

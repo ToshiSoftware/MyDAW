@@ -524,3 +524,6 @@ Your version: %@","最新のバージョン: %@
 532,トラックヘッダ（ツールチップ）,Arm a take's R to record,録音するテイクの R を押してください,Arm a take's R to record,録音するテイクの R を押してください,V5.2,Sources/Views/TrackHeaderView.swift
 533,テイクヘッダ（ツールチップ）,Record into This Take,このテイクに録音する,Record into This Take,このテイクに録音する,V5.2,Sources/Views/TakeHeaderView.swift
 534,テイクヘッダ（ツールチップ）,Play This Take Instead of the Track,トラックの代わりにこのテイクを再生する,Play This Take Instead of the Track,トラックの代わりにこのテイクを再生する,V5.2,Sources/Views/TakeHeaderView.swift
+535,テイクの範囲・右クリックメニュー,Copy to Track,トラックへコピー,Copy to Track,トラックへコピー,V5.2,Sources/Views/WaveformLaneView.swift
+536,テイクヘッダ（ツールチップ）,Copy the Selected Range to the Track,選択範囲をトラックへコピー,Copy the Selected Range to the Track,選択範囲をトラックへコピー,V5.2,Sources/Views/TakeHeaderView.swift
+537,テイク・エラー表示,The range could not be copied to the track.,選択範囲をトラックへコピーできませんでした。,The range could not be copied to the track.,選択範囲をトラックへコピーできませんでした。,V5.2,Sources/Models/ProjectState+Takes.swift

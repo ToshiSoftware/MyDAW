@@ -34,6 +34,48 @@ struct TrackPlaybackPlan: @unchecked Sendable {
 
     var clips: [Clip] = []
 
+    /// Mixes the clips' audio from output-rate frame `blockStart` on into
+    /// `left` and `right`, which are cleared first. Playback and the audio
+    /// copied from a take are both made here, so they sound the same.
+    fileprivate func mix(
+        from blockStart: Int64,
+        count frameCount: Int,
+        rate: Double,
+        left outLeft: UnsafeMutablePointer<Float>,
+        right outRight: UnsafeMutablePointer<Float>,
+        scratchLeft: UnsafeMutablePointer<Float>,
+        scratchRight: UnsafeMutablePointer<Float>,
+        reader: (URL) -> ClipReader?
+    ) {
+        outLeft.update(repeating: 0, count: frameCount)
+        outRight.update(repeating: 0, count: frameCount)
+        let blockEnd = blockStart + Int64(frameCount)
+        func frame(_ seconds: Double) -> Int64 { Int64(saturating: (seconds * rate).rounded()) }
+
+        for clip in clips {
+            let offset = frame(clip.sourceStartTime - clip.startTime)
+            for piece in clip.pieces {
+                let start = max(frame(piece.start), blockStart)
+                let end = min(frame(piece.end), blockEnd)
+                guard end > start else { continue }
+                let count = Int(end - start)
+                guard let reader = reader(clip.fileURL) else { continue }
+                let filled = reader.read(from: start + offset, count: count, left: scratchLeft, right: scratchRight)
+                let destination = Int(start - blockStart)
+                for index in 0..<filled {
+                    let gain: Double
+                    if piece.isShaped, let envelope = clip.envelope {
+                        gain = clip.gain * envelope.gain(at: Double(start + Int64(index)) / rate)
+                    } else {
+                        gain = clip.gain
+                    }
+                    outLeft[destination + index] += scratchLeft[index] * Float(gain)
+                    outRight[destination + index] += scratchRight[index] * Float(gain)
+                }
+            }
+        }
+    }
+
     /// The track's unmuted clips (its soloed take's, if any) whose files exist, with the parts covered
     /// by upper clips left out (see `ClipLayering`).
     @MainActor
@@ -57,6 +99,77 @@ struct TrackPlaybackPlan: @unchecked Sendable {
             ))
         }
         return TrackPlaybackPlan(clips: clips)
+    }
+}
+
+extension TrackPlaybackPlan {
+    /// The clip that alone fills the range and plays untouched there (no
+    /// fade, gain or overlap); its file can be used as it is.
+    func untouchedClip(from start: Double, to end: Double, tolerance: Double) -> Clip? {
+        let heard = clips.flatMap { clip in
+            clip.pieces.filter { $0.end > start + tolerance && $0.start < end - tolerance }.map { (clip, $0) }
+        }
+        guard heard.count == 1, let (clip, piece) = heard.first,
+              !piece.isShaped, clip.gain == 1,
+              piece.start <= start + tolerance, piece.end >= end - tolerance else { return nil }
+        return clip
+    }
+
+    /// Writes what the range sounds like to a new 32-bit float WAV at `rate`,
+    /// silence included; mono when every file heard in it is mono.
+    func write(from start: Double, to end: Double, rate: Double, destination: URL) throws {
+        let first = Int64(saturating: (start * rate).rounded())
+        // One frame more than the range, so that rounding never leaves the
+        // file shorter than the clip that uses it.
+        let last = Int64(saturating: (end * rate).rounded()) + 1
+        let blockFrames = TrackRenderer.blockFrames
+
+        // Opened beforehand: playback skips a file it cannot read, but here
+        // that would leave silence in the new file unnoticed.
+        var readers: [URL: ClipReader] = [:]
+        for clip in clips where clip.pieces.contains(where: { $0.end > start && $0.start < end }) {
+            guard readers[clip.fileURL] == nil else { continue }
+            guard let reader = ClipReader(url: clip.fileURL, outputRate: rate, capacity: blockFrames) else {
+                throw CocoaError(.fileReadUnknown, userInfo: [NSFilePathErrorKey: clip.fileURL.path])
+            }
+            readers[clip.fileURL] = reader
+        }
+        let channelCount: AVAudioChannelCount = readers.values.allSatisfy { $0.channelCount == 1 } ? 1 : 2
+
+        let output = try AVAudioFile(
+            forWriting: destination,
+            settings: [
+                AVFormatIDKey: kAudioFormatLinearPCM,
+                AVSampleRateKey: rate,
+                AVNumberOfChannelsKey: channelCount,
+                AVLinearPCMBitDepthKey: 32,
+                AVLinearPCMIsFloatKey: true,
+                AVLinearPCMIsBigEndianKey: false,
+                AVLinearPCMIsNonInterleaved: false
+            ],
+            commonFormat: .pcmFormatFloat32,
+            interleaved: false
+        )
+        let stereo = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 2)!
+        guard let buffer = AVAudioPCMBuffer(pcmFormat: output.processingFormat, frameCapacity: AVAudioFrameCount(blockFrames)),
+              let mixed = AVAudioPCMBuffer(pcmFormat: stereo, frameCapacity: AVAudioFrameCount(blockFrames)),
+              let scratch = AVAudioPCMBuffer(pcmFormat: stereo, frameCapacity: AVAudioFrameCount(blockFrames)),
+              let out = buffer.floatChannelData, let mix = mixed.floatChannelData,
+              let spare = scratch.floatChannelData else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        var position = first
+        while position < last {
+            let count = Int(min(Int64(blockFrames), last - position))
+            self.mix(from: position, count: count, rate: rate, left: mix[0], right: mix[1],
+                     scratchLeft: spare[0], scratchRight: spare[1]) { readers[$0] }
+            for channel in 0..<Int(channelCount) {
+                out[channel].update(from: mix[channel], count: count)
+            }
+            buffer.frameLength = AVAudioFrameCount(count)
+            try output.write(from: buffer)
+            position += Int64(count)
+        }
     }
 }
 
@@ -397,37 +510,12 @@ final class TrackRenderer: @unchecked Sendable {
         memoryFence()
 
         let base = slot * Self.blockFrames
-        let outLeft = left + base
-        let outRight = right + base
-        outLeft.update(repeating: 0, count: Self.blockFrames)
-        outRight.update(repeating: 0, count: Self.blockFrames)
-        let blockStart = block << Self.blockShift
-        let blockEnd = blockStart + Int64(Self.blockFrames)
-        let rate = sampleRate
-        func frame(_ seconds: Double) -> Int64 { Int64(saturating: (seconds * rate).rounded()) }
-
-        for clip in plan.clips {
-            let offset = frame(clip.sourceStartTime - clip.startTime)
-            for piece in clip.pieces {
-                let start = max(frame(piece.start), blockStart)
-                let end = min(frame(piece.end), blockEnd)
-                guard end > start else { continue }
-                let count = Int(end - start)
-                guard let reader = reader(for: clip.fileURL) else { continue }
-                reader.lastUsed = blockCounter
-                let filled = reader.read(from: start + offset, count: count, left: scratchLeft, right: scratchRight)
-                let destination = Int(start - blockStart)
-                for index in 0..<filled {
-                    let gain: Double
-                    if piece.isShaped, let envelope = clip.envelope {
-                        gain = clip.gain * envelope.gain(at: Double(start + Int64(index)) / rate)
-                    } else {
-                        gain = clip.gain
-                    }
-                    outLeft[destination + index] += scratchLeft[index] * Float(gain)
-                    outRight[destination + index] += scratchRight[index] * Float(gain)
-                }
-            }
+        plan.mix(from: block << Self.blockShift, count: Self.blockFrames, rate: sampleRate,
+                 left: left + base, right: right + base,
+                 scratchLeft: scratchLeft, scratchRight: scratchRight) { url in
+            let reader = reader(for: url)
+            reader?.lastUsed = blockCounter
+            return reader
         }
 
         memoryFence()
@@ -447,8 +535,9 @@ final class TrackRenderer: @unchecked Sendable {
 
 /// Reads an audio file as stereo at the output rate, converting the rate
 /// when the file has another one. Used by one streamer thread only.
-private final class ClipReader {
+fileprivate final class ClipReader {
     private let file: AVAudioFile
+    var channelCount: AVAudioChannelCount { file.processingFormat.channelCount }
     private let outputRate: Double
     private let inputBuffer: AVAudioPCMBuffer
     private let converter: AVAudioConverter?

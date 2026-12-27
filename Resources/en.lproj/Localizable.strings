@@ -536,3 +536,6 @@
 "Arm a take's R to record" = "Arm a take's R to record";
 "Record into This Take" = "Record into This Take";
 "Play This Take Instead of the Track" = "Play This Take Instead of the Track";
+"Copy to Track" = "Copy to Track";
+"Copy the Selected Range to the Track" = "Copy the Selected Range to the Track";
+"The range could not be copied to the track." = "The range could not be copied to the track.";

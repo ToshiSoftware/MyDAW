@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The header of a take, below its track and indented like a track in a
-/// folder: colour, number, R, S and delete button in one line, so all of it shows
+/// folder: colour, number, R, S, copy (↑) and delete button in one line, so all of it shows
 /// at the smallest row height. What a take has no control for is its track's.
 struct TakeHeaderView: View {
     /// Track height zoom: observed so this view follows it.
@@ -27,6 +27,7 @@ struct TakeHeaderView: View {
 
     var body: some View {
         let canDelete = projectState.canDeleteTake(take)
+        let canCopy = projectState.canCopyToTrack(from: take)
         let isRecordLocked = projectState.audioEngine.isRecordingLocked
         HStack(spacing: 0) {
             Rectangle()
@@ -55,6 +56,18 @@ struct TakeHeaderView: View {
                 }
                 .buttonStyle(PlainButtonStyle())
                 .trackRowHelp("Play This Take Instead of the Track")
+
+                Button(action: { projectState.copySelectedRangeToTrack(from: take) }) {
+                    Image(systemName: "arrow.up")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundColor(.white.opacity(canCopy ? 0.9 : 0.25))
+                        .frame(width: 20, height: 18)
+                        .background(Color.white.opacity(canCopy ? 0.2 : 0.08))
+                        .cornerRadius(3)
+                }
+                .buttonStyle(PlainButtonStyle())
+                .disabled(!canCopy)
+                .trackRowHelp("Copy the Selected Range to the Track")
 
                 Spacer()
 

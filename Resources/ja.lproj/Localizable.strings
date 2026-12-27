@@ -536,3 +536,6 @@
 "Arm a take's R to record" = "録音するテイクの R を押してください";
 "Record into This Take" = "このテイクに録音する";
 "Play This Take Instead of the Track" = "トラックの代わりにこのテイクを再生する";
+"Copy to Track" = "トラックへコピー";
+"Copy the Selected Range to the Track" = "選択範囲をトラックへコピー";
+"The range could not be copied to the track." = "選択範囲をトラックへコピーできませんでした。";
