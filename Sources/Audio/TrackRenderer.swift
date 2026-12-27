@@ -34,11 +34,11 @@ struct TrackPlaybackPlan: @unchecked Sendable {
 
     var clips: [Clip] = []
 
-    /// The track's unmuted clips whose files exist, with the parts covered
+    /// The track's unmuted clips (its soloed take's, if any) whose files exist, with the parts covered
     /// by upper clips left out (see `ClipLayering`).
     @MainActor
     static func make(for track: AudioTrack) -> TrackPlaybackPlan {
-        let loaded = track.clips.filter { !$0.isFileMissing }
+        let loaded = track.playedClips.filter { !$0.isFileMissing }
         let spans = ClipLayering.spans(for: loaded)
         var clips: [Clip] = []
         for clip in loaded where !clip.isMuted {

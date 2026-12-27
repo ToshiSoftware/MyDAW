@@ -31,7 +31,8 @@ public struct WaveformLaneView: View {
         ZStack(alignment: .leading) {
             // Background lane, tinted red while the track is armed.
             Rectangle()
-                .fill(track.isRecordArmed
+                // Not a track in take mode: its armed take is.
+                .fill(track.isRecordArmed && !track.hasTakes
                     ? Color(red: 0.20, green: 0.09, blue: 0.10)
                     : Color(red: 0.10, green: 0.11, blue: 0.13))
                 .frame(width: timelineWidth, height: rowHeight)
@@ -101,11 +102,12 @@ public struct WaveformLaneView: View {
                     }
                 }
                 .frame(width: timelineWidth, height: rowHeight, alignment: .topLeading)
-            } else if track.kind == .audio && !track.hasTakes || track.kind == .instrument {
+            } else if track.kind == .audio && !track.hasTakes || track.kind == .instrument
+                        || track.kind == .take && track.isRecordArmed {
                 // Empty lane placeholder
                 HStack {
                     Spacer()
-                    if track.isAudioRecordArmed {
+                    if track.isAudioRecordArmed || track.kind == .take {
                         HStack(spacing: 6) {
                             Circle()
                                 .fill(Color.red)

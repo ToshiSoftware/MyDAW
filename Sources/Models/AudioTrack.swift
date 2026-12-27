@@ -61,6 +61,32 @@ public final class AudioTrack: Identifiable, ObservableObject {
     @Published public internal(set) var hasTakes = false
     /// Its takes' rows are shown in the arranger.
     @Published public internal(set) var areTakesShown = false
+    /// The take whose R is on: recording on this track goes to it. The
+    /// track's own `isRecordArmed` is on along with it, so input, monitoring
+    /// and capture work as on any armed track.
+    @Published public private(set) var armedTake: AudioTrack?
+    /// The take whose S is on: it plays instead of the track's clips.
+    @Published public private(set) var soloedTake: AudioTrack?
+    /// The clips this track plays.
+    public var playedClips: [AudioClip] { soloedTake?.clips ?? clips }
+    /// Where a recording on this track puts its clip.
+    public var recordingTarget: AudioTrack { armedTake ?? self }
+
+    /// Turns on R of `take` alone among this track's takes (nil: of none).
+    func setArmedTake(_ take: AudioTrack?) {
+        armedTake?.isRecordArmed = false
+        armedTake = take
+        take?.isRecordArmed = true
+        isRecordArmed = take != nil
+    }
+
+    /// Turns on S of `take` alone among this track's takes (nil: of none).
+    /// The track's own S has nothing to do with it.
+    func setSoloedTake(_ take: AudioTrack?) {
+        soloedTake?.isSoloed = false
+        soloedTake = take
+        take?.isSoloed = true
+    }
     /// A take's colour and channel mode follow its track's.
     private weak var followedParent: AudioTrack?
     private var parentObservers: [AnyCancellable] = []

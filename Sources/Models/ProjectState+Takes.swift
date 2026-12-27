@@ -54,7 +54,7 @@ extension ProjectState {
         takes[0].replaceClips(track.clips)
         track.replaceClips([])
         // Recording goes to a take from now on.
-        track.isRecordArmed = false
+        track.setArmedTake(nil)
         track.areTakesShown = true
         insertTakes(takes, of: track)
         selectedTrackId = track.id
@@ -64,8 +64,8 @@ extension ProjectState {
         audioEngine.syncTracks(tracks, fxChannels: fxChannels)
     }
 
-    /// Shows or hides the track's takes. Hidden takes keep their clips but
-    /// let go of their selection, since edits never reach hidden rows.
+    /// Shows or hides the track's takes. Hidden takes keep their clips and R
+    /// but let go of their selection and S (see `releaseSelection`).
     public func toggleTakesShown(of track: AudioTrack) {
         guard track.hasTakes else { return }
         // The arranger draws from this object, not from the track.
@@ -75,6 +75,32 @@ extension ProjectState {
         let hidden = takes(of: track)
         releaseSelection(ofHidden: hidden)
         if hidden.contains(where: { $0.id == selectedTrackId }) { selectedTrackId = track.id }
+    }
+
+    // MARK: R and S
+
+    /// R of a take: turns it on instead of any other take's, or off.
+    public func toggleRecordArm(forTake take: AudioTrack) {
+        guard !audioEngine.isRecordingLocked, let parent = parentTrack(ofTake: take) else { return }
+        parent.setArmedTake(parent.armedTake === take ? nil : take)
+        audioEngine.syncTracks(tracks, fxChannels: fxChannels)
+    }
+
+    /// S of a take: the take plays instead of the track, through the
+    /// track's plug-ins and fader. Works while playing.
+    public func toggleSolo(forTake take: AudioTrack) {
+        guard let parent = parentTrack(ofTake: take) else { return }
+        parent.setSoloedTake(parent.soloedTake === take ? nil : take)
+        audioEngine.updatePlayedClips(of: parent)
+    }
+
+    /// After a recording: S of the recorded take goes on, so that playing
+    /// back is what was just recorded. Not for a hidden take, whose S could
+    /// not be seen.
+    func soloRecordedTake(_ take: AudioTrack) {
+        guard isTrackVisible(take), let parent = parentTrack(ofTake: take), parent.soloedTake !== take else { return }
+        parent.setSoloedTake(take)
+        audioEngine.updatePlayedClips(of: parent)
     }
 
     // MARK: Adding and deleting
@@ -119,7 +145,9 @@ extension ProjectState {
 
     func deleteTake(_ take: AudioTrack) {
         guard canDeleteTake(take), let parent = parentTrack(ofTake: take) else { return }
+        // Its S goes off here too.
         releaseSelection(ofHidden: [take])
+        if parent.armedTake === take { parent.setArmedTake(nil) }
         rows.removeAll { $0.id == take.id }
         if selectedTrackId == take.id { selectedTrackId = parent.id }
         audioEngine.syncTracks(tracks, fxChannels: fxChannels)
@@ -141,6 +169,17 @@ extension ProjectState {
     }
 
     // MARK: Opening a project
+
+    /// Turns the saved take's R on. A track whose saved take is not there
+    /// (or was not saved, by MyDAW 5.1 or earlier) is not armed: recording
+    /// never goes to a track in take mode itself.
+    func restoreArmedTakes(from documents: [TrackDocument]) {
+        let numbers = Dictionary(documents.map { ($0.id, $0.armedTakeNumber) }, uniquingKeysWith: { first, _ in first })
+        for track in tracks where track.hasTakes {
+            let number = numbers[track.id] ?? nil
+            track.setArmedTake(number.flatMap { number in takes(of: track).first { $0.takeNumber == number } })
+        }
+    }
 
     /// Which of a project's tracks are takes, by index, with their numbers.
     ///

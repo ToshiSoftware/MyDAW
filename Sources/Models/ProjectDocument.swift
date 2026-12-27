@@ -234,9 +234,11 @@ public struct TrackDocument: Codable {
     public let volumeAutomation: [VolumeAutomationPoint]
     /// An audio track's takes are shown (absent before version 8).
     public let areTakesShown: Bool
+    /// The number of its take whose R is on (nil: none).
+    public let armedTakeNumber: Int?
 
     private enum CodingKeys: String, CodingKey {
-        case areTakesShown
+        case areTakesShown, armedTakeNumber
         case id, kind, name, channelMode, inputChannelIndex, isRecordArmed, isMuted, isSoloed, isInputMonitoring
         case volume, pan, trackHeight, color, folderID, selectedClipId, clips, plugins, fxSends
         case instrument, midiClips, parentTrackID, outputBus, outputDestinationID, areOutputChannelsHidden
@@ -270,11 +272,13 @@ public struct TrackDocument: Codable {
         areOutputChannelsHidden: Bool = false,
         isVolumeAutomationEnabled: Bool = false,
         volumeAutomation: [VolumeAutomationPoint] = [],
-        areTakesShown: Bool = false
+        areTakesShown: Bool = false,
+        armedTakeNumber: Int? = nil
     ) {
         self.isVolumeAutomationEnabled = isVolumeAutomationEnabled
         self.volumeAutomation = volumeAutomation
         self.areTakesShown = areTakesShown
+        self.armedTakeNumber = armedTakeNumber
         self.areOutputChannelsHidden = areOutputChannelsHidden
         self.outputDestinationID = outputDestinationID
         self.parentTrackID = parentTrackID
@@ -334,6 +338,7 @@ public struct TrackDocument: Codable {
         volumeAutomation = (try values.decodeIfPresent([VolumeAutomationPoint].self, forKey: .volumeAutomation) ?? [])
             .sorted { $0.time < $1.time }
         areTakesShown = try values.decodeIfPresent(Bool.self, forKey: .areTakesShown) ?? false
+        armedTakeNumber = try values.decodeIfPresent(Int.self, forKey: .armedTakeNumber)
     }
 }
 

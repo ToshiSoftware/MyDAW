@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The header of a take, below its track and indented like a track in a
-/// folder: colour, number and delete button in one line, so all of it shows
+/// folder: colour, number, R, S and delete button in one line, so all of it shows
 /// at the smallest row height. What a take has no control for is its track's.
 struct TakeHeaderView: View {
     /// Track height zoom: observed so this view follows it.
@@ -11,20 +11,23 @@ struct TakeHeaderView: View {
     @ObservedObject var trackSelection: TrackSelection
     /// Draws the header again when the transport starts or stops.
     let isTransportRunning: Bool
+    let isRecording: Bool
 
     @State private var resizeStartHeight: CGFloat?
 
-    init(take: AudioTrack, projectState: ProjectState, isTransportRunning: Bool) {
+    init(take: AudioTrack, projectState: ProjectState, isTransportRunning: Bool, isRecording: Bool) {
         self.take = take
         self.projectState = projectState
         self.trackSelection = projectState.trackSelection
         self.isTransportRunning = isTransportRunning
+        self.isRecording = isRecording
     }
 
     private var isSelected: Bool { trackSelection.currentTrackID == take.id }
 
     var body: some View {
         let canDelete = projectState.canDeleteTake(take)
+        let isRecordLocked = projectState.audioEngine.isRecordingLocked
         HStack(spacing: 0) {
             Rectangle()
                 .fill(take.color.opacity(0.6))
@@ -38,6 +41,20 @@ struct TakeHeaderView: View {
                     .background(isSelected ? Color.white : Color.clear)
                     .cornerRadius(3)
                     .padding(.horizontal, -4)
+
+                Button(action: { projectState.toggleRecordArm(forTake: take) }) {
+                    RecordArmLabel(isArmed: take.isRecordArmed, isRecording: isRecording && take.isRecordArmed)
+                }
+                .buttonStyle(PlainButtonStyle())
+                .disabled(isRecordLocked)
+                .opacity(isRecordLocked && !take.isRecordArmed ? 0.5 : 1.0)
+                .trackRowHelp("Record into This Take")
+
+                Button(action: { projectState.toggleSolo(forTake: take) }) {
+                    HeaderToggleLabel(title: "S", isOn: take.isSoloed, color: .yellow)
+                }
+                .buttonStyle(PlainButtonStyle())
+                .trackRowHelp("Play This Take Instead of the Track")
 
                 Spacer()
 
@@ -60,9 +77,10 @@ struct TakeHeaderView: View {
             height: TrackHeaderView.rowHeight(for: take) * projectState.trackHeightScale
         )
         .clipped()
-        .background(isSelected
-            ? Color(red: 0.18, green: 0.20, blue: 0.24)
-            : Color(red: 0.11, green: 0.12, blue: 0.14))
+        // Tinted red while armed, as in `TrackHeaderView`.
+        .background(take.isRecordArmed
+            ? (isSelected ? Color(red: 0.30, green: 0.15, blue: 0.17) : Color(red: 0.24, green: 0.11, blue: 0.12))
+            : (isSelected ? Color(red: 0.18, green: 0.20, blue: 0.24) : Color(red: 0.11, green: 0.12, blue: 0.14)))
         .overlay(
             Rectangle()
                 .stroke(Color.white.opacity(0.08), lineWidth: 0.5)

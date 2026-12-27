@@ -134,7 +134,14 @@ extension ProjectState {
         releaseSelection(ofHidden: tracks.filter { !isTrackVisible($0) })
     }
 
+    /// Edits never reach a hidden row, so it lets go of its selected clips.
+    /// A hidden take also lets go of its S, which could not be seen.
     func releaseSelection(ofHidden hiddenTracks: [AudioTrack]) {
+        for take in hiddenTracks where take.kind == .take {
+            guard let parent = parentTrack(ofTake: take), parent.soloedTake === take else { continue }
+            parent.setSoloedTake(nil)
+            audioEngine.updatePlayedClips(of: parent)
+        }
         for track in hiddenTracks where !track.selectedClipIDs.isEmpty {
             track.selectedClipIDs = []
         }
@@ -257,6 +264,7 @@ extension ProjectState {
             copy.trackHeight = take.trackHeight
             copy.folderID = trackCopy.folderID
             copy.replaceClips(take.clips.map { $0.duplicate(at: $0.startTime) })
+            if track.armedTake === take { trackCopy.setArmedTake(copy) }
             return copy
         }
     }

@@ -28,7 +28,7 @@ struct Blinking<Content: View>: View {
 
 /// The R button face: blinking red while armed and standing by, lit red
 /// while this track records.
-private struct RecordArmLabel: View {
+struct RecordArmLabel: View {
     let isArmed: Bool
     let isRecording: Bool
 
@@ -209,7 +209,9 @@ public struct TrackHeaderView: View {
                     .disabled(isRecordLocked || track.hasTakes)
                     // An armed track keeps its red light while it records.
                     .opacity((isRecordLocked || track.hasTakes) && !track.isRecordArmed ? 0.5 : 1.0)
-                    .trackRowHelp(track.isRecordArmed ? "Recording Mode (Armed)" : "Playback Mode (Click to Arm Record)")
+                    .trackRowHelp(track.hasTakes
+                        ? "Arm a take's R to record"
+                        : (track.isRecordArmed ? "Recording Mode (Armed)" : "Playback Mode (Click to Arm Record)"))
 
                     // Mute [M]
                     Button(action: {

@@ -456,6 +456,9 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
     /// Called right before a recording adds its takes to the tracks, so the
     /// project can keep the clips as they were for undo.
     public var onRecordingWillAddTakes: (@MainActor () -> Void)?
+    /// Called with a take (of a track in take mode) once a recording into it
+    /// is finalized and left a clip there.
+    public var onTakeRecorded: (@MainActor (AudioTrack) -> Void)?
 
     /// True while `clipID` is a take being recorded: from the record start
     /// (also before a punch-in) until its file is finalized after the stop.
@@ -2658,7 +2661,13 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
     /// The clip's `isMuted` is already set; its track's renderer takes the
     /// new plan (a muted clip also stops masking the clips under it).
     public func setClipMuted(_ clipID: UUID, muted: Bool) {
-        guard let track = syncedTracks.first(where: { $0.clips.contains { $0.id == clipID } }) else { return }
+        guard let track = syncedTracks.first(where: { $0.playedClips.contains { $0.id == clipID } }) else { return }
+        updatePlayedClips(of: track)
+    }
+
+    /// After a take's S was turned on or off: the track's renderer takes the
+    /// other clips, also while playing.
+    public func updatePlayedClips(of track: AudioTrack) {
         trackRenderers[track.id]?.setPlan(TrackPlaybackPlan.make(for: track))
     }
 
@@ -5261,18 +5270,20 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
             onRecordingWillAddTakes?()
         }
         for track in armedTracks {
+            // The armed take of a track in take mode, else the track itself.
+            let target = track.recordingTarget
             do {
                 let writer = try AudioDiskWriter(
                     destinationDirectory: recordingsDirectory,
                     trackId: track.id,
-                    trackName: track.name,
+                    trackName: target === track ? track.name : "\(track.name) \(target.name)",
                     sampleRate: recordSampleRate,
                     channelCount: track.channelMode.channelCount,
                     is24Bit: true
                 )
                 activeWriters[track.id] = writer
                 let compensatedStartTime = max(0.0, currentTime - recordingPlacementCompensation)
-                activeClips[track.id] = track.addClip(
+                activeClips[track.id] = target.addClip(
                     startTime: compensatedStartTime,
                     fileURL: writer.fileURL,
                     sampleRate: recordSampleRate
@@ -5489,13 +5500,16 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
                 if let savedURL = await writer.finalize() {
                     if let self,
                        let track = tracks.first(where: { $0.id == trackId }) {
+                        // R is locked until this is done, so the target is
+                        // still the one recorded into.
+                        let target = track.recordingTarget
                         if let clip = self.activeClips[trackId], clip.fileURL == savedURL {
                             clip.loadMetadata()
                             if let punchTrim {
-                                Self.trimToPunchRange(clip, in: track, punchTrim)
+                                Self.trimToPunchRange(clip, in: target, punchTrim)
                             }
                             if let songEndCut,
-                               track.clips.contains(where: { $0 === clip }),
+                               target.clips.contains(where: { $0 === clip }),
                                clip.startTime + clip.duration > songEndCut,
                                songEndCut - clip.startTime >= 0.02 {
                                 clip.setTrim(
@@ -5503,6 +5517,10 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
                                     sourceStartTime: clip.sourceStartTime,
                                     duration: songEndCut - clip.startTime
                                 )
+                            }
+                            // Not when stopped before the punch-in.
+                            if target !== track, target.clips.contains(where: { $0 === clip }) {
+                                self.onTakeRecorded?(target)
                             }
                         }
                     }

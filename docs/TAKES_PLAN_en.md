@@ -17,7 +17,8 @@ Written: 2026-12-27. Target version: V5.2 (tentative). Modelled on Pro Tools pla
 
 - R on a track in take mode cannot be pressed. Only one take's R is on at a time, the last one pressed, and recording goes to that take. The track's R is lit red while a take is armed.
 - Only one take's S is on at a time. While it is on, that take plays instead of the track, through the track's plug-ins and fader. It is independent of the track's S. A muted track stays silent.
-- S is released when the takes are hidden, also by closing the track's folder. It is not saved, and it is not turned on automatically after recording.
+- S is released when the takes are hidden, also by closing the track's folder. It is not saved.
+- When a recording ends, S of the recorded take goes on by itself (not while the takes are hidden).
 - Exports contain what is heard, so a take whose S is on is exported.
 
 ### 1.3 Range selection and copying to the track
@@ -47,8 +48,8 @@ Written: 2026-12-27. Target version: V5.2 (tentative). Modelled on Pro Tools pla
 
 | Stage | Content | To check | Status |
 |---|---|---|---|
-| 1 | Data, saving, turning take mode on, rows, show/hide, add/delete | Reopening, folders, duplicating, files saved by 5.1 | Implemented, awaiting check |
-| 2 | R and S on takes, recording and playback | Recording position, punch-in, switching S while playing | – |
+| 1 | Data, saving, turning take mode on, rows, show/hide, add/delete | Reopening, folders, duplicating, files saved by 5.1 | Done |
+| 2 | R and S on takes, recording and playback | Recording position, punch-in, switching S while playing | Done |
 | 3 | Upper/lower halves, range selection, inverted display | Low rows, zoom speed | – |
 | 4 | Copy to Track | Take and track sound the same, undo | – |
 | 5 | AI control, manual, release notes, analysis docs | Track numbers in AI control | – |
@@ -57,4 +58,6 @@ The Windows version is ported once the Mac version has settled.
 
 ## 4. Progress
 
-- 2026-12-27: plan decided; stage 1 implemented. In stage 1 a track in take mode cannot record and takes cannot be heard (stage 2).
+- 2026-12-27: plan decided; stage 1 implemented and confirmed by the user.
+- 2026-12-27: stage 2 implemented. The track holds `armedTake` and `soloedTake`; playback uses `playedClips` and recording `recordingTarget`. The armed take is saved by number (`armedTakeNumber`), S is not saved. Recordings are named "Track name_01_…".
+- 2026-12-27: S now goes on after recording (decided with the user: a new recording could not be heard on playback, which was confusing).

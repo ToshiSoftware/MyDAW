@@ -379,13 +379,13 @@ public final class ProjectState: ObservableObject {
     }
 
     /// Where the last clip ends, audio or MIDI (the export's default end).
-    /// Takes do not count: what they hold is not in the mix.
+    /// Takes do not count unless their S is on: only then are they in the mix.
     public var audioContentEndTime: Double {
         let bpm = audioEngine.bpm
         return max(
             tracks
                 .filter { $0.kind != .take }
-                .flatMap { $0.clips }
+                .flatMap { $0.playedClips }
                 .map { $0.startTime + $0.duration }
                 .max() ?? 0.0,
             tracks
@@ -573,6 +573,9 @@ public final class ProjectState: ObservableObject {
         // (their files stay in Recordings).
         self.audioEngine.midiRecordMode = midiRecordMode
         self.pianoRoll.project = self
+        self.audioEngine.onTakeRecorded = { [weak self] take in
+            self?.soloRecordedTake(take)
+        }
         self.audioEngine.onRecordingWillAddTakes = { [weak self] in
             self?.recordClipEdit()
         }
@@ -831,7 +834,7 @@ public final class ProjectState: ObservableObject {
 
                     // Append live waveform points if recording
                     if let channelPoints = liveChannelWaveforms[track.id], !channelPoints.isEmpty {
-                        track.appendLiveChannelPeaks(channelPoints)
+                        track.recordingTarget.appendLiveChannelPeaks(channelPoints)
                     }
                 }
             }
@@ -1757,13 +1760,14 @@ public final class ProjectState: ObservableObject {
                     kind: track.kind,
                     // MyDAW 5.1 and earlier show a take as an audio track:
                     // named after its track and muted, so that the takes
-                    // do not all play there at once.
+                    // do not all play there at once. Its R is saved with
+                    // its track, its S not at all.
                     name: recordingName(for: track),
                     channelMode: track.channelMode,
                     inputChannelIndex: track.inputChannelIndex,
-                    isRecordArmed: track.isRecordArmed,
+                    isRecordArmed: track.isRecordArmed && track.kind != .take,
                     isMuted: track.isMuted || track.kind == .take,
-                    isSoloed: track.isSoloed,
+                    isSoloed: track.isSoloed && track.kind != .take,
                     isInputMonitoring: track.isInputMonitoring,
                     volume: track.volume,
                     pan: track.pan,
@@ -1797,7 +1801,8 @@ public final class ProjectState: ObservableObject {
                     areOutputChannelsHidden: track.areOutputChannelsHidden,
                     isVolumeAutomationEnabled: track.isVolumeAutomationEnabled,
                     volumeAutomation: track.volumeAutomation,
-                    areTakesShown: track.areTakesShown
+                    areTakesShown: track.areTakesShown,
+                    armedTakeNumber: track.armedTake?.takeNumber
                 )
             },
             folders: rows.enumerated().compactMap { position, row in
@@ -2247,6 +2252,7 @@ public final class ProjectState: ObservableObject {
                 )
             }
             rows = restoredRows
+            restoreArmedTakes(from: document.tracks)
             applyFolderStates()
             fxChannels = document.fxChannels.map {
                 FXChannel(

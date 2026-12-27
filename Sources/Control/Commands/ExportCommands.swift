@@ -129,7 +129,7 @@ enum ExportCommands {
                 confirmation: { _ in "Recording starts at once and writes new takes on the armed tracks." }
             ) { context in
                 let state = context.state
-                let armed = state.tracks.filter(\.isRecordArmed)
+                let armed = state.tracks.filter { $0.isRecordArmed && $0.kind != .take }
                 guard !armed.isEmpty else {
                     throw ControlError(.invalidParams, "No track is armed for recording.", hint: "Arm one with track.set_record_arm.")
                 }

@@ -755,7 +755,8 @@ public struct ArrangerView: View {
                                     TakeHeaderView(
                                         take: take,
                                         projectState: projectState,
-                                        isTransportRunning: audioEngine.isPlaying || audioEngine.isRecording
+                                        isTransportRunning: audioEngine.isPlaying || audioEngine.isRecording,
+                                        isRecording: audioEngine.isRecording
                                     )
                                     .background(LaneMenuMonitor { _ in headerMenu(for: row) })
                                     .modifier(reorderLift(for: row, moving: movingIDs, color: take.color))
