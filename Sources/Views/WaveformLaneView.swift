@@ -126,6 +126,12 @@ public struct WaveformLaneView: View {
                 .frame(width: timelineWidth, height: rowHeight)
             }
 
+            if track.kind == .take {
+                TakeRangeArea(take: track, projectState: projectState)
+                    .frame(width: timelineWidth, height: rowHeight / 2.0)
+                    .offset(y: rowHeight / 4.0)
+            }
+
             if track.isVolumeAutomationEnabled {
                 VolumeAutomationOverlay(
                     owner: track,
@@ -138,6 +144,7 @@ public struct WaveformLaneView: View {
         .frame(width: timelineWidth, height: rowHeight)
         // Clips have their own gestures; these fire only on empty lane space.
         .contentShape(Rectangle())
+        .modifier(TakeLaneCursor(isTake: track.kind == .take, rowHeight: rowHeight))
         .gesture(timeSelectionGesture)
         // Double-click on empty space of an instrument lane: a new MIDI clip.
         // Only there: next to a double tap, a single tap waits for the
@@ -1149,7 +1156,7 @@ private struct AudioClipView: View {
                     curveHandle
                         .offset(
                             x: fadeWidth / 2.0 - 10.0,
-                            y: max(20.0, height) * CGFloat(1.0 - fadeInCurve.midpointGain) - 10.0
+                            y: curveHandleY(fadeInCurve) - 10.0
                         )
                         .gesture(curveGesture(atStart: true, resolved: fadeInCurve))
                         .simultaneousGesture(TapGesture(count: 2).onEnded { resetCurve(atStart: true) })
@@ -1161,7 +1168,7 @@ private struct AudioClipView: View {
                     curveHandle
                         .offset(
                             x: -fadeWidth / 2.0 + 10.0,
-                            y: max(20.0, height) * CGFloat(1.0 - fadeOutCurve.midpointGain) - 10.0
+                            y: curveHandleY(fadeOutCurve) - 10.0
                         )
                         .gesture(curveGesture(atStart: false, resolved: fadeOutCurve))
                         .simultaneousGesture(TapGesture(count: 2).onEnded { resetCurve(atStart: false) })
@@ -1191,7 +1198,7 @@ private struct AudioClipView: View {
                     EditValueTooltip(text: Self.formatCurve(curve))
                         .offset(
                             x: handleX + 12.0,
-                            y: max(20.0, height) * CGFloat(1.0 - curve.midpointGain) - 8.0
+                            y: curveHandleY(curve) - 8.0
                         )
                 }
             }
@@ -1372,8 +1379,15 @@ private struct AudioClipView: View {
         }
     }
 
+    /// Middle of a curve handle. In a take it stays in the upper half, off
+    /// the fade line when the curve is low: the lower half selects ranges.
+    private func curveHandleY(_ curve: FadeCurve) -> CGFloat {
+        let y = max(20.0, height) * CGFloat(1.0 - curve.midpointGain)
+        return track.kind == .take ? min(y, max(0.0, height / 2.0 - 8.0)) : y
+    }
+
     /// Not drawn: the clip's own edge is the handle, and the pointer turns
-    /// into a resize arrow over it.
+    /// into a resize arrow over it. Upper half only in a take.
     private func trimHandle(cursor: HandleCursor) -> some View {
         Color.clear
             .frame(width: 10)
@@ -1381,7 +1395,8 @@ private struct AudioClipView: View {
             .contentShape(Rectangle())
             .hoverCursor(cursor)
             // Its top is left to the fade dots, which reach over it there.
-            .background(TrimCursorTracker(cursor: cursor).padding(.top, 8))
+            .background(TrimCursorTracker(cursor: cursor, resetsOnExit: track.kind != .take).padding(.top, 8))
+            .padding(.bottom, track.kind == .take ? height / 2.0 : 0.0)
     }
 
     private var gainHandle: some View {
@@ -1700,8 +1715,75 @@ private struct EditValueTooltip: View {
 }
 
 
+/// The lower half of a take's lane, over its clips: dragging selects a time
+/// range in this take, a click clears the selection. The upper half keeps the
+/// clip editing.
+private struct TakeRangeArea: View {
+    @ObservedObject var take: AudioTrack
+    let projectState: ProjectState
+
+    var body: some View {
+        Rectangle()
+            .fill(Color.black.opacity(0.12))
+            .overlay(alignment: .top) {
+                Rectangle()
+                    .fill(Color.white.opacity(0.18))
+                    .frame(height: 0.5)
+            }
+            .contentShape(Rectangle())
+            .hoverCursor(.iBeam)
+            .gesture(
+                DragGesture(minimumDistance: 3, coordinateSpace: .named("timelineScroll"))
+                    .onChanged { value in
+                        let pps = projectState.pixelsPerSecond
+                        if projectState.timeSelectionAnchor == nil {
+                            projectState.beginTimeSelection(
+                                atTime: Double(value.startLocation.x / pps),
+                                timelineY: value.startLocation.y
+                            )
+                        }
+                        projectState.updateTimeSelection(
+                            toTime: Double(value.location.x / pps),
+                            timelineY: value.startLocation.y
+                        )
+                    }
+                    .onEnded { _ in projectState.endTimeSelection() }
+            )
+            .onTapGesture {
+                projectState.clearSelection()
+                projectState.selectedTrackId = take.id
+            }
+    }
+}
+
+/// An open hand over the upper half of a take's lane, where clips are moved.
+/// The handles and the lower half show their own pointers over it.
+private struct TakeLaneCursor: ViewModifier {
+    let isTake: Bool
+    let rowHeight: CGFloat
+
+    func body(content: Content) -> some View {
+        if !isTake {
+            content
+        } else if #available(macOS 15.0, *) {
+            content.pointerStyle(.grabIdle)
+        } else {
+            content.onContinuousHover { phase in
+                switch phase {
+                case .active(let location):
+                    // Only over the plain arrow, not over a handle's pointer.
+                    if location.y < rowHeight / 2.0, NSCursor.current == .arrow { NSCursor.openHand.set() }
+                case .ended: NSCursor.arrow.set()
+                }
+            }
+        }
+    }
+}
+
 /// Pointer shape shown while the pointer is over a handle.
 private enum HandleCursor {
+    /// Time range selection.
+    case iBeam
     /// Clip start: the arrow points right only.
     case resizeRight
     /// Clip end: the arrow points left only.
@@ -1720,6 +1802,7 @@ private enum HandleCursor {
             return .resizeLeft
         case .resizeUpDown: return .resizeUpDown
         case .pointingHand: return .pointingHand
+        case .iBeam: return .iBeam
         }
     }
 }
@@ -1751,6 +1834,7 @@ private struct HoverCursor: ViewModifier {
         case .resizeLeft: return .columnResize(directions: .leading)
         case .resizeUpDown: return .rowResize
         case .pointingHand: return .link
+        case .iBeam: return .horizontalText
         }
     }
 }
@@ -1760,19 +1844,24 @@ private struct HoverCursor: ViewModifier {
 /// tracks the pointer in any window state and takes no clicks.
 private struct TrimCursorTracker: NSViewRepresentable {
     let cursor: HandleCursor
+    /// Off in a take, whose lane has a pointer of its own to go back to.
+    var resetsOnExit = true
 
     func makeNSView(context: Context) -> TrackerView {
         let view = TrackerView()
         view.cursor = cursor.nsCursor
+        view.resetsOnExit = resetsOnExit
         return view
     }
 
     func updateNSView(_ nsView: TrackerView, context: Context) {
         nsView.cursor = cursor.nsCursor
+        nsView.resetsOnExit = resetsOnExit
     }
 
     final class TrackerView: NSView {
         var cursor = NSCursor.arrow
+        var resetsOnExit = true
 
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
@@ -1798,7 +1887,7 @@ private struct TrimCursorTracker: NSViewRepresentable {
         }
 
         override func mouseExited(with event: NSEvent) {
-            if !isButtonDown { NSCursor.arrow.set() }
+            if !isButtonDown && resetsOnExit { NSCursor.arrow.set() }
         }
     }
 }

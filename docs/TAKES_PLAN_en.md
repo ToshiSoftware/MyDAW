@@ -50,7 +50,7 @@ Written: 2026-12-27. Target version: V5.2 (tentative). Modelled on Pro Tools pla
 |---|---|---|---|
 | 1 | Data, saving, turning take mode on, rows, show/hide, add/delete | Reopening, folders, duplicating, files saved by 5.1 | Done |
 | 2 | R and S on takes, recording and playback | Recording position, punch-in, switching S while playing | Done |
-| 3 | Upper/lower halves, range selection, inverted display | Low rows, zoom speed | – |
+| 3 | Upper/lower halves, range selection, inverted display | Low rows, zoom speed | Done |
 | 4 | Copy to Track | Take and track sound the same, undo | – |
 | 5 | AI control, manual, release notes, analysis docs | Track numbers in AI control | – |
 
@@ -61,3 +61,5 @@ The Windows version is ported once the Mac version has settled.
 - 2026-12-27: plan decided; stage 1 implemented and confirmed by the user.
 - 2026-12-27: stage 2 implemented. The track holds `armedTake` and `soloedTake`; playback uses `playedClips` and recording `recordingTarget`. The armed take is saved by number (`armedTakeNumber`), S is not saved. Recordings are named "Track name_01_…".
 - 2026-12-27: S now goes on after recording (decided with the user: a new recording could not be heard on playback, which was confusing).
+- 2026-12-27: stage 3 implemented. `TakeRangeArea` lies over the lower half; the inversion is drawn with difference blending (`.blendMode(.difference)`). A range started in a take stays in it, and one started on a track leaves out the takes in between.
+- 2026-12-27: stage 3 confirmed by the user; the pointer over the upper half is now an open hand.

@@ -581,19 +581,22 @@ public struct ArrangerView: View {
         )
     }
 
-    /// Shaded band over each track in the time selection.
+    /// Shaded band over each track in the time selection; a take's range is
+    /// shown inverted.
     private func timeSelectionHighlight(_ selection: TimeSelection) -> some View {
         let x = CGFloat(selection.start) * projectState.pixelsPerSecond
         let width = max(1.0, CGFloat(selection.end - selection.start) * projectState.pixelsPerSecond)
         let selectedTracks = projectState.visibleTracks.filter { selection.trackIDs.contains($0.id) }
         return ZStack(alignment: .topLeading) {
             ForEach(selectedTracks) { track in
+                let isTake = track.kind == .take
                 Rectangle()
-                    .fill(Color.white.opacity(0.14))
+                    .fill(isTake ? Color(white: 0.9) : Color.white.opacity(0.14))
                     .overlay(
                         Rectangle()
-                            .stroke(Color.white.opacity(0.6), lineWidth: 1)
+                            .stroke(Color.white.opacity(isTake ? 0 : 0.6), lineWidth: 1)
                     )
+                    .blendMode(isTake ? .difference : .normal)
                     .frame(
                         width: width,
                         height: TrackHeaderView.rowHeight(for: track) * projectState.trackHeightScale
