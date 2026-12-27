@@ -224,10 +224,7 @@ public struct MainDAWView: View {
                 case .delete:
                     guard !projectState.audioEngine.isRecording else { return }
                     if !pianoRoll.handle(delete: true), !projectState.deleteSelectedChords() {
-                        // Clips first, as dots over them may be selected too.
-                        if projectState.hasSelection || !projectState.deleteSelectedAutomationPoints() {
-                            projectState.deleteSelectedClip()
-                        }
+                        projectState.deleteSelection()
                     }
                 // Clip commands; the piano roll has none of them, so they do
                 // nothing while it has the keyboard.

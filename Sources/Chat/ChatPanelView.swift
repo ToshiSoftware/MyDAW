@@ -34,8 +34,20 @@ struct ChatOverlayHost: View {
     @ObservedObject var chat: ChatCenter
     /// The layout this host shows the chat in (.overlay or .docked).
     var layout: ChatLayout = .overlay
-    @AppStorage("MyDAW.chatWidth") private var width: Double = 420
+    private static let widthKey = "MyDAW.chatWidth"
+    private static let defaultWidth = 420.0
+    @AppStorage(ChatOverlayHost.widthKey) private var width: Double = ChatOverlayHost.defaultWidth
     @State private var dragStartWidth: Double?
+
+    /// Whether the chat laid over the main window hides the place `x` of a
+    /// content `contentWidth` wide (everywhere below the transport bar).
+    @MainActor
+    static func covers(x: CGFloat, in contentWidth: CGFloat) -> Bool {
+        let chat = ChatCenter.shared
+        guard chat.isVisible, chat.layout == .overlay else { return false }
+        let width = UserDefaults.standard.double(forKey: widthKey)
+        return x >= contentWidth - CGFloat(width > 0 ? width : defaultWidth)
+    }
 
     var body: some View {
         if chat.isVisible, chat.layout == layout {

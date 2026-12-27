@@ -169,7 +169,8 @@ public struct WaveformLaneView: View {
             menu: { x in laneMenu(atX: x) },
             pointMenu: { location in
                 VolumeAutomationMenu.menu(at: location, owner: track, projectState: projectState, rowHeight: rowHeight)
-            }
+            },
+            press: { location, modifiers in releaseTimeSelection(at: location, modifiers: modifiers, rowHeight: rowHeight) }
         ))
         .coordinateSpace(name: "timeline")
         .overlay(
@@ -238,14 +239,27 @@ public struct WaveformLaneView: View {
             }
     }
 
+    /// ⇧-click in the time range lets go of it, the selected dots staying; on
+    /// a dot, ⇧ means the dot. True when the press was used for this.
+    private func releaseTimeSelection(
+        at location: CGPoint, modifiers: NSEvent.ModifierFlags, rowHeight: CGFloat
+    ) -> Bool {
+        guard modifiers.intersection([.shift, .command, .option, .control]) == .shift,
+              projectState.isInTimeSelection(
+                  trackID: track.id, time: Double(location.x / projectState.pixelsPerSecond)),
+              !VolumeAutomationMenu.isOnPoint(
+                  at: location, owner: track, projectState: projectState, rowHeight: rowHeight)
+        else { return false }
+        projectState.timeSelection = nil
+        return true
+    }
+
     /// Menu for a right-click at `x` in this lane: the range menu inside the
     /// time selection; on a clip, the clip menu (the clip is selected first
     /// unless it is already selected); elsewhere the clipboard menu.
     private func laneMenu(atX x: CGFloat) -> NSMenu {
         let time = Double(x / projectState.pixelsPerSecond)
-        if let selection = projectState.timeSelection,
-           selection.trackIDs.contains(track.id),
-           time >= selection.start, time <= selection.end {
+        if projectState.isInTimeSelection(trackID: track.id, time: time) {
             return LaneMenu.editMenu(projectState, take: track.kind == .take ? track : nil)
         }
         if let clip = clip(atX: x) {
@@ -902,22 +916,27 @@ struct LaneMenuMonitor: NSViewRepresentable {
     /// Asked first, with the click's place from the view's top left: a menu
     /// for something at that exact spot.
     var pointMenu: (@MainActor (CGPoint) -> NSMenu?)? = nil
+    /// A left press, before the view's gestures see it: true uses it up.
+    var press: (@MainActor (CGPoint, NSEvent.ModifierFlags) -> Bool)? = nil
 
     func makeNSView(context: Context) -> MonitorView {
         let view = MonitorView()
         view.menuProvider = menu
         view.pointMenuProvider = pointMenu
+        view.pressHandler = press
         return view
     }
 
     func updateNSView(_ nsView: MonitorView, context: Context) {
         nsView.menuProvider = menu
         nsView.pointMenuProvider = pointMenu
+        nsView.pressHandler = press
     }
 
     final class MonitorView: NSView {
         var menuProvider: (@MainActor (CGFloat) -> NSMenu?)?
         var pointMenuProvider: (@MainActor (CGPoint) -> NSMenu?)?
+        var pressHandler: (@MainActor (CGPoint, NSEvent.ModifierFlags) -> Bool)?
         private var monitor: Any?
 
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
@@ -928,20 +947,43 @@ struct LaneMenuMonitor: NSViewRepresentable {
                 removeMonitor()
             } else if monitor == nil {
                 monitor = NSEvent.addLocalMonitorForEvents(matching: [.rightMouseDown, .leftMouseDown]) { [weak self] event in
-                    self?.handle(event) ?? event
+                    guard let self else { return event }
+                    if self.usesPress(event) { return nil }
+                    return self.handle(event) ?? event
                 }
             }
+        }
+
+        /// Whether `pressHandler` used the left press up: the click then goes
+        /// no further.
+        private func usesPress(_ event: NSEvent) -> Bool {
+            guard let pressHandler, event.type == .leftMouseDown,
+                  let window, event.window === window, window.attachedSheet == nil,
+                  let fromTop = shownPoint(of: event),
+                  pressHandler(fromTop, event.modifierFlags) else { return false }
+            // As with any click here, the keys mean the arranger from now on.
+            window.makeFirstResponder(nil)
+            return true
+        }
+
+        /// The event's place from the view's top left; nil outside the part
+        /// shown on screen (scrolled away under the track headers or the
+        /// ruler, or below the chat laid over the arranger).
+        private func shownPoint(of event: NSEvent) -> CGPoint? {
+            if let content = window?.contentView,
+               ChatOverlayHost.covers(x: content.convert(event.locationInWindow, from: nil).x, in: content.bounds.width) {
+                return nil
+            }
+            let point = convert(event.locationInWindow, from: nil)
+            guard visibleRect.contains(point) else { return nil }
+            return CGPoint(x: point.x, y: isFlipped ? point.y : bounds.height - point.y)
         }
 
         private func handle(_ event: NSEvent) -> NSEvent? {
             guard let window, event.window === window, window.attachedSheet == nil else { return event }
             if event.type == .leftMouseDown && !event.modifierFlags.contains(.control) { return event }
-            let point = convert(event.locationInWindow, from: nil)
-            // Only the part shown on screen (not scrolled away under the
-            // track headers or the ruler).
-            guard visibleRect.contains(point) else { return event }
-            let fromTop = CGPoint(x: point.x, y: isFlipped ? point.y : bounds.height - point.y)
-            guard let menu = pointMenuProvider?(fromTop) ?? menuProvider?(point.x) else { return event }
+            guard let fromTop = shownPoint(of: event) else { return event }
+            guard let menu = pointMenuProvider?(fromTop) ?? menuProvider?(fromTop.x) else { return event }
             NSMenu.popUpContextMenu(menu, with: event, for: self)
             return nil
         }

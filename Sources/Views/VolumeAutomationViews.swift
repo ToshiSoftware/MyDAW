@@ -97,7 +97,10 @@ struct VolumeAutomationOverlay<Owner: VolumeAutomationOwner>: View {
         /// On a dot already selected: without a drag, it alone stays so.
         case onSelected
         case selecting
-        /// ⇧ took the dot out of the selection: nothing to drag.
+        /// ⇧ added the dot: a time range stays, also when the dot is dragged.
+        case added
+        /// ⇧ took the dot out of the selection, or did not add it (the
+        /// selected dots are on another line): nothing to drag.
         case deselected
     }
 
@@ -215,7 +218,7 @@ struct VolumeAutomationOverlay<Owner: VolumeAutomationOwner>: View {
                     let wasSelected = selection.ids.contains(point.id)
                     if NSEvent.modifierFlags.contains(.shift) {
                         projectState.selectAutomationPoint(of: owner, id: point.id, toggle: true)
-                        pointPress = wasSelected ? .deselected : .selecting
+                        pointPress = selection.ids.contains(point.id) ? .added : .deselected
                     } else if wasSelected {
                         pointPress = .onSelected
                     } else {
@@ -228,7 +231,7 @@ struct VolumeAutomationOverlay<Owner: VolumeAutomationOwner>: View {
                     guard hypot(value.translation.width, value.translation.height) >= 1 else { return }
                     projectState.beginClipEdit()
                     draggedPointID = point.id
-                    projectState.beginAutomationDrag()
+                    projectState.beginAutomationDrag(keepsTimeSelection: pointPress == .added)
                     pointDragStart = (point.time, point.level)
                 }
                 guard let start = pointDragStart else { return }
@@ -478,6 +481,26 @@ struct MasterAutomationToggle: View {
 
 /// A right-click on a dot: the commands for that dot.
 enum VolumeAutomationMenu {
+    /// Whether `location` in the lane of `owner` is on a dot (the round target
+    /// of `VolumeAutomationOverlay`).
+    @MainActor
+    static func isOnPoint<Owner: VolumeAutomationOwner>(
+        at location: CGPoint,
+        owner: Owner,
+        projectState: ProjectState,
+        rowHeight: CGFloat
+    ) -> Bool {
+        guard owner.isVolumeAutomationEnabled else { return false }
+        let scale = AutomationLaneScale(height: rowHeight)
+        let pixelsPerSecond = projectState.pixelsPerSecond
+        return owner.volumeAutomation.contains { point in
+            hypot(
+                CGFloat(point.time) * pixelsPerSecond - location.x,
+                scale.y(forLevel: point.level) - location.y
+            ) <= 8.5
+        }
+    }
+
     /// The menu for a click at `location` in `owner`'s lane; nil off the dots.
     @MainActor
     static func menu<Owner: VolumeAutomationOwner>(
@@ -508,7 +531,7 @@ enum VolumeAutomationMenu {
         })
         let isRecording = projectState.audioEngine.isRecording
         menu.addItem(ClosureMenuItem(String(localized: "Copy"), symbol: "doc.on.doc", enabled: true, shortcut: .copy) {
-            projectState.copySelectedAutomationPoints()
+            projectState.copySelection()
         })
         menu.addItem(ClosureMenuItem(String(localized: "Paste at Playhead"), symbol: "doc.on.clipboard",
                                      enabled: !isRecording && projectState.canPaste, shortcut: .paste) {

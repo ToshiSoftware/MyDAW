@@ -302,6 +302,7 @@ SMF（Format 0/1、拍単位の分解能）を読み、960 PPQ に直す。`trac
 - `VolumeAutomationAudioUnit`（'vaut'）: フェーダーとは別のゲイン。64 フレームごとに線を読み、間はランプ。停止中は再生位置の値を保つ。曲線が nil なら素通し。
 - トラックではインサートの後、PAN の前（`trackAutomationNodes`）。インストゥルメントの出力チャンネルは親トラックの線に従う（出力が親のフェーダーを通るときを除く）。読む位置は、その点より後に残るレイテンシー分だけ再生位置より先。
 - MASTER では `masterOutputNode` → プラグイン → `masterAutomationNode` → `masterMeterNode`。メーターのタップ（書き出し）に含まれ、クリックと入力モニターも通る。読む位置はマスタープラグインのレイテンシー分だけ再生位置より後。レーンは `ArrangerView` の `MasterAutomationLane`（トラックのスクロール領域の外に固定、[A] が ON の間だけ）。
+- 点の複数選択（`AutomationSelection`、V5.2）は 1 本の線（1 つのトラックか MASTER）の中だけ。`addingAutomationPoints(_:of:to:)` が、選択中の点と別の線の点を加えない。枠と時間の範囲では、ドラッグを始めた側から見て最初に点のあるトラックの点を選ぶ。時間の範囲があるとき、⇧＋クリックは点の上ならその点だけを外す／加え（範囲は残る）、範囲の中の点のない所なら範囲だけを外す（点は残る。`WaveformLaneView.releaseTimeSelection`、`LaneMenuMonitor` の `press` がジェスチャーより先に受け、使ったクリックは先へ流さない。重ねたチャットに隠れた所は `ChatOverlayHost.covers` で除く）。
 - 点は取り消しのスナップショットに含まれる。トラックは `TrackDocument`、MASTER は `ProjectDocument` の `isMasterVolumeAutomationEnabled`、`masterVolumeAutomation` に保存。
 
 ### `AudioEngineManager.swift`

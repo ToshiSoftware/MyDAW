@@ -3,18 +3,20 @@ import AppKit
 /// Copied automation dots, line by line, at the times they were copied from.
 struct AutomationClipboard {
     struct Line {
-        /// Tracks below the top one copied; nil for the master's line.
+        /// Tracks below the top one copied (with clips: counted as theirs);
+        /// nil for the master's line.
         let trackIndex: Int?
         let points: [VolumeAutomationPoint]
     }
-    /// The first dot's time.
+    /// The time that lands on the playhead: the first dot's, or the start of
+    /// the block copied with clips.
     let origin: Double
     let lines: [Line]
 }
 
-/// The selected automation dots (their ids), across the tracks and the
-/// master. An object of its own, observed only by the lines: published on
-/// the project, a click on a dot would rebuild every clip.
+/// The selected automation dots (their ids), all on one line: a track's or
+/// the master's. An object of its own, observed only by the lines: published
+/// on the project, a click on a dot would rebuild every clip.
 @MainActor
 public final class AutomationSelection: ObservableObject {
     @Published public private(set) var ids: Set<UUID> = []
@@ -23,7 +25,7 @@ public final class AutomationSelection: ObservableObject {
     /// The lines as they were when the current drag of dots began.
     var dragStarts: [(owner: any VolumeAutomationOwner, points: [VolumeAutomationPoint])] = []
 
-    /// The dots copied last; nil once clips are copied instead.
+    /// The dots copied last, alone or along with clips.
     var clipboard: AutomationClipboard?
     /// The master's lane was clicked after any track: dots are pasted there.
     @Published public private(set) var isMasterTarget = false
@@ -65,17 +67,42 @@ extension ProjectState {
         automationSelection.set([])
     }
 
+    /// The line the dots `ids` are on; nil when none of them is in view.
+    private func automationOwner(of ids: Set<UUID>) -> (any VolumeAutomationOwner)? {
+        guard !ids.isEmpty else { return nil }
+        return shownAutomationOwners.first { $0.volumeAutomation.contains { ids.contains($0.id) } }
+    }
+
+    /// `ids` with the dots `found` on the line of `owner`. Only dots of one
+    /// line are selected together: while `ids` has dots of another line, it
+    /// stays as it is. Dots no longer in view are dropped.
+    func addingAutomationPoints(_ found: [UUID], of owner: any VolumeAutomationOwner, to ids: Set<UUID>) -> Set<UUID> {
+        guard !found.isEmpty else { return ids }
+        guard let current = automationOwner(of: ids) else { return Set(found) }
+        return current === owner ? ids.union(found) : ids
+    }
+
     /// Selects one dot, or with `toggle` adds it to the selection or takes it
-    /// out. Clips are deselected, so that the keys mean the dots. Its track
-    /// becomes the current one, as with a click on a clip.
+    /// out; a dot on another line than the selected ones is not added (nothing
+    /// changes). Clips are deselected, so that the keys mean the dots (a time
+    /// range stays with `toggle`). Its track becomes the current one, as with
+    /// a click on a clip.
     public func selectAutomationPoint<Owner: VolumeAutomationOwner>(of owner: Owner, id: UUID, toggle: Bool = false) {
-        clearClipSelection()
+        let ids = automationSelection.ids
+        if toggle, let current = automationOwner(of: ids), current !== owner { return }
+        clearClipSelection(keepsTimeSelection: toggle)
         if let track = owner as? AudioTrack {
             selectedTrackId = track.id
         } else {
             automationSelection.setMasterTarget(true)
         }
-        automationSelection.set(toggle ? automationSelection.ids.symmetricDifference([id]) : [id])
+        if !toggle {
+            automationSelection.set([id])
+        } else if ids.contains(id) {
+            automationSelection.set(ids.subtracting([id]))
+        } else {
+            automationSelection.set(addingAutomationPoints([id], of: owner, to: ids))
+        }
     }
 
     func beginAutomationMarquee(additive: Bool) {
@@ -95,13 +122,15 @@ extension ProjectState {
 
     /// Rubber-band selection in the master's lane, which holds only dots.
     func updateMasterAutomationMarquee(_ rect: CGRect, rowHeight: CGFloat) {
-        automationSelection.set(automationSelection.marqueeBase.union(
-            automationPoints(of: audioEngine.masterAutomation, in: rect, rowHeight: rowHeight)))
+        let master = audioEngine.masterAutomation
+        automationSelection.set(addingAutomationPoints(
+            automationPoints(of: master, in: rect, rowHeight: rowHeight),
+            of: master, to: automationSelection.marqueeBase))
     }
 
     /// Starts dragging the selected dots; the caller has begun the edit.
-    func beginAutomationDrag() {
-        clearClipSelection()
+    func beginAutomationDrag(keepsTimeSelection: Bool = false) {
+        clearClipSelection(keepsTimeSelection: keepsTimeSelection)
         let ids = automationSelection.ids
         automationSelection.dragStarts = shownAutomationOwners
             .filter { $0.volumeAutomation.contains { ids.contains($0.id) } }
@@ -140,8 +169,8 @@ extension ProjectState {
 
     // MARK: Copying dots (⌘C / ⌘X / ⌘V)
 
-    /// Whether Copy and Cut mean the selected dots: clips, or audio in the
-    /// time range, go first.
+    /// Whether Copy and Cut mean the selected dots alone: with clips, or audio
+    /// in the time range, the dots are copied along with them.
     var copiesAutomationPoints: Bool {
         guard !automationSelection.ids.isEmpty, !tracks.contains(where: { !$0.selectedClipIDs.isEmpty }),
               !hasMIDISelection else { return false }
@@ -182,6 +211,37 @@ extension ProjectState {
         })
     }
 
+    /// Puts the selected dots on the clipboard along with the clips just
+    /// copied, whose block starts at `origin` on the visible track `topIndex`.
+    func copyAutomationPointsWithClips(origin: Double, topIndex: Int) {
+        automationSelection.clipboard = nil
+        let ids = automationSelection.ids
+        guard let owner = automationOwner(of: ids) else { return }
+        let points = VolumeAutomationScale.copies(of: ids, in: owner.volumeAutomation)
+        guard let first = points.first else { return }
+        // A dot before the first clip, or on a track above it, begins the block.
+        let timeShift = max(0, origin - first.time)
+        var trackShift = 0
+        var trackIndex: Int?
+        if let track = owner as? AudioTrack, let index = visibleTracks.firstIndex(where: { $0 === track }) {
+            trackShift = max(0, topIndex - index)
+            trackIndex = index - (topIndex - trackShift)
+        }
+        if timeShift > 0 || trackShift > 0 {
+            for index in clipboard.indices {
+                clipboard[index].timeOffset += timeShift
+                clipboard[index].trackOffset += trackShift
+            }
+            let tickShift = MIDITiming.ticks(seconds: timeShift, bpm: audioEngine.bpm)
+            for index in midiClipboard.indices {
+                midiClipboard[index].tickOffset += tickShift
+                midiClipboard[index].trackOffset += trackShift
+            }
+        }
+        automationSelection.clipboard = AutomationClipboard(
+            origin: origin - timeShift, lines: [.init(trackIndex: trackIndex, points: points)])
+    }
+
     /// The tracks dots can be pasted on: takes have no line.
     private var automationPasteLanes: [AudioTrack] {
         visibleTracks.filter { $0.kind != .take }
@@ -194,6 +254,22 @@ extension ProjectState {
     private var automationPasteTargets: [(owner: any VolumeAutomationOwner, points: [VolumeAutomationPoint])] {
         guard let lines = automationSelection.clipboard?.lines else { return [] }
         let master = audioEngine.masterAutomation
+        if !clipboard.isEmpty || !midiClipboard.isEmpty {
+            // Along with clips: on the track their part of the block lands on
+            // (a take's line is its track's).
+            let lanes = visibleTracks
+            guard !lanes.isEmpty else { return [] }
+            return lines.compactMap { line in
+                let owner: any VolumeAutomationOwner
+                if let trackIndex = line.trackIndex {
+                    let track = lanes[min(lanes.count - 1, pasteBaseIndex(in: lanes) + trackIndex)]
+                    owner = parentTrack(ofTake: track) ?? track
+                } else {
+                    owner = master
+                }
+                return owner.isVolumeAutomationEnabled ? (owner, line.points) : nil
+            }
+        }
         let lanes = automationPasteLanes
         var currentID = selectedTrackId
         if let take = tracks.first(where: { $0.id == currentID }), let parent = parentTrack(ofTake: take) {
@@ -219,13 +295,21 @@ extension ProjectState {
     /// already in the time they cover are replaced. The new dots become the
     /// selection.
     func pasteAutomationPoints() {
-        guard !audioEngine.isRecording, let origin = automationSelection.clipboard?.origin else { return }
-        let targets = automationPasteTargets
-        guard !targets.isEmpty else { return }
+        guard !audioEngine.isRecording, canPasteAutomationPoints else { return }
+        beginClipEdit()
+        let pastedIDs = insertCopiedAutomationPoints()
+        endClipEdit()
+        clearClipSelection()
+        automationSelection.set(pastedIDs)
+    }
+
+    /// Puts the copied dots on their lines, within the caller's edit. Returns
+    /// the new dots.
+    func insertCopiedAutomationPoints() -> Set<UUID> {
+        guard let origin = automationSelection.clipboard?.origin else { return [] }
         let offset = audioEngine.currentTime - origin
         var pastedIDs: Set<UUID> = []
-        beginClipEdit()
-        for target in targets {
+        for target in automationPasteTargets {
             let points = target.points.map {
                 VolumeAutomationPoint(time: $0.time + offset, level: $0.level, curve: $0.curve)
             }
@@ -234,25 +318,29 @@ extension ProjectState {
                 target.owner.volumeAutomation, replacedBy: points, spacing: Self.minimumPointSpacing)
             updateEngine(for: target.owner)
         }
-        endClipEdit()
-        clearClipSelection()
-        automationSelection.set(pastedIDs)
+        return pastedIDs
     }
 
-    /// Delete key, or a selected dot's menu. False when no dot is selected.
+    /// The dots alone, from a selected dot's menu. False when no dot is selected.
     @discardableResult
     public func deleteSelectedAutomationPoints() -> Bool {
         let ids = automationSelection.ids
         let owners = shownAutomationOwners.filter { $0.volumeAutomation.contains { ids.contains($0.id) } }
         guard !owners.isEmpty else { return false }
         beginClipEdit()
-        for owner in owners {
+        removeSelectedAutomationPoints()
+        endClipEdit()
+        return true
+    }
+
+    /// Takes the selected dots away, within the caller's edit.
+    func removeSelectedAutomationPoints() {
+        let ids = automationSelection.ids
+        for owner in shownAutomationOwners where owner.volumeAutomation.contains(where: { ids.contains($0.id) }) {
             owner.volumeAutomation.removeAll { ids.contains($0.id) }
             updateEngine(for: owner)
         }
-        endClipEdit()
         clearAutomationSelection()
-        return true
     }
 
     private func updateEngine<Owner: VolumeAutomationOwner>(for owner: Owner) {

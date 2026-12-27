@@ -22,8 +22,8 @@ public struct ClipboardClip {
     let fadeInCurve: FadeCurve
     let fadeOutCurve: FadeCurve
     let sourceTakeNumber: Int?
-    let timeOffset: Double
-    let trackOffset: Int
+    var timeOffset: Double
+    var trackOffset: Int
 }
 
 // MARK: - Clip selection, time selection, clipboard and group moves
@@ -38,8 +38,9 @@ extension ProjectState {
     }
 
     public var canPaste: Bool {
-        automationSelection.clipboard != nil ? canPasteAutomationPoints :
-        (!clipboard.isEmpty || !midiClipboard.isEmpty) && !visibleTracks.isEmpty
+        clipboard.isEmpty && midiClipboard.isEmpty
+            ? automationSelection.clipboard != nil && canPasteAutomationPoints
+            : !visibleTracks.isEmpty
     }
 
     /// Adds the clip to the selection, or removes it if already selected.
@@ -70,8 +71,9 @@ extension ProjectState {
     }
 
     /// Clips and the time range only; selected automation dots stay.
-    func clearClipSelection() {
-        timeSelection = nil
+    /// With `keepsTimeSelection` the clips only.
+    func clearClipSelection(keepsTimeSelection: Bool = false) {
+        if !keepsTimeSelection { timeSelection = nil }
         for track in tracks where !track.selectedClipIDs.isEmpty {
             track.selectedClipIDs = []
         }
@@ -148,7 +150,8 @@ extension ProjectState {
     }
 
     /// Selects every clip the rectangle between the two points touches, and
-    /// every automation dot in it.
+    /// the automation dots in it, of one track only: the first one with dots,
+    /// seen from where the drag began.
     public func updateMarquee(from start: CGPoint, to current: CGPoint) {
         let rect = CGRect(
             x: min(start.x, current.x),
@@ -160,11 +163,13 @@ extension ProjectState {
         let startTime = Double(rect.minX / pixelsPerSecond)
         let endTime = Double(rect.maxX / pixelsPerSecond)
         var dots = automationSelection.marqueeBase
-        for track in visibleTracks {
+        let lanes: [AudioTrack] = current.y < start.y ? visibleTracks.reversed() : visibleTracks
+        for track in lanes {
             let top = trackTopY(for: track.id)
             let bottom = top + TrackHeaderView.rowHeight(for: track) * trackHeightScale
-            dots.formUnion(automationPoints(
-                of: track, in: rect.offsetBy(dx: 0, dy: -top), rowHeight: bottom - top))
+            dots = addingAutomationPoints(
+                automationPoints(of: track, in: rect.offsetBy(dx: 0, dy: -top), rowHeight: bottom - top),
+                of: track, to: dots)
             var selected = marqueeBaseSelection[track.id] ?? []
             if rect.minY < bottom && rect.maxY > top {
                 for clip in track.clips
@@ -185,6 +190,12 @@ extension ProjectState {
     }
 
     // MARK: Time selection
+
+    /// Whether the time range covers this place.
+    func isInTimeSelection(trackID: UUID, time: Double) -> Bool {
+        guard let selection = timeSelection else { return false }
+        return selection.trackIDs.contains(trackID) && time >= selection.start && time <= selection.end
+    }
 
     public func beginTimeSelection(atTime time: Double, timelineY: CGFloat) {
         guard let index = trackIndex(nearestTimelineY: timelineY) else { return }
@@ -214,10 +225,17 @@ extension ProjectState {
             ? TimeSelection(start: start, end: end, trackIDs: selected.map(\.id))
             : nil
         // The dots in the range too: the way to select dots lying over clips.
-        automationSelection.set(timeSelection == nil ? [] : Set(selected.flatMap { track in
-            track.isVolumeAutomationEnabled
-                ? track.volumeAutomation.filter { $0.time >= start && $0.time <= end }.map(\.id) : []
-        }))
+        // Of one track only: the first one with dots, seen from where the
+        // drag began.
+        var dots: Set<UUID> = []
+        if timeSelection != nil {
+            let ordered: [AudioTrack] = index < anchor.trackIndex ? selected.reversed() : selected
+            for track in ordered where track.isVolumeAutomationEnabled {
+                let found = track.volumeAutomation.filter { $0.time >= start && $0.time <= end }.map(\.id)
+                dots = addingAutomationPoints(found, of: track, to: dots)
+            }
+        }
+        automationSelection.set(dots)
     }
 
     public func endTimeSelection() {
@@ -357,8 +375,8 @@ extension ProjectState {
 
     // MARK: Clipboard
 
-    /// Copies the selected range, or else the selected clips, or else the
-    /// selected automation dots.
+    /// Copies the selected range, or else the selected clips, along with the
+    /// selected automation dots; or the dots alone.
     public func copySelection() {
         if copiesAutomationPoints {
             copySelectedAutomationPoints()
@@ -388,11 +406,13 @@ extension ProjectState {
         guard let topIndex = copied.map(\.trackIndex).min() else {
             if !midiClipboard.isEmpty {
                 clipboard = []
-                automationSelection.clipboard = nil
+                let midi = selectedMIDIClips
+                copyAutomationPointsWithClips(
+                    origin: midi.map { MIDITiming.seconds(ticks: $0.clip.startTick, bpm: audioEngine.bpm) }.min() ?? 0,
+                    topIndex: lanes.firstIndex { lane in midi.contains { $0.track === lane } } ?? 0)
             }
             return
         }
-        automationSelection.clipboard = nil
         clipboard = copied.map { item in
             ClipboardClip(
                 fileURL: item.clip.fileURL,
@@ -410,22 +430,32 @@ extension ProjectState {
                 trackOffset: item.trackIndex - topIndex
             )
         }
+        copyAutomationPointsWithClips(origin: origin, topIndex: topIndex)
     }
 
     public func cutSelection() {
         guard !audioEngine.isRecording else { return }
-        let cutsDots = copiesAutomationPoints
         copySelection()
-        if cutsDots {
+        deleteSelection()
+    }
+
+    /// Delete key: everything selected, i.e. the clips or the audio in the
+    /// time range, and the automation dots.
+    public func deleteSelection() {
+        guard !audioEngine.isRecording else { return }
+        guard hasSelection else {
             deleteSelectedAutomationPoints()
-        } else {
-            deleteSelectedClip()
+            return
         }
+        // Clips and dots in one undo step: deleting the clips ends the edit.
+        beginClipEdit()
+        removeSelectedAutomationPoints()
+        deleteSelectedClip()
     }
 
     /// Index in `lanes` of the track a paste starts on: the current track, or
     /// when that is hidden in a closed folder, the first track shown below it.
-    private func pasteBaseIndex(in lanes: [AudioTrack]) -> Int {
+    func pasteBaseIndex(in lanes: [AudioTrack]) -> Int {
         if let index = lanes.firstIndex(where: { $0.id == selectedTrackId }) {
             return index
         }
@@ -438,7 +468,7 @@ extension ProjectState {
     /// the selected track. Tracks below the last one are folded onto it.
     public func paste() {
         guard !audioEngine.isRecording, canPaste else { return }
-        if automationSelection.clipboard != nil {
+        if clipboard.isEmpty && midiClipboard.isEmpty {
             pasteAutomationPoints()
             return
         }
@@ -466,7 +496,10 @@ extension ProjectState {
             track.selectedClipIDs.insert(clip.id)
         }
         pasteMIDIClipboard(lanes: lanes, baseIndex: baseIndex)
+        // Dots copied along with the clips, at the same distance from them.
+        let pastedPoints = insertCopiedAutomationPoints()
         endClipEdit()
+        automationSelection.set(pastedPoints)
         audioEngine.syncAfterClipEdit(tracks, fxChannels: fxChannels)
     }
 

@@ -8,8 +8,8 @@ public struct MIDIClipboardClip {
     let isMuted: Bool
     let notes: [MIDINote]
     let events: [MIDIChannelEvent]
-    let tickOffset: Int
-    let trackOffset: Int
+    var tickOffset: Int
+    var trackOffset: Int
 }
 
 // MARK: - MIDI clips in the arranger
