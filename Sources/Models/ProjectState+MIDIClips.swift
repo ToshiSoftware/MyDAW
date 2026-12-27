@@ -287,6 +287,51 @@ extension ProjectState {
         audioEngine.syncAfterClipEdit(tracks, fxChannels: fxChannels)
     }
 
+    /// The layer order Bring to Top gives each track of the menu targets, for
+    /// the tracks where it changes; the clicked clip ends on top (as for
+    /// audio clips).
+    private func raisedMIDIOrders(clipId: UUID) -> [(track: AudioTrack, ids: [UUID])] {
+        let targets = Set(selectedMIDIClips.map(\.clip.id)).union([clipId])
+        return tracks.compactMap { track in
+            let ids = track.midiClips.map(\.id)
+            let raised = ClipLayering.raising(targets, primary: clipId, in: ids)
+            return raised == ids ? nil : (track, raised)
+        }
+    }
+
+    /// Asked for a menu, whose clip is already selected.
+    public func canBringMIDIClipsToTop(clipId: UUID) -> Bool {
+        !raisedMIDIOrders(clipId: clipId).isEmpty
+    }
+
+    /// Puts the clips above all others on their tracks, the clicked one on
+    /// top, as one undo step. Only the drawing and clicking order changes:
+    /// overlapping MIDI clips all sound.
+    public func bringMIDIClipsToTop(trackId: UUID, clipId: UUID) {
+        guard !audioEngine.isRecording, !midiMenuTargets(trackId: trackId, clipId: clipId).isEmpty else { return }
+        let orders = raisedMIDIOrders(clipId: clipId)
+        guard !orders.isEmpty else { return }
+        beginClipEdit()
+        for (track, ids) in orders {
+            track.reorderMIDIClips(ids)
+        }
+        endClipEdit()
+        audioEngine.syncAfterClipEdit(tracks, fxChannels: fxChannels)
+    }
+
+    /// The MIDI clips under `clipId` that others hide completely, topmost first.
+    public func hiddenMIDIClips(under clipId: UUID, on track: AudioTrack) -> [MIDIClip] {
+        ClipLayering.hiddenClips(ClipLayering.spans(for: track.midiClips), under: clipId)
+            .compactMap { id in track.midiClips.first { $0.id == id } }
+    }
+
+    /// Selects a hidden MIDI clip and puts it on top.
+    public func bringHiddenMIDIClipToTop(trackId: UUID, clipId: UUID) {
+        guard !audioEngine.isRecording else { return }
+        selectMIDIClip(trackId: trackId, clipId: clipId)
+        bringMIDIClipsToTop(trackId: trackId, clipId: clipId)
+    }
+
     public func deleteMIDIClips(trackId: UUID, clipId: UUID) {
         let targets = midiMenuTargets(trackId: trackId, clipId: clipId)
         guard !targets.isEmpty else { return }

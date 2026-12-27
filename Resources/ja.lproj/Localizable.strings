@@ -168,6 +168,7 @@
 "Bring This Clip to Top" = "このクリップを最上位にする";
 "Bring These Clips to Top (%lld)" = "これらのクリップを最上位にする（%lld個）";
 "Bring Hidden Clip to Top" = "隠れているクリップを最上位にする";
+"MIDI Clip" = "MIDI クリップ";
 "Delete Recordings (%lld)" = "クリップを削除（%lld個）";
 "Auto" = "Auto";
 "Equal Power" = "等パワー";

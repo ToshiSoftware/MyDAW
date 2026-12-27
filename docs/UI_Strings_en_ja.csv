@@ -508,3 +508,4 @@ Your version: %@","最新のバージョン: %@
 516,クリップ・右クリックメニュー・ツールチップ,Bring This Clip to Top,このクリップを最上位にする,Bring This Clip to Top,このクリップを最上位にする,V5.1,Sources/Views/WaveformLaneView.swift
 517,クリップ・右クリックメニュー・ツールチップ,Bring These Clips to Top (%lld),これらのクリップを最上位にする（%lld個）,Bring These Clips to Top (%lld),これらのクリップを最上位にする（%lld個）,V5.1,Sources/Views/WaveformLaneView.swift
 518,クリップ・右クリックメニュー・ツールチップ,Bring Hidden Clip to Top,隠れているクリップを最上位にする,Bring Hidden Clip to Top,隠れているクリップを最上位にする,V5.1,Sources/Views/WaveformLaneView.swift
+519,クリップ・右クリックメニュー・ツールチップ,MIDI Clip,MIDI クリップ,MIDI Clip,MIDI クリップ,V5.1,Sources/Views/WaveformLaneView.swift

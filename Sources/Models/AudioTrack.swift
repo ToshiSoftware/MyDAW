@@ -185,6 +185,14 @@ public final class AudioTrack: Identifiable, ObservableObject {
         selectedMIDIClipIDs.formIntersection(midiClips.map(\.id))
     }
 
+    /// Puts the MIDI clips in the layer order `ids` (bottom to top).
+    public func reorderMIDIClips(_ ids: [UUID]) {
+        let byID = Dictionary(midiClips.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let reordered = ids.compactMap { byID[$0] }
+        guard reordered.count == midiClips.count else { return }
+        replaceMIDIClips(reordered)
+    }
+
     public func removeMIDIClip(id: UUID) {
         midiClips.removeAll { $0.id == id }
         selectedMIDIClipIDs.remove(id)

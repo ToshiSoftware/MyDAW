@@ -62,6 +62,7 @@ public struct WaveformLaneView: View {
             if !track.clips.isEmpty {
                 // Worked out once for the lane, not once per clip.
                 let layerSpans = ClipLayering.spans(for: projectState.layeringClips(for: track))
+                let layerNumbers = ClipLayering.layerNumbers(layerSpans)
                 let window = waveformDrawWindow.range
                 let builtClips = track.clips.filter { clip in
                     (clip.startTime <= window.upperBound && clip.startTime + clip.duration >= window.lowerBound)
@@ -84,16 +85,19 @@ public struct WaveformLaneView: View {
                                 track: track,
                                 projectState: projectState,
                                 height: rowHeight - 4,
-                                layerSpans: layerSpans
+                                layerSpans: layerSpans,
+                                layerNumber: layerNumbers[clip.id]
                             )
                         }
                     }
                 }
                 .frame(width: timelineWidth, height: rowHeight, alignment: .leading)
             } else if !track.midiClips.isEmpty {
+                let layerNumbers = ClipLayering.layerNumbers(ClipLayering.spans(for: track.midiClips))
                 ZStack(alignment: .topLeading) {
                     ForEach(track.midiClips) { clip in
-                        MIDIClipView(clip: clip, track: track, projectState: projectState, height: max(1, rowHeight - 4))
+                        MIDIClipView(clip: clip, track: track, projectState: projectState, height: max(1, rowHeight - 4),
+                                     layerNumber: layerNumbers[clip.id])
                     }
                 }
                 .frame(width: timelineWidth, height: rowHeight, alignment: .topLeading)
@@ -333,6 +337,33 @@ private enum LaneMenu {
         return "\(url.lastPathComponent), \(parts.joined(separator: " "))"
     }
 
+    /// The "Bring Hidden Clip to Top" submenu ("2:Guitar_001.wav  (5:1:0)"),
+    /// when clips are hidden. The number is the one drawn on the clip.
+    private static func addHiddenClipItems(
+        to menu: NSMenu, _ hidden: [(id: UUID, name: String, ticks: Double)], numbers: [UUID: Int],
+        symbol: String, _ projectState: ProjectState, bringToTop: @escaping @MainActor (UUID) -> Void
+    ) {
+        guard !hidden.isEmpty else { return }
+        let isRecording = projectState.audioEngine.isRecording
+        let item = NSMenuItem(title: String(localized: "Bring Hidden Clip to Top"), action: nil, keyEquivalent: "")
+        item.image = NSImage(systemSymbolName: "square.3.layers.3d.bottom.filled", accessibilityDescription: nil)
+        item.isEnabled = !isRecording
+        let submenu = NSMenu()
+        submenu.autoenablesItems = false
+        for clip in hidden {
+            let number = numbers[clip.id].map { "\($0):" } ?? ""
+            // The position tells pieces of one file apart.
+            let position = ControlUnits.bbtText(ticks: clip.ticks, in: projectState)
+            submenu.addItem(ClosureMenuItem(
+                "\(number)\(clip.name)  (\(position))", symbol: symbol, enabled: !isRecording
+            ) {
+                bringToTop(clip.id)
+            })
+        }
+        item.submenu = submenu
+        menu.addItem(item)
+    }
+
     /// Commands on the clicked MIDI clip, or on every selected MIDI clip
     /// when the clicked one is part of the selection (selected first when
     /// it is not), then the clipboard commands.
@@ -364,6 +395,26 @@ private enum LaneMenu {
                                      enabled: !isRecording && projectState.canMergeMIDIClips, shortcut: .merge) {
             projectState.mergeSelectedMIDIClips()
         })
+        menu.addItem(.separator())
+        let count = projectState.selectedMIDIClips.count
+        menu.addItem(ClosureMenuItem(
+            count > 1 ? String(localized: "Bring These Clips to Top (\(count))") : String(localized: "Bring This Clip to Top"),
+            symbol: "square.3.layers.3d.top.filled",
+            enabled: !isRecording && projectState.canBringMIDIClipsToTop(clipId: clip.id)
+        ) {
+            projectState.bringMIDIClipsToTop(trackId: track.id, clipId: clip.id)
+        })
+        addHiddenClipItems(
+            to: menu,
+            projectState.hiddenMIDIClips(under: clip.id, on: track).map {
+                (id: $0.id, name: String(localized: "MIDI Clip"), ticks: Double($0.startTick))
+            },
+            numbers: ClipLayering.layerNumbers(ClipLayering.spans(for: track.midiClips)),
+            symbol: "pianokeys", projectState
+        ) { hiddenID in
+            projectState.bringHiddenMIDIClipToTop(trackId: track.id, clipId: hiddenID)
+        }
+        menu.addItem(.separator())
         menu.addItem(ClosureMenuItem(String(localized: "Delete Clip"), symbol: "trash",
                                      enabled: !isRecording, shortcut: clipShortcut(.delete, projectState)) {
             projectState.deleteMIDIClips(trackId: track.id, clipId: clip.id)
@@ -471,26 +522,16 @@ private enum LaneMenu {
             ) {
                 projectState.bringMenuTargetsToTop(trackId: trackId, clipId: clipId)
             })
-            let hidden = projectState.hiddenClips(under: clipId, on: track)
-            if !hidden.isEmpty {
-                let item = NSMenuItem(title: String(localized: "Bring Hidden Clip to Top"), action: nil, keyEquivalent: "")
-                item.image = NSImage(systemSymbolName: "square.3.layers.3d.bottom.filled", accessibilityDescription: nil)
-                item.isEnabled = !isRecording
-                let submenu = NSMenu()
-                submenu.autoenablesItems = false
-                for hiddenClip in hidden {
-                    let hiddenID = hiddenClip.id
-                    // The position tells pieces of one file apart.
-                    let position = ControlUnits.bbtText(
-                        ticks: ControlUnits.ticks(seconds: hiddenClip.startTime, in: projectState), in: projectState)
-                    submenu.addItem(ClosureMenuItem(
-                        "\(hiddenClip.fileURL.lastPathComponent)  (\(position))", symbol: "waveform", enabled: !isRecording
-                    ) {
-                        projectState.bringHiddenClipToTop(trackId: trackId, clipId: hiddenID)
-                    })
-                }
-                item.submenu = submenu
-                menu.addItem(item)
+            let numbers = ClipLayering.layerNumbers(ClipLayering.spans(for: track.clips))
+            addHiddenClipItems(
+                to: menu,
+                projectState.hiddenClips(under: clipId, on: track).map {
+                    (id: $0.id, name: $0.fileURL.lastPathComponent,
+                     ticks: ControlUnits.ticks(seconds: $0.startTime, in: projectState))
+                },
+                numbers: numbers, symbol: "waveform", projectState
+            ) { hiddenID in
+                projectState.bringHiddenClipToTop(trackId: trackId, clipId: hiddenID)
             }
             menu.addItem(.separator())
         }
@@ -519,6 +560,8 @@ private struct MIDIClipView: View {
     @ObservedObject var track: AudioTrack
     @ObservedObject var projectState: ProjectState
     let height: CGFloat
+    /// Place in the track's layer order (1 = top).
+    let layerNumber: Int?
     @State private var dragStartTick: Int?
     @State private var dragTrackDelta = 0
     @State private var trimStartTick: Int?
@@ -543,6 +586,10 @@ private struct MIDIClipView: View {
         let width = max(2, CGFloat(clip.lengthTicks) * pixelsPerTick)
         MIDIClipPreview(clip: clip, color: track.color, isSelected: isSelected)
             .frame(width: width, height: height)
+            .overlay(alignment: .topLeading) {
+                ClipLayerBadge(number: layerNumber, clipWidth: width)
+                    .offset(x: 4, y: 3)
+            }
             .overlay(alignment: .leading) { edgeHandle(isStart: true) }
             .overlay(alignment: .trailing) { edgeHandle(isStart: false) }
             .contentShape(Rectangle())
@@ -668,6 +715,27 @@ private struct MIDIClipView: View {
                         projectState.audioEngine.syncAfterClipEdit(projectState.tracks, fxChannels: projectState.fxChannels)
                     }
             )
+    }
+}
+
+/// The small number at a clip's top left that shows its place in the
+/// track's layer order (1 = top). Clicks pass through it.
+private struct ClipLayerBadge: View {
+    let number: Int?
+    let clipWidth: CGFloat
+
+    var body: some View {
+        if let number, clipWidth >= 20 {
+            Text(verbatim: "\(number)")
+                .font(.system(size: 9, weight: .bold).monospacedDigit())
+                .foregroundColor(.white)
+                .padding(.horizontal, 3)
+                .frame(minWidth: 12, minHeight: 11, maxHeight: 11)
+                .background(RoundedRectangle(cornerRadius: 2.5).fill(Color(white: 0.12)))
+                .overlay(RoundedRectangle(cornerRadius: 2.5).stroke(Color.white.opacity(0.45), lineWidth: 0.5))
+                .fixedSize()
+                .allowsHitTesting(false)
+        }
     }
 }
 
@@ -883,6 +951,8 @@ private struct AudioClipView: View {
     let height: CGFloat
     /// The lane's layering (`ClipLayering.spans`), shared by its clips.
     let layerSpans: [ClipLayerSpan]
+    /// Place in the track's layer order (1 = top).
+    let layerNumber: Int?
     /// The playhead, passed in for the take being recorded only.
     let liveTime: Double?
 
@@ -892,6 +962,7 @@ private struct AudioClipView: View {
         projectState: ProjectState,
         height: CGFloat,
         layerSpans: [ClipLayerSpan],
+        layerNumber: Int? = nil,
         liveTime: Double? = nil
     ) {
         self.clip = clip
@@ -899,6 +970,7 @@ private struct AudioClipView: View {
         self.projectState = projectState
         self.height = height
         self.layerSpans = layerSpans
+        self.layerNumber = layerNumber
         self.liveTime = liveTime
     }
 
@@ -939,6 +1011,7 @@ private struct AudioClipView: View {
                     RoundedRectangle(cornerRadius: 3)
                         .stroke(Color.red.opacity(0.85), lineWidth: isSelected ? 2 : 1)
                 )
+                .overlay(alignment: .topLeading) { layerBadge(clipWidth: clipWidth) }
                 .contentShape(Rectangle())
                 .onTapGesture {
                     selectOnClick()
@@ -1032,6 +1105,8 @@ private struct AudioClipView: View {
                 RoundedRectangle(cornerRadius: 3)
                     .stroke(isSelected ? Color.white : track.color.opacity(0.9), lineWidth: isSelected ? 2 : 1)
             )
+            // Under every handle, so all of them stay visible and usable.
+            .overlay(alignment: .topLeading) { layerBadge(clipWidth: clipWidth) }
             .overlay(alignment: .leading) {
                 if !isGeometryPreview {
                     trimHandle(cursor: .resizeRight)
@@ -1235,6 +1310,12 @@ private struct AudioClipView: View {
         }
         .frame(width: width)
         .allowsHitTesting(false)
+    }
+
+    /// Below the fade dot, whose hit area reaches 8 points down.
+    private func layerBadge(clipWidth: CGFloat) -> some View {
+        ClipLayerBadge(number: layerNumber, clipWidth: clipWidth)
+            .offset(x: 4, y: 8)
     }
 
     private var missingFileView: some View {
