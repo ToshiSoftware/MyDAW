@@ -9,6 +9,8 @@ enum ClipCommands {
         clipCommands + rangeCommands + undoCommands
     }
 
+    static let takeSchema = ControlSchema.integer("Take number, with 'track': the clip number is then in that take. (A clip ID finds clips in takes by itself.)")
+
     static let clipSchema: [String: Any] = [
         "description": "Clip ID (from clip.list), or its number on 'track' (from 1, as clip.list gives it).",
         "anyOf": [["type": "string"], ["type": "integer"]],
@@ -20,7 +22,7 @@ enum ClipCommands {
     static func clip(_ params: ControlParams, _ key: String = "clip", in state: ProjectState) throws -> (track: AudioTrack, clip: AudioClip) {
         guard let value = params.raw(key) else { throw ControlError.missing(key) }
         if let text = value as? String, let id = UUID(uuidString: text) {
-            for track in state.tracks where track.kind != .take {
+            for track in state.tracks {
                 if let clip = track.clips.first(where: { $0.id == id }) { return (track, clip) }
             }
             throw ControlError(.notFound, "No audio clip has ID \(text).", field: key, hint: "List clips with clip.list.")
@@ -36,9 +38,11 @@ enum ClipCommands {
         guard params.has("track") else {
             throw ControlError.invalid(key, "a clip ID, or a number together with 'track'")
         }
-        let track = try ControlReferences.track(params, in: state)
+        let track = params.has("take")
+            ? try ControlReferences.take(params, in: state)
+            : try ControlReferences.track(params, in: state)
         guard track.clips.indices.contains(number - 1) else {
-            throw ControlError(.notFound, "Track \"\(track.name)\" has no clip \(number) (it has \(track.clips.count)).", field: key)
+            throw ControlError(.notFound, "\(track.kind == .take ? "Take" : "Track") \"\(state.recordingName(for: track))\" has no clip \(number) (it has \(track.clips.count)).", field: key)
         }
         return (track, track.clips[number - 1])
     }
@@ -51,6 +55,18 @@ enum ClipCommands {
         return track
     }
 
+    /// Where a clip command puts a clip: 'to_track' and / or 'to_take' (a
+    /// take of 'to_track', or of the clip's own track). Nil when neither is
+    /// given.
+    static func destination(_ params: ControlParams, from source: AudioTrack, in state: ProjectState) throws -> AudioTrack? {
+        let track = try params.raw("to_track").map { try audioTrack($0, in: state, field: "to_track") }
+        guard params.has("to_take") else { return track }
+        let parent = track ?? state.parentTrack(ofTake: source) ?? source
+        return try ControlReferences.take(params, "to_take", of: parent, in: state)
+    }
+
+    static let toTakeSchema = ControlSchema.integer("Destination take number (of to_track, or of the clip's own track). From a take, to_track alone puts the clip on the track itself.")
+
     static func notRecording(_ state: ProjectState) throws {
         if state.audioEngine.isRecording || state.audioEngine.isRecordPass {
             throw ControlError(.recording, "Not possible while recording.", hint: "Stop first (transport.stop).")
@@ -59,8 +75,11 @@ enum ClipCommands {
 
     static func clipJSON(_ clip: AudioClip, on track: AudioTrack, in state: ProjectState) -> [String: Any] {
         var entry = StateSerializer.audioClip(clip, index: (track.clips.firstIndex { $0 === clip } ?? -1) + 1, in: state)
-        entry["track"] = track.name
-        entry["trackID"] = track.id.uuidString
+        // A clip in a take is named by its track and the take's number.
+        let owner = state.parentTrack(ofTake: track) ?? track
+        entry["track"] = owner.name
+        entry["trackID"] = owner.id.uuidString
+        if track.kind == .take { entry["take"] = track.takeNumber }
         return entry
     }
 
@@ -108,7 +127,7 @@ enum ClipCommands {
         [
             ControlCommand(
                 "clip.list",
-                "The audio clips of a track (or of every audio track): ID, number, start / end, length, gain, fades, mute, file. Numbers are layer order (later ones lie on top).",
+                "The audio clips of a track (or of every audio track); those in takes are listed by take.list: ID, number, start / end, length, gain, fades, mute, file. Numbers are layer order (later ones lie on top).",
                 properties: ["track": ControlSchema.track],
                 attributes: [.needsProject]
             ) { context in
@@ -126,6 +145,7 @@ enum ClipCommands {
                 properties: [
                     "path": ControlSchema.string("Absolute path of the audio file."),
                     "track": ControlSchema.track,
+                    "take": ControlSchema.integer("Take number, to place the file in a take of the track."),
                     "at": ControlSchema.position,
                 ],
                 required: ["path", "track"],
@@ -138,18 +158,22 @@ enum ClipCommands {
                 guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory), !isDirectory.boolValue else {
                     throw ControlError(.notFound, "No file at \(path).", field: "path")
                 }
-                let track = try audioTrack(context.params.raw("track")!, in: state, field: "track")
+                var track = try audioTrack(context.params.raw("track")!, in: state, field: "track")
+                if context.params.has("take") {
+                    track = try ControlReferences.take(context.params, "take", of: track, in: state)
+                }
                 let at = try ControlUnits.position(context.params, "at", in: state) ?? state.audioEngine.currentTime
                 let clip = try state.controlImportAudio(url, into: track, at: at)
                 return clipJSON(clip, on: track, in: state)
             },
             ControlCommand(
                 "clip.move",
-                "Moves a clip to a position and/or to another audio track.",
+                "Moves a clip to a position and/or to another audio track or take.",
                 properties: [
-                    "clip": clipSchema, "track": ControlSchema.track,
+                    "clip": clipSchema, "track": ControlSchema.track, "take": takeSchema,
                     "to": ControlSchema.position,
                     "to_track": ControlSchema.string("Destination audio track (ID, number or name)."),
+                    "to_take": toTakeSchema,
                 ],
                 required: ["clip"],
                 attributes: [.needsProject, .mutating]
@@ -158,11 +182,12 @@ enum ClipCommands {
                 try notRecording(state)
                 var (track, clip) = try clip(context.params, in: state)
                 let to = try ControlUnits.position(context.params, "to", in: state)
-                let destination = try context.params.raw("to_track").map { try audioTrack($0, in: state, field: "to_track") }
+                let destination = try destination(context.params, from: track, in: state)
                 guard to != nil || destination != nil else { throw ControlError.missing("to") }
                 edit(state) {
                     if let destination, destination !== track,
                        let moved = track.removeClipForTransfer(id: clip.id) {
+                        ProjectState.updateSourceTake(of: moved, from: track, to: destination)
                         destination.restoreClip(moved)
                         track = destination
                     }
@@ -173,7 +198,7 @@ enum ClipCommands {
             ControlCommand(
                 "clip.trim",
                 "Moves a clip's start and/or end edge (the audio stays in place on the timeline; edges cannot go past the recorded audio).",
-                properties: ["clip": clipSchema, "track": ControlSchema.track,
+                properties: ["clip": clipSchema, "track": ControlSchema.track, "take": takeSchema,
                              "start": ControlSchema.position, "end": ControlSchema.position],
                 required: ["clip"],
                 attributes: [.needsProject, .mutating]
@@ -207,7 +232,7 @@ enum ClipCommands {
                 "clip.split",
                 "Splits a clip at one or more positions inside it. Returns the pieces.",
                 properties: [
-                    "clip": clipSchema, "track": ControlSchema.track,
+                    "clip": clipSchema, "track": ControlSchema.track, "take": takeSchema,
                     "at": ["description": "A position or a list of positions.",
                            "anyOf": [["type": "string"], ["type": "number"], ["type": "object"], ["type": "array"]]],
                 ],
@@ -238,7 +263,7 @@ enum ClipCommands {
             ControlCommand(
                 "clip.delete",
                 "Removes a clip (its file stays in Recordings, so Undo brings it back).",
-                properties: ["clip": clipSchema, "track": ControlSchema.track],
+                properties: ["clip": clipSchema, "track": ControlSchema.track, "take": takeSchema],
                 required: ["clip"],
                 attributes: [.needsProject, .mutating]
             ) { context in
@@ -251,7 +276,7 @@ enum ClipCommands {
             ControlCommand(
                 "clip.bring_to_top",
                 "Puts a clip on top of all others on its track. Where clips overlap only the top one plays, and the crossfade lies at the top clip's edges. New seams without a fade get 10 ms. Clip numbers on the track change (they are layer order).",
-                properties: ["clip": clipSchema, "track": ControlSchema.track],
+                properties: ["clip": clipSchema, "track": ControlSchema.track, "take": takeSchema],
                 required: ["clip"],
                 attributes: [.needsProject, .mutating]
             ) { context in
@@ -265,11 +290,12 @@ enum ClipCommands {
             },
             ControlCommand(
                 "clip.duplicate",
-                "Copies a clip to a position (default: right after it) and optionally another audio track. Returns the copy.",
+                "Copies a clip to a position (default: right after it) and optionally another audio track or take. Returns the copy.",
                 properties: [
-                    "clip": clipSchema, "track": ControlSchema.track,
+                    "clip": clipSchema, "track": ControlSchema.track, "take": takeSchema,
                     "at": ControlSchema.position,
                     "to_track": ControlSchema.string("Destination audio track (ID, number or name)."),
+                    "to_take": toTakeSchema,
                 ],
                 required: ["clip"],
                 attributes: [.needsProject, .mutating]
@@ -278,9 +304,10 @@ enum ClipCommands {
                 try notRecording(state)
                 let (track, clip) = try clip(context.params, in: state)
                 let at = try ControlUnits.position(context.params, "at", in: state) ?? (clip.startTime + clip.duration)
-                let destination = try context.params.raw("to_track").map { try audioTrack($0, in: state, field: "to_track") } ?? track
+                let destination = try destination(context.params, from: track, in: state) ?? track
                 let copy = edit(state) { () -> AudioClip in
                     let copy = clip.duplicate(at: at)
+                    ProjectState.updateSourceTake(of: copy, from: track, to: destination)
                     destination.restoreClip(copy)
                     return copy
                 }
@@ -290,7 +317,7 @@ enum ClipCommands {
                 "clip.set",
                 "Changes a clip's gain (dB, \"-inf\" silent, up to +36), fade-in / fade-out length (seconds) and curve (\"auto\", \"equal_power\", \"linear\" or a midpoint gain 0.05–0.95), or mute.",
                 properties: [
-                    "clip": clipSchema, "track": ControlSchema.track,
+                    "clip": clipSchema, "track": ControlSchema.track, "take": takeSchema,
                     "gain_db": ControlSchema.number("Clip gain in dB, or \"-inf\"."),
                     "fade_in_sec": ControlSchema.number("Fade-in length in seconds."),
                     "fade_out_sec": ControlSchema.number("Fade-out length in seconds."),
@@ -340,7 +367,7 @@ enum ClipCommands {
             ControlCommand(
                 "clip.normalize",
                 "Sets a clip's gain so its loudest sample reaches 0 dBFS (the file is not changed).",
-                properties: ["clip": clipSchema, "track": ControlSchema.track],
+                properties: ["clip": clipSchema, "track": ControlSchema.track, "take": takeSchema],
                 required: ["clip"],
                 attributes: [.needsProject, .mutating, .longRunning]
             ) { context in
@@ -354,7 +381,7 @@ enum ClipCommands {
             ControlCommand(
                 "clip.reverse",
                 "Reverses a clip's audio (written as a new file in Recordings; Undo goes back to the original).",
-                properties: ["clip": clipSchema, "track": ControlSchema.track],
+                properties: ["clip": clipSchema, "track": ControlSchema.track, "take": takeSchema],
                 required: ["clip"],
                 attributes: [.needsProject, .mutating, .longRunning]
             ) { context in
@@ -379,6 +406,7 @@ enum ClipCommands {
                 "end": ControlSchema.position,
                 "tracks": ["type": "array", "description": "Audio tracks (ID, number or name). Default: every audio track.",
                            "items": ["anyOf": [["type": "string"], ["type": "integer"]]]],
+                "take": ControlSchema.integer("Take number: works in this take of the one track given in 'tracks' instead."),
             ],
             required: ["start", "end"],
             attributes: [.needsProject, .mutating]
@@ -390,8 +418,14 @@ enum ClipCommands {
                 throw ControlError.missing("start")
             }
             guard end - start >= 0.001 else { throw ControlError.invalid("end", "after 'start'") }
-            let tracks = try context.params.array("tracks")?.map { try audioTrack($0, in: state, field: "tracks") }
+            var tracks = try context.params.array("tracks")?.map { try audioTrack($0, in: state, field: "tracks") }
                 ?? state.tracks.filter { $0.kind == .audio }
+            if context.params.has("take") {
+                guard context.params.has("tracks"), tracks.count == 1 else {
+                    throw ControlError.invalid("tracks", "exactly one track together with 'take'")
+                }
+                tracks = [try ControlReferences.take(context.params, "take", of: tracks[0], in: state)]
+            }
             let selections = tracks.map(\.selectedClipIDs)
             edit(state) {
                 for track in tracks { operation(track, start, end) }
@@ -401,7 +435,7 @@ enum ClipCommands {
                 track.selectedClipIDs = selection.intersection(ids)
             }
             return ["tracks": tracks.map { track in
-                ["track": track.name, "clips": track.clips.map { clipJSON($0, on: track, in: state) }]
+                ["track": state.recordingName(for: track), "clips": track.clips.map { clipJSON($0, on: track, in: state) }]
             }]
         }
     }

@@ -1,6 +1,6 @@
-# MyDAW プロジェクト解析（v5.1）
+# MyDAW プロジェクト解析（v5.2）
 
-> 対象バージョン: **5.1**（2026-12-26 時点。MIDI の計画と経緯は [MIDI_PLAN_jp.md](MIDI_PLAN_jp.md)、外部操作は [AI_CONTROL_PLAN_jp.md](AI_CONTROL_PLAN_jp.md)、チャットは [AI_CHAT_PLAN_jp.md](AI_CHAT_PLAN_jp.md)）
+> 対象バージョン: **5.2**（2026-12-27 時点。MIDI の計画と経緯は [MIDI_PLAN_jp.md](MIDI_PLAN_jp.md)、外部操作は [AI_CONTROL_PLAN_jp.md](AI_CONTROL_PLAN_jp.md)、チャットは [AI_CHAT_PLAN_jp.md](AI_CHAT_PLAN_jp.md)）
 > 英語版: [PROJECT_ANALYSIS_en.md](PROJECT_ANALYSIS_en.md)
 > 型・関数単位の詳細: [SOURCE_SPECIFICATION_jp.md](SOURCE_SPECIFICATION_jp.md)
 
@@ -459,6 +459,17 @@ VST3 は「アプリ内 AUv3」として AVAudioEngine のグラフへ組み込�
 
 - ルーラーの下に高さ固定で置く 1 本の行（`ChordTrack`、`ChordTrackLane`）。コードは四分音符の拍数で持ち、音は出さない。編集はクリップと同じ取り消しのスナップショットに入る。AI からは `chord.*` コマンドで読み書きする（`project.get_state` の `chords` にも出る）。
 - ルーラーの拍の番号は拍の線の真上に中央揃えで描き、表示倍率が 25 px/秒以下では描かない。
+
+### 4.20 テイク（V5.2）
+
+計画と経緯は `docs/TAKES_PLAN_jp.md`。
+
+- **データ**: テイクは `TrackKind.take` の `AudioTrack`。`parentTrackID` が親トラック、`outputBus` がテイク番号。`rows`／`tracks` に入るので、UNDO・保存・未使用ファイルの整理・録音の最適化がそのまま効く。エンジンには渡さない（`AudioEngineManager.channels(_:)` で除く）。
+- **録音と再生**: 親が `armedTake` と `soloedTake` を持つ。録音は親のチャンネルで行い、クリップだけを `recordingTarget` に入れる。再生は `TrackPlaybackPlan` を `playedClips`（S のテイク、なければ親自身のクリップ）から作る。
+- **トラックへコピー**: 無編集の 1 クリップで埋まる範囲は同じファイルを参照する。それ以外は、再生と共通の `TrackPlaybackPlan.mix` で 32 bit float の WAV を作る。プロジェクトと同じレートのファイルでは、テイクの再生とサンプル単位で一致する。
+- **範囲選択**: レーンの下半分に `TakeRangeArea` を重ね、既存の `TimeSelection` を使う。反転は差の合成で描く。
+- **旧バージョン**: 5.1 以前はテイクをミュートされたオーディオトラックとして読み書きするが、`parentTrackID` と `outputBus` は残すので、新しいバージョンで開くとテイクに戻る。
+- **外部操作**: `take.*`。トラック番号にテイクは数えない。
 
 ## 5. 設計判断と得られた知見
 

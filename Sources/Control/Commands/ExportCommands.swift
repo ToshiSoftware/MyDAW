@@ -124,14 +124,14 @@ enum ExportCommands {
             },
             ControlCommand(
                 "transport.record",
-                "Starts recording on the armed tracks (track.set_record_arm) from the playhead, as the Record button (punch and rollback settings apply). Stop with transport.stop.",
+                "Starts recording on the armed tracks (track.set_record_arm; take.set_record_arm for a track in take mode) from the playhead, as the Record button (punch and rollback settings apply). Stop with transport.stop.",
                 attributes: [.needsProject, .stoppedOnly, .destructive],
                 confirmation: { _ in "Recording starts at once and writes new takes on the armed tracks." }
             ) { context in
                 let state = context.state
                 let armed = state.tracks.filter { $0.isRecordArmed && $0.kind != .take }
                 guard !armed.isEmpty else {
-                    throw ControlError(.invalidParams, "No track is armed for recording.", hint: "Arm one with track.set_record_arm.")
+                    throw ControlError(.invalidParams, "No track is armed for recording.", hint: "Arm one with track.set_record_arm, or a take with take.set_record_arm.")
                 }
                 state.toggleTransport(recordArmedTracks: true)
                 _ = await ControlCommands.wait(timeout: 3) { state.audioEngine.isRecording || state.audioEngine.isRecordPass }

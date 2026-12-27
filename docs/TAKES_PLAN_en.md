@@ -1,6 +1,6 @@
 # Takes: Development Plan
 
-Written: 2026-12-27. Target version: V5.2 (tentative). Modelled on Pro Tools playlists, but not the same.
+Written: 2026-12-27. Target version: V5.2. Modelled on Pro Tools playlists, but not the same.
 
 ## 1. Specification
 
@@ -35,7 +35,7 @@ Written: 2026-12-27. Target version: V5.2 (tentative). Modelled on Pro Tools pla
 2. **Engine**: takes are not channels; `AudioEngineManager.channels(_:)` leaves them out at the entry points. S works by making the track's `TrackPlaybackPlan` from the take's clips.
 3. **Recording**: capture and file writing keep using the track's ID; only the clip is added to the armed take.
 4. **Range selection**: a transparent layer over the lower half of the lane, using the existing `TimeSelection`. Fade curve handles are kept in the upper half.
-5. **External control (AI)**: takes are not exposed, or counted in track numbers, until stage 5.
+5. **External control (AI)**: `take.*` commands. Takes are not counted in track numbers.
 
 ### 2.1 File format (v8) and earlier versions
 
@@ -52,7 +52,7 @@ Written: 2026-12-27. Target version: V5.2 (tentative). Modelled on Pro Tools pla
 | 2 | R and S on takes, recording and playback | Recording position, punch-in, switching S while playing | Done |
 | 3 | Upper/lower halves, range selection, inverted display | Low rows, zoom speed | Done |
 | 4 | Copy to Track | Take and track sound the same, undo | Done |
-| 5 | AI control, manual, release notes, analysis docs | Track numbers in AI control | – |
+| 5 | AI control, manual, release notes, analysis docs | Track numbers in AI control | Done |
 
 The Windows version is ported once the Mac version has settled.
 
@@ -65,3 +65,5 @@ The Windows version is ported once the Mac version has settled.
 - 2026-12-27: stage 3 confirmed by the user; the pointer over the upper half is now an open hand.
 - 2026-12-27: stage 4 implemented. The mixing for playback moved to `TrackPlaybackPlan.mix`, which also makes the copied file (`Copy_Track name_01_…`). It is mono when every file in the range is mono. A range without any clip to hear cannot be copied.
 - 2026-12-27: stage 4 confirmed by the user. Added: Shift keeps the time while dragging clips (MIDI too); take headers read "TAKE 01"; clips on a track show the take they came from (`AudioClip.sourceTakeNumber`, saved; also set for clips dragged or pasted from a take).
+- 2026-12-27: the additions to stage 4 confirmed by the user. Stage 5 implemented: `take.*` commands, takes in `clip.*` / `range.*`, manual (chapter 7), release notes (5.2, not released), analysis docs. The commands were run on a copy of a recorded project.
+- 2026-12-27: stage 5 confirmed by the user; figures added to the manual; version raised to 5.2. The Windows port remains.

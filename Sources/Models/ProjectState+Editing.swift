@@ -871,11 +871,7 @@ extension ProjectState {
         }
         for move in moves {
             guard let clip = move.from.removeClipForTransfer(id: move.clipID) else { continue }
-            if move.to.kind == .take {
-                clip.sourceTakeNumber = nil
-            } else if move.from.kind == .take {
-                clip.sourceTakeNumber = move.from.takeNumber
-            }
+            Self.updateSourceTake(of: clip, from: move.from, to: move.to)
             move.to.restoreClip(clip)
             move.to.selectedClipIDs.insert(clip.id)
         }

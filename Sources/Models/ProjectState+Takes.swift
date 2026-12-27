@@ -111,36 +111,55 @@ extension ProjectState {
         guard !audioEngine.isRecording, take.kind == .take,
               let selection = timeSelection, selection.trackIDs == [take.id],
               selection.end - selection.start >= 0.02 else { return false }
-        return take.clips.contains {
-            !$0.isMuted && $0.startTime < selection.end && $0.startTime + $0.duration > selection.start
-        }
+        return Self.hasSound(in: take, from: selection.start, to: selection.end)
+    }
+
+    /// Whether the range has an unmuted clip.
+    static func hasSound(in take: AudioTrack, from start: Double, to end: Double) -> Bool {
+        take.clips.contains { !$0.isMuted && $0.startTime < end && $0.startTime + $0.duration > start }
     }
 
     /// Copies the selected range of `take` to its track as one new clip on
     /// top of the clips there. The clip is independent of the take.
     public func copySelectedRangeToTrack(from take: AudioTrack) {
-        guard canCopyToTrack(from: take), let selection = timeSelection,
-              let parent = parentTrack(ofTake: take) else { return }
-        let clip: AudioClip
+        guard canCopyToTrack(from: take), let selection = timeSelection else { return }
         do {
-            clip = try Self.makeClip(
-                from: take, start: selection.start, end: selection.end,
-                rate: audioEngine.hardwareSampleRate,
-                directory: audioEngine.recordingsDirectory,
-                name: recordingName(for: take)
-            )
+            try copyToTrack(from: take, start: selection.start, end: selection.end)
         } catch {
             let alert = NSAlert()
             alert.alertStyle = .warning
             alert.messageText = String(localized: "The range could not be copied to the track.")
             alert.informativeText = error.localizedDescription
             alert.runModal()
-            return
         }
+    }
+
+    /// The copy itself, one undo step (also used by external control).
+    /// Returns the new clip, nil when the take has no track.
+    @discardableResult
+    func copyToTrack(from take: AudioTrack, start: Double, end: Double) throws -> AudioClip? {
+        guard let parent = parentTrack(ofTake: take) else { return nil }
+        let clip = try Self.makeClip(
+            from: take, start: start, end: end,
+            rate: audioEngine.hardwareSampleRate,
+            directory: audioEngine.recordingsDirectory,
+            name: recordingName(for: take)
+        )
         beginClipEdit()
         parent.restoreClip(clip)
         endClipEdit()
         audioEngine.syncAfterClipEdit(tracks, fxChannels: fxChannels)
+        return clip
+    }
+
+    /// A clip that moves from `source` to `destination` shows the take it
+    /// came from while it is on a track.
+    static func updateSourceTake(of clip: AudioClip, from source: AudioTrack, to destination: AudioTrack) {
+        if destination.kind == .take {
+            clip.sourceTakeNumber = nil
+        } else if source.kind == .take {
+            clip.sourceTakeNumber = source.takeNumber
+        }
     }
 
     /// A clip that sounds like the range of `take`. An unedited part of one

@@ -1,6 +1,6 @@
-# MyDAW ソースコード仕様書（v5.1）
+# MyDAW ソースコード仕様書（v5.2）
 
-> 対象バージョン: **5.1**（2026-12-26 時点）／ 英語版: [SOURCE_SPECIFICATION_en.md](SOURCE_SPECIFICATION_en.md)
+> 対象バージョン: **5.2**（2026-12-27 時点）／ 英語版: [SOURCE_SPECIFICATION_en.md](SOURCE_SPECIFICATION_en.md)
 > システム全体の構成・信号経路・設計判断: [PROJECT_ANALYSIS_jp.md](PROJECT_ANALYSIS_jp.md)
 
 本書は `Sources/` と `VST3Host/` の各ファイル（MyPlugIn からコピーした `Sources/BuiltIn` の内蔵エフェクトは 3 章で概要のみ）について、責務、型、主要なプロパティとメソッドの契約、スレッド上の前提、副作用を記載します。private なメソッドは、処理の流れを理解するのに必要なものだけを掲載します。
@@ -286,6 +286,14 @@ SMF（Format 0/1、拍単位の分解能）を読み、960 PPQ に直す。`trac
 - `ChordTrack`（`ObservableObject`）: `chords`、`selectedIDs`、`editingID`。高さは `laneHeight` = 26 で固定。`ProjectState.chordTrack` は 1 プロジェクトに 1 つ。
 - `ProjectState+ChordTrack`: 追加・削除（コードがあれば確認の NSAlert）、`addChord`（1 小節、次のコードまでに切り詰め）、`placeChord`（重なるコードは短くするか消す）、名前の変更、削除。スナップは拍子の拍（4 / 分母）。変更は `beginClipEdit`／`endClipEdit` で取り消しに入る（`ClipEditSnapshot.chords`）。
 - `ChordTrackLane`（`ArrangerView` のルーラーの下、縦スクロールの外）: ヘッダーと `ChordLaneCanvas`（NSView）。選択、移動・長さの変更（空いている範囲に制限）、ダブルクリックで追加・名前の編集（NSTextField）、右クリックのメニュー。`updateNSView` が呼ばれるように、コードと選択は値のコピーで渡す（AI からの変更をすぐに描くため）。
+
+### `ProjectState+Takes.swift`、`TakeHeaderView.swift`（V5.2 新規）
+
+- `ProjectState+Takes`: `takes(of:)`、`parentTrack(ofTake:)`、`turnOnTakeMode(for:)`（UNDO の履歴を消す）、`addTake`、`deleteTake`（再生中・録音中は不可）、`toggleRecordArm(forTake:)`、`toggleSolo(forTake:)`、`soloRecordedTake`（録音後に S を ON）、`copyToTrack(from:start:end:)`、`makeClip(from:…)`（共有するか、WAV を作るかを決める）、`takeNumbers(in:)`（5.1 以前が保存したファイルのテイクを見分ける）。
+- `TakeHeaderView`: 番号、R、S、↑、✕。`TakeModeControls`: トラックヘッダの ▼／▶、TAKE、＋。
+- `AudioTrack`: `armedTake`、`soloedTake`、`playedClips`、`recordingTarget`、`followParent`（色とチャンネルモード）。`AudioClip.sourceTakeNumber`: トラックのクリップがどのテイクから来たか（保存する。テイクの中のクリップでは nil）。
+- `ProjectDocument` v8: `TrackDocument.areTakesShown`、`armedTakeNumber`、`ClipDocument.sourceTakeNumber`。
+- `TrackRenderer.swift`: `TrackPlaybackPlan.mix`（再生とコピーで共通）、`untouchedClip`、`write`。
 
 ### `VolumeAutomation.swift`、`ProjectState+VolumeAutomation.swift`、`VolumeAutomationAudioUnit.swift`、`VolumeAutomationViews.swift`（V4.0 新規）
 
@@ -675,6 +683,7 @@ CMake（`VST3Host/CMakeLists.txt`）で `MyDAWVST3Bridge` 静的ライブラリ�
 | `ClipCommands.swift` | `clip.*`（import_audio、move、trim、split、delete、duplicate、set、normalize、reverse）、`range.*`、`edit.undo`／`redo`／`can_undo` |
 | `MIDICommands.swift` | `midiclip.*`（create、move、trim、split、delete、duplicate、set_mute、import_smf）、`midi.*`（ノート: get、add、set、edit、delete、transpose、quantize、set_velocity、set_length、drum_map） |
 | `ChordCommands.swift` | `chordtrack.add`／`remove`、`chord.list`／`add`（`chords` の配列で一度に。トラックが無ければ作る）／`set`／`delete` |
+| `TakeCommands.swift` | `take.list`／`enable`／`add`／`delete`／`set_record_arm`／`set_solo`／`copy_to_track`（`track` と `take`＝番号で指定。`clip.*` と `range.*` も `take` を受け取る） |
 | `SettingsCommands.swift` | `project.set_tempo`／`set_meter`／`set_song_range`／`set_punch_range`、`transport.set_metronome`／`set_record_options` |
 | `PluginCommands.swift` | `plugin.*`（list_available、list、insert、remove、move、set_enabled、open_ui、close_ui、list_params、get_param、set_param、list_presets、load_preset、get_state、set_state） |
 | `AutomationCommands.swift` | `automation.get`／`set_enabled`／`set_points`／`add_points`／`delete_points` |

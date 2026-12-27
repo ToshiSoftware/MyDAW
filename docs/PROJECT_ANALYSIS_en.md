@@ -1,6 +1,6 @@
-# MyDAW Project Analysis (v5.1)
+# MyDAW Project Analysis (v5.2)
 
-> Version covered: **5.1** (as of 2026-12-26; the MIDI plan and history in [MIDI_PLAN_en.md](MIDI_PLAN_en.md); external control in [AI_CONTROL_PLAN_en.md](AI_CONTROL_PLAN_en.md), the chat in [AI_CHAT_PLAN_en.md](AI_CHAT_PLAN_en.md))
+> Version covered: **5.2** (as of 2026-12-27; the MIDI plan and history in [MIDI_PLAN_en.md](MIDI_PLAN_en.md); external control in [AI_CONTROL_PLAN_en.md](AI_CONTROL_PLAN_en.md), the chat in [AI_CHAT_PLAN_en.md](AI_CHAT_PLAN_en.md))
 > Japanese edition: [PROJECT_ANALYSIS_jp.md](PROJECT_ANALYSIS_jp.md)
 > Type- and function-level details: [SOURCE_SPECIFICATION_en.md](SOURCE_SPECIFICATION_en.md)
 
@@ -459,6 +459,18 @@ VST3s are inserted into the AVAudioEngine graph as in-app AUv3 units.
 
 - One fixed-height row under the ruler (`ChordTrack`, `ChordTrackLane`). Chords are stored in quarter-note beats and make no sound. Edits share the clips' undo snapshot. The AI reads and writes them with the `chord.*` commands (also `chords` in `project.get_state`).
 - The ruler's beat numbers are centred above their beat lines and left out at zooms of 25 px/s or less.
+
+### 4.20 Takes (V5.2)
+
+Plan and history: `docs/TAKES_PLAN_en.md`.
+
+- **Data**: a take is an `AudioTrack` of `TrackKind.take`; `parentTrackID` is its track and `outputBus` its number. It is in `rows` / `tracks`, so undo, saving, the clean-up of unused files and optimizing cover it. The engine never gets it (`AudioEngineManager.channels(_:)` leaves it out).
+- **Recording and playback**: the track holds `armedTake` and `soloedTake`. Recording runs on the track's channel and only the clip goes to `recordingTarget`. The `TrackPlaybackPlan` is made from `playedClips` (the soloed take's, or else the track's own).
+- **Copy to Track**: a range filled by one unedited clip uses the same file. Anything else is written to a 32-bit float WAV by `TrackPlaybackPlan.mix`, which playback uses too. For files at the project's rate the copy matches the take's playback sample for sample.
+- **Range selection**: `TakeRangeArea` lies over the lower half of the lane and uses the existing `TimeSelection`. The inversion is drawn with difference blending.
+- **Older versions**: 5.1 and earlier read and save a take as a muted audio track but keep `parentTrackID` and `outputBus`, so newer versions turn it into a take again.
+- **External control**: `take.*`. Takes are not counted in track numbers.
+
 
 ## 5. Design decisions and lessons learned
 

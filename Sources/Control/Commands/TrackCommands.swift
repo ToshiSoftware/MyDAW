@@ -287,7 +287,8 @@ enum TrackCommands {
                 guard !track.kind.isMixerOnly else { throw ControlError.invalid("track", "an audio or instrument track") }
                 if state.audioEngine.isRecordingLocked { throw ControlError(.recording, "Not while recording.") }
                 guard !track.hasTakes else {
-                    throw ControlError(.invalidParams, "Track \"\(track.name)\" is in take mode; it is armed with a take's R button in MyDAW.")
+                    throw ControlError(.invalidParams, "Track \"\(track.name)\" is in take mode; recording goes to one of its takes.",
+                                       hint: "Arm a take with take.set_record_arm.")
                 }
                 if track.isRecordArmed != (try requiredBool(context.params, "value")) {
                     state.toggleRecordArm(for: track)

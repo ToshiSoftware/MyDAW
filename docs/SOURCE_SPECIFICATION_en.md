@@ -1,6 +1,6 @@
-# MyDAW Source Code Specification (v5.1)
+# MyDAW Source Code Specification (v5.2)
 
-> Version covered: **5.1** (as of 2026-12-26) / Japanese edition: [SOURCE_SPECIFICATION_jp.md](SOURCE_SPECIFICATION_jp.md)
+> Version covered: **5.2** (as of 2026-12-27) / Japanese edition: [SOURCE_SPECIFICATION_jp.md](SOURCE_SPECIFICATION_jp.md)
 > System structure, signal paths and design decisions: [PROJECT_ANALYSIS_en.md](PROJECT_ANALYSIS_en.md)
 
 For every file under `Sources/` and `VST3Host/` (except the built-in effects in `Sources/BuiltIn`, which are copied from MyPlugIn and only summarised in section 3), this document describes responsibilities, types, the contracts of the main properties and methods, threading assumptions and side effects. Private methods are listed only where they are needed to follow the processing flow.
@@ -286,6 +286,14 @@ Piano roll state and edits (@MainActor, `ObservableObject`). The target is `trac
 - `ChordTrack` (`ObservableObject`): `chords`, `selectedIDs`, `editingID`. Fixed height `laneHeight` = 26. `ProjectState.chordTrack` holds at most one per project.
 - `ProjectState+ChordTrack`: add/remove (an NSAlert asks when chords exist), `addChord` (one bar, cut at the next chord), `placeChord` (shortens or removes overlapped chords), rename, delete. Snapping uses the meter's beat (4 / denominator). Edits go into undo via `beginClipEdit` / `endClipEdit` (`ClipEditSnapshot.chords`).
 - `ChordTrackLane` (in `ArrangerView` under the ruler, outside the vertical scroll): a header and `ChordLaneCanvas` (NSView) with selection, move/resize (limited to the free gap), double-click to add or rename (NSTextField) and a context menu. Chords and selection are passed as value copies so `updateNSView` runs and AI edits show at once.
+
+### `ProjectState+Takes.swift`, `TakeHeaderView.swift` (new in V5.2)
+
+- `ProjectState+Takes`: `takes(of:)`, `parentTrack(ofTake:)`, `turnOnTakeMode(for:)` (clears the undo history), `addTake`, `deleteTake` (not while playing or recording), `toggleRecordArm(forTake:)`, `toggleSolo(forTake:)`, `soloRecordedTake` (S on after recording), `copyToTrack(from:start:end:)`, `makeClip(from:…)` (decides between sharing the file and writing a WAV), `takeNumbers(in:)` (finds the takes in files saved by 5.1 or earlier).
+- `TakeHeaderView`: number, R, S, ↑, ✕. `TakeModeControls`: ▼ / ▶, TAKE and ＋ in the track header.
+- `AudioTrack`: `armedTake`, `soloedTake`, `playedClips`, `recordingTarget`, `followParent` (colour and channel mode). `AudioClip.sourceTakeNumber`: the take a clip on a track came from (saved; nil for clips in takes).
+- `ProjectDocument` v8: `TrackDocument.areTakesShown`, `armedTakeNumber`, `ClipDocument.sourceTakeNumber`.
+- `TrackRenderer.swift`: `TrackPlaybackPlan.mix` (shared by playback and copying), `untouchedClip`, `write`.
 
 ### `VolumeAutomation.swift`, `ProjectState+VolumeAutomation.swift`, `VolumeAutomationAudioUnit.swift`, `VolumeAutomationViews.swift` (new in V4.0)
 
@@ -675,6 +683,7 @@ One `enum` per domain with `register(in:)`; `ControlCommands.registerAll` regist
 | `ClipCommands.swift` | `clip.*` (import_audio, move, trim, split, delete, duplicate, set, normalize, reverse), `range.*`, `edit.undo` / `redo` / `can_undo` |
 | `MIDICommands.swift` | `midiclip.*` (create, move, trim, split, delete, duplicate, set_mute, import_smf), `midi.*` (notes: get, add, set, edit, delete, transpose, quantize, set_velocity, set_length, drum_map) |
 | `ChordCommands.swift` | `chordtrack.add` / `remove`, `chord.list` / `add` (several at once with a `chords` array; creates the track if missing) / `set` / `delete` |
+| `TakeCommands.swift` | `take.list` / `enable` / `add` / `delete` / `set_record_arm` / `set_solo` / `copy_to_track` (addressed by `track` and `take`, its number; `clip.*` and `range.*` accept `take` too) |
 | `SettingsCommands.swift` | `project.set_tempo` / `set_meter` / `set_song_range` / `set_punch_range`, `transport.set_metronome` / `set_record_options` |
 | `PluginCommands.swift` | `plugin.*` (list_available, list, insert, remove, move, set_enabled, open_ui, close_ui, list_params, get_param, set_param, list_presets, load_preset, get_state, set_state) |
 | `AutomationCommands.swift` | `automation.get` / `set_enabled` / `set_points` / `add_points` / `delete_points` |

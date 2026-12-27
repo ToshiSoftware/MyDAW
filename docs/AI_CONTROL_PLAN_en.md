@@ -329,6 +329,22 @@ The AI cannot hear, so these return numbers:
 | `app.check_for_updates` | | Check for updates |
 | `app.quit` | D | Quit (whether to save unsaved changes is a parameter) |
 
+### 5.16 Takes (`take.*`, V5.2)
+
+A take is given by `track` and `take` (its number, 1 for TAKE 01). Takes are not counted in track numbers.
+
+| Command | Attr | Purpose |
+|---|---|---|
+| `take.list` | | Numbers, R, S and clips of the takes |
+| `take.enable` | M S D | Turn take mode on (cannot be turned off; clears the undo history) |
+| `take.add` | M S | Add an empty take |
+| `take.delete` | M S D | Delete a take with its clips |
+| `take.set_record_arm` | | R of a take |
+| `take.set_solo` | M | S of a take |
+| `take.copy_to_track` | M L | Copy a range (`start`, `end`) to the track (one undo step) |
+
+`clip.*` works on clips in takes by ID, or by `track` + `take` + number. `clip.move` / `clip.duplicate` accept `to_take`, and `clip.import_audio` / `range.*` accept `take`. Clip info carries `take` (the take it is in) and `sourceTake` (the take it was copied from), and the range in `selection.get` carries its take number.
+
 ## 6. Safety and usability
 
 ### 6.1 Turning it on

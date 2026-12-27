@@ -98,6 +98,12 @@ enum StateSerializer {
             entry["recordArmed"] = track.isRecordArmed
             entry["inputMonitor"] = track.isInputMonitoring
             entry["clips"] = track.clips.count
+            if track.hasTakes {
+                var takes: [String: Any] = ["numbers": state.takes(of: track).map(\.takeNumber)]
+                if let armed = track.armedTake { takes["recordArmed"] = armed.takeNumber }
+                if let soloed = track.soloedTake { takes["solo"] = soloed.takeNumber }
+                entry["takes"] = takes
+            }
         }
         if track.kind == .instrument {
             entry["instrument"] = track.instrument?.name as Any
@@ -133,7 +139,7 @@ enum StateSerializer {
     }
 
     static func audioClip(_ clip: AudioClip, index: Int, in state: ProjectState) -> [String: Any] {
-        [
+        var entry: [String: Any] = [
             "index": index,
             "id": clip.id.uuidString,
             "start": ControlUnits.positionJSON(seconds: clip.startTime, in: state),
@@ -145,6 +151,8 @@ enum StateSerializer {
             "fadeOutSec": clip.fadeOutDuration,
             "file": clip.fileURL.lastPathComponent,
         ]
+        if let take = clip.sourceTakeNumber { entry["sourceTake"] = take }
+        return entry
     }
 
     static func midiClip(_ clip: MIDIClip, index: Int, in state: ProjectState) -> [String: Any] {

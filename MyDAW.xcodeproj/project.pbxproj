@@ -102,6 +102,7 @@
 		DAWB0D050000000000000001 /* ChatHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF0D050000000000000001 /* ChatHistory.swift */; };
 		DAWB0D060000000000000001 /* ChatWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF0D060000000000000001 /* ChatWindowController.swift */; };
 		DAWB10040000000000000001 /* ChordCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF10040000000000000001 /* ChordCommands.swift */; };
+		DAWB10050000000000000001 /* TakeCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF10050000000000000001 /* TakeCommands.swift */; };
 		DAWB10030000000000000001 /* ChordTrackView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF10030000000000000001 /* ChordTrackView.swift */; };
 		DAWB10020000000000000001 /* ProjectState+ChordTrack.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF10020000000000000001 /* ProjectState+ChordTrack.swift */; };
 		DAWB10010000000000000001 /* ChordTrack.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF10010000000000000001 /* ChordTrack.swift */; };
@@ -206,6 +207,7 @@
 		DAWF0D050000000000000001 /* ChatHistory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatHistory.swift; sourceTree = "<group>"; };
 		DAWF0D060000000000000001 /* ChatWindowController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatWindowController.swift; sourceTree = "<group>"; };
 		DAWF10040000000000000001 /* ChordCommands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChordCommands.swift; sourceTree = "<group>"; };
+		DAWF10050000000000000001 /* TakeCommands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TakeCommands.swift; sourceTree = "<group>"; };
 		DAWF10030000000000000001 /* ChordTrackView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChordTrackView.swift; sourceTree = "<group>"; };
 		DAWF10020000000000000001 /* ProjectState+ChordTrack.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ProjectState+ChordTrack.swift"; sourceTree = "<group>"; };
 		DAWF10010000000000000001 /* ChordTrack.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChordTrack.swift; sourceTree = "<group>"; };
@@ -371,6 +373,7 @@
 				DAWF0C0A0000000000000001 /* ClipCommands.swift */,
 				DAWF0C0B0000000000000001 /* MIDICommands.swift */,
 				DAWF10040000000000000001 /* ChordCommands.swift */,
+				DAWF10050000000000000001 /* TakeCommands.swift */,
 				DAWF0C0C0000000000000001 /* SettingsCommands.swift */,
 				DAWF0C0D0000000000000001 /* PluginCommands.swift */,
 				DAWF0C0E0000000000000001 /* AutomationCommands.swift */,
@@ -571,6 +574,7 @@
 				DAWB0D050000000000000001 /* ChatHistory.swift in Sources */,
 				DAWB0D060000000000000001 /* ChatWindowController.swift in Sources */,
 				DAWB10040000000000000001 /* ChordCommands.swift in Sources */,
+				DAWB10050000000000000001 /* TakeCommands.swift in Sources */,
 				DAWB10030000000000000001 /* ChordTrackView.swift in Sources */,
 				DAWB10020000000000000001 /* ProjectState+ChordTrack.swift in Sources */,
 				DAWB10010000000000000001 /* ChordTrack.swift in Sources */,

@@ -46,7 +46,7 @@ enum AnalyzeViewCommands {
             ControlCommand(
                 "analyze.clip",
                 "Measures the audio an audio clip plays (its part of the file, before clip gain and fades): peak, RMS, loudness, silences (positions in seconds from the clip's start).",
-                properties: ["clip": ClipCommands.clipSchema, "track": ControlSchema.track],
+                properties: ["clip": ClipCommands.clipSchema, "track": ControlSchema.track, "take": ClipCommands.takeSchema],
                 required: ["clip"],
                 attributes: [.needsProject, .longRunning]
             ) { context in

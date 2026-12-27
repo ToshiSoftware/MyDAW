@@ -35,26 +35,35 @@ enum ProjectCommands {
             },
             ControlCommand(
                 "selection.get",
-                "What the user has selected on screen (read only; commands never change it): current track, selected audio and MIDI clips, the time range, and the clip open in the piano roll with its selected notes.",
+                "What the user has selected on screen (read only; commands never change it): current track, selected audio and MIDI clips, the time range (with its take number when it lies in a take), and the clip open in the piano roll with its selected notes.",
                 attributes: [.needsProject]
             ) { context in
                 let state = context.state
                 var result: [String: Any] = [:]
-                if let id = state.selectedTrackId, let track = state.tracks.first(where: { $0.id == id && $0.kind != .take }) {
-                    result["track"] = ["name": track.name, "id": track.id.uuidString]
+                if let id = state.selectedTrackId, let track = state.tracks.first(where: { $0.id == id }) {
+                    let owner = state.parentTrack(ofTake: track) ?? track
+                    var entry: [String: Any] = ["name": owner.name, "id": owner.id.uuidString]
+                    if track.kind == .take { entry["take"] = track.takeNumber }
+                    result["track"] = entry
                 }
-                result["clips"] = state.tracks.filter { $0.kind != .take }.flatMap { track in
+                result["clips"] = state.tracks.flatMap { track in
                     track.clips.filter { track.selectedClipIDs.contains($0.id) }.map { ClipCommands.clipJSON($0, on: track, in: state) }
                 }
                 result["midiClips"] = state.tracks.flatMap { track in
                     track.midiClips.filter { track.selectedMIDIClipIDs.contains($0.id) }.map { MIDICommands.clipJSON($0, on: track, in: state) }
                 }
                 if let range = state.timeSelection {
-                    result["timeRange"] = [
+                    var entry: [String: Any] = [
                         "start": ControlUnits.positionJSON(seconds: range.start, in: state),
                         "end": ControlUnits.positionJSON(seconds: range.end, in: state),
-                        "tracks": state.tracks.filter { range.trackIDs.contains($0.id) && $0.kind != .take }.map(\.name),
+                        "tracks": state.tracks.filter { range.trackIDs.contains($0.id) }
+                            .map { (state.parentTrack(ofTake: $0) ?? $0).name },
                     ]
+                    // A range in a take lies in that take alone.
+                    if let take = state.tracks.first(where: { range.trackIDs.contains($0.id) && $0.kind == .take }) {
+                        entry["take"] = take.takeNumber
+                    }
+                    result["timeRange"] = entry
                 }
                 if state.bottomPanel == .pianoRoll, let track = state.pianoRoll.track, let clip = state.pianoRoll.clip {
                     result["pianoRoll"] = [

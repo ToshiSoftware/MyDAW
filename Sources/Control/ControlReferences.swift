@@ -131,7 +131,7 @@ enum ControlReferences {
     /// `"track": 3`.
     static func arrangerTracks(_ state: ProjectState) -> [AudioTrack] {
         state.rows.compactMap { row in
-            // Takes are not reached by commands yet.
+            // Takes are not tracks here: they go by "track" and "take".
             if case .track(let track) = row, track.kind != .take { return track }
             return nil
         }
@@ -190,6 +190,25 @@ enum ControlReferences {
     static func track(_ params: ControlParams, _ key: String = "track", in state: ProjectState) throws -> AudioTrack {
         guard let value = params.raw(key) else { throw ControlError.missing(key) }
         return try track(value, in: state, field: key)
+    }
+
+    /// The take named by "take" (its number) of the track named by "track".
+    static func take(_ params: ControlParams, _ key: String = "take", in state: ProjectState) throws -> AudioTrack {
+        guard params.has(key) else { throw ControlError.missing(key) }
+        return try take(params, key, of: try track(params, in: state), in: state)
+    }
+
+    static func take(_ params: ControlParams, _ key: String, of parent: AudioTrack, in state: ProjectState) throws -> AudioTrack {
+        guard parent.hasTakes else {
+            throw ControlError(.invalidParams, "Track \"\(parent.name)\" is not in take mode.", field: "track", hint: "take.enable turns it on.")
+        }
+        guard let number = try params.int(key) else { throw ControlError.missing(key) }
+        let takes = state.takes(of: parent)
+        guard let take = takes.first(where: { $0.takeNumber == number }) else {
+            throw ControlError(.notFound, "Track \"\(parent.name)\" has no take \(number).", field: key,
+                               data: ["takes": takes.map(\.takeNumber)])
+        }
+        return take
     }
 
     /// 1-based arranger index, nil for mixer-only channels.

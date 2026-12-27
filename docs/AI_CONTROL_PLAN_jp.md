@@ -329,6 +329,22 @@ AI は音を聞けないので、数値で返す：
 | `app.check_for_updates` | | 更新の確認 |
 | `app.quit` | D | 終了（未保存なら保存するかを引数で） |
 
+### 5.16 テイク（`take.*`、V5.2）
+
+テイクは `track` と `take`（番号。TAKE 01 なら 1）で指定する。トラック番号には数えない。
+
+| コマンド | 属性 | 内容 |
+|---|---|---|
+| `take.list` | | テイクの番号、R、S、クリップ |
+| `take.enable` | M S D | テイクモードを ON にする（OFF に戻せず、UNDO の履歴が消える） |
+| `take.add` | M S | 空のテイクを追加 |
+| `take.delete` | M S D | テイクとそのクリップを削除 |
+| `take.set_record_arm` | | テイクの R |
+| `take.set_solo` | M | テイクの S |
+| `take.copy_to_track` | M L | 範囲（`start`、`end`）をトラックへコピー（UNDO 1 回分） |
+
+`clip.*` は、テイクのクリップにも ID か「`track`＋`take`＋番号」で使える。`clip.move`／`clip.duplicate` は `to_take`、`clip.import_audio`／`range.*` は `take` を受け取る。クリップの情報には `take`（入っているテイク）と `sourceTake`（コピー元のテイク）が付き、`selection.get` の範囲にもテイク番号が付く。
+
 ## 6. 安全と使い勝手
 
 ### 6.1 有効にする操作
