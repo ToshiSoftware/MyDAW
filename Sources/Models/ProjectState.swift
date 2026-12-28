@@ -886,6 +886,7 @@ public final class ProjectState: ObservableObject {
         applyFolderStates()
         selectedTrackId = newTrack.id
         audioEngine.syncTracks(tracks, fxChannels: fxChannels)
+        matchTakesToGroup(newTrack)
         return newTrack
     }
 
@@ -2266,6 +2267,7 @@ public final class ProjectState: ObservableObject {
             rows = restoredRows
             restoreArmedTakes(from: document.tracks)
             applyFolderStates()
+            validateGroups()
             fxChannels = document.fxChannels.map {
                 FXChannel(
                     id: $0.id,

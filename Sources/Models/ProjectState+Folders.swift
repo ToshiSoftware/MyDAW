@@ -221,14 +221,21 @@ extension ProjectState {
 
     /// From a track header's right-click menu: adds a copy of the track right
     /// below it, in the same folder, and makes it current. The copy has the
-    /// same settings, clips, plug-ins (with their state) and sends.
-    public func duplicateTrack(id: UUID) {
+    /// same settings, clips, plug-ins (with their state) and sends, and the
+    /// same takes unless `withoutTakes`: then it is an ordinary track, and
+    /// goes below the folder if that is a group, whose tracks all have the
+    /// same takes.
+    public func duplicateTrack(id: UUID, withoutTakes: Bool = false) {
         guard canDuplicateRows,
               let index = rows.firstIndex(where: { $0.id == id }),
               let track = rows[index].track else { return }
         var takenNames = Set(tracks.map(\.name))
-        let copy = makeCopy(of: track, takenNames: &takenNames, folderID: track.folderID)
-        rows.insert(contentsOf: ([copy] + makeTakeCopies(of: track, for: copy)).map { .track($0) }, at: index + 1)
+        let leavesTakes = withoutTakes && track.hasTakes
+        let group = leavesTakes ? groupFolder(of: track) : nil
+        let copy = makeCopy(
+            of: track, takenNames: &takenNames, folderID: group == nil ? track.folderID : nil, withoutTakes: leavesTakes)
+        let takeCopies = leavesTakes ? [] : makeTakeCopies(of: track, for: copy)
+        rows.insert(contentsOf: ([copy] + takeCopies).map { .track($0) }, at: group.map(endOfFolderIndex) ?? index + 1)
         applyFolderStates()
         selectedTrackId = copy.id
         audioEngine.syncTracks(tracks, fxChannels: fxChannels)
@@ -236,20 +243,23 @@ extension ProjectState {
 
     /// From a folder header's right-click menu: adds a copy of the folder
     /// and its tracks right after the folder's last track. Names follow the
-    /// same rule as for a track.
-    public func duplicateFolder(id: UUID) {
+    /// same rule as for a track. `withoutTakes` makes ordinary tracks, in a
+    /// folder that is not a group (but can become one).
+    public func duplicateFolder(id: UUID, withoutTakes: Bool = false) {
         guard canDuplicateRows, let folder = folder(withID: id) else { return }
         let folderCopy = TrackFolder(
             name: Self.duplicateName(of: folder.name, taken: Set(folders.map(\.name))),
             color: folder.color,
             isOpen: folder.isOpen,
             isMuted: folder.isMuted,
-            isSoloed: folder.isSoloed
+            isSoloed: folder.isSoloed,
+            isGroup: folder.isGroup && !withoutTakes
         )
         var takenNames = Set(tracks.map(\.name))
         let trackCopies = tracks(in: folder).filter { !$0.kind.isMixerOnly && $0.kind != .take }.flatMap { track in
-            let copy = makeCopy(of: track, takenNames: &takenNames, folderID: folderCopy.id)
-            return [copy] + makeTakeCopies(of: track, for: copy)
+            let leavesTakes = withoutTakes && track.hasTakes
+            let copy = makeCopy(of: track, takenNames: &takenNames, folderID: folderCopy.id, withoutTakes: leavesTakes)
+            return [copy] + (leavesTakes ? [] : makeTakeCopies(of: track, for: copy))
         }
         rows.insert(contentsOf: [.folder(folderCopy)] + trackCopies.map { .track($0) }, at: endOfFolderIndex(folder))
         applyFolderStates()
@@ -269,7 +279,12 @@ extension ProjectState {
         }
     }
 
-    private func makeCopy(of track: AudioTrack, takenNames: inout Set<String>, folderID: UUID?) -> AudioTrack {
+    /// `withoutTakes`: `track` has takes that its copy does not get. The
+    /// copy's R is off, since that of `track` belongs to a take, and its
+    /// clips do not name takes it does not have.
+    private func makeCopy(
+        of track: AudioTrack, takenNames: inout Set<String>, folderID: UUID?, withoutTakes: Bool
+    ) -> AudioTrack {
         let name = Self.duplicateName(of: track.name, taken: takenNames)
         takenNames.insert(name)
         var pluginCopies: [UUID: UUID] = [:]
@@ -288,7 +303,7 @@ extension ProjectState {
             name: name,
             channelMode: track.channelMode,
             inputChannelIndex: track.inputChannelIndex,
-            isRecordArmed: track.isRecordArmed,
+            isRecordArmed: track.isRecordArmed && !withoutTakes,
             isMuted: track.isMuted,
             isSoloed: track.isSoloed,
             isInputMonitoring: track.isInputMonitoring,
@@ -304,6 +319,7 @@ extension ProjectState {
         copy.isVolumeAutomationEnabled = track.isVolumeAutomationEnabled
         copy.volumeAutomation = track.volumeAutomation.map { VolumeAutomationPoint(time: $0.time, level: $0.level, curve: $0.curve) }
         copy.replaceClips(track.clips.map { $0.duplicate(at: $0.startTime) })
+        if withoutTakes { copy.clips.forEach { $0.sourceTakeNumber = nil } }
         copy.replaceMIDIClips(track.midiClips.map { $0.duplicate(at: $0.startTick) })
         audioEngine.copyPluginStates(pluginCopies)
         return copy
@@ -341,7 +357,9 @@ extension ProjectState {
         guard let folder = folder(withID: id),
               confirmDeletion(
                   name: folder.name,
-                  detail: String(localized: "The tracks in the folder are not deleted. They stay where they are, out of the folder.")
+                  detail: folder.isGroup && !tracksWithTakes(in: folder).isEmpty
+                      ? Self.noReturnDetail
+                      : String(localized: "The tracks in the folder are not deleted. They stay where they are, out of the folder.")
               ) else { return }
         deleteFolder(id: id)
     }
@@ -389,10 +407,13 @@ extension ProjectState {
     /// Moves a track to just before the row `beforeRowID` (to the end when
     /// nil), inside `folderID` or out of any folder. A place outside that
     /// folder's block leaves the track out of any folder. The audio graph is
-    /// keyed by track, not by position, so nothing needs to be rewired.
+    /// keyed by track, not by position, so nothing needs to be rewired. A
+    /// track that may not join a group stays where it is (`confirmMove` tells
+    /// the user why).
     public func moveTrack(id: UUID, beforeRowID: UUID?, folderID: UUID?) {
         // A take stays with its track.
-        guard let track = tracks.first(where: { $0.id == id }), track.kind != .take, beforeRowID != id else { return }
+        guard let track = tracks.first(where: { $0.id == id }), track.kind != .take, beforeRowID != id,
+              groupMoveRefusal(of: track, to: folderID) == nil else { return }
         var newRows = rows
         newRows.removeAll { $0.id == id }
         let index = beforeRowID.flatMap { rowID in newRows.firstIndex { $0.id == rowID } } ?? newRows.count
@@ -402,6 +423,7 @@ extension ProjectState {
         rows = newRows
         // A time selection spans adjacent tracks, which these may no longer be.
         timeSelection = nil
+        matchTakesToGroup(track)
         folderMembershipDidChange()
     }
 

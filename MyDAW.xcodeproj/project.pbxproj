@@ -26,6 +26,7 @@
 		DAWB00A90000000000000003 /* ProjectState+OutputRouting.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00A90000000000000003 /* ProjectState+OutputRouting.swift */; };
 		DAWB00A90000000000000002 /* ProjectState+InstrumentOutputs.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00A90000000000000002 /* ProjectState+InstrumentOutputs.swift */; };
 		DAWB00B80000000000000001 /* ProjectState+Takes.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00B80000000000000001 /* ProjectState+Takes.swift */; };
+		DAWB00C00000000000000001 /* ProjectState+FolderGroup.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00C00000000000000001 /* ProjectState+FolderGroup.swift */; };
 		DAWB00A40000000000000001 /* ClipAudioProcessing.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00A40000000000000001 /* ClipAudioProcessing.swift */; };
 		DAWB00A50000000000000001 /* TrackRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00A50000000000000001 /* TrackRenderer.swift */; };
 		DAWB00F70000000000000001 /* OfflineRendering.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00F70000000000000001 /* OfflineRendering.swift */; };
@@ -132,6 +133,7 @@
 		DAWF00A90000000000000003 /* ProjectState+OutputRouting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ProjectState+OutputRouting.swift"; sourceTree = "<group>"; };
 		DAWF00A90000000000000002 /* ProjectState+InstrumentOutputs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ProjectState+InstrumentOutputs.swift"; sourceTree = "<group>"; };
 		DAWF00B80000000000000001 /* ProjectState+Takes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ProjectState+Takes.swift"; sourceTree = "<group>"; };
+		DAWF00C00000000000000001 /* ProjectState+FolderGroup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ProjectState+FolderGroup.swift"; sourceTree = "<group>"; };
 		DAWF00A40000000000000001 /* ClipAudioProcessing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipAudioProcessing.swift; sourceTree = "<group>"; };
 		DAWF00A50000000000000001 /* TrackRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackRenderer.swift; sourceTree = "<group>"; };
 		DAWF00F70000000000000001 /* OfflineRendering.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OfflineRendering.swift; sourceTree = "<group>"; };
@@ -269,6 +271,7 @@
 				DAWF00A90000000000000003 /* ProjectState+OutputRouting.swift */,
 				DAWF00A90000000000000002 /* ProjectState+InstrumentOutputs.swift */,
 				DAWF00B80000000000000001 /* ProjectState+Takes.swift */,
+				DAWF00C00000000000000001 /* ProjectState+FolderGroup.swift */,
 				DAWF00A20000000000000001 /* ProjectState+Editing.swift */,
 				DAWF00A10000000000000001 /* TrackFolder.swift */,
 				DAWF00AB0000000000000001 /* MIDIClip.swift */,
@@ -534,6 +537,7 @@
 				DAWB00A90000000000000003 /* ProjectState+OutputRouting.swift in Sources */,
 				DAWB00A90000000000000002 /* ProjectState+InstrumentOutputs.swift in Sources */,
 				DAWB00B80000000000000001 /* ProjectState+Takes.swift in Sources */,
+				DAWB00C00000000000000001 /* ProjectState+FolderGroup.swift in Sources */,
 				DAWB00A40000000000000001 /* ClipAudioProcessing.swift in Sources */,
 				DAWB00A50000000000000001 /* TrackRenderer.swift in Sources */,
 				DAWB00F70000000000000001 /* OfflineRendering.swift in Sources */,

@@ -176,6 +176,14 @@ enum TrackCommands {
                 } else if let before {
                     folderID = before.folderID
                 }
+                switch state.groupMoveRefusal(of: track, to: folderID) {
+                case .hasTakes:
+                    throw ControlError(.invalidParams, "Track \"\(track.name)\" has takes, so it cannot be put in a group folder.", field: "folder")
+                case .notStopped:
+                    throw ControlError(.engineRunning, "A track is put in a group with takes only while stopped.", hint: "Stop first (transport.stop).")
+                case nil:
+                    break
+                }
                 state.moveTrack(id: track.id, beforeRowID: beforeRowID, folderID: folderID)
                 return trackJSON(track, in: state)
             },

@@ -255,7 +255,7 @@ extension ProjectState {
         audioEngine.syncTracks(tracks, fxChannels: fxChannels)
     }
 
-    private func insertTakes(_ takes: [AudioTrack], of track: AudioTrack) {
+    func insertTakes(_ takes: [AudioTrack], of track: AudioTrack) {
         guard let index = rows.firstIndex(where: { $0.id == track.id }) else { return }
         // `rowsDidChange` puts them in number order and in the track's folder.
         rows.insert(contentsOf: takes.map { .track($0) }, at: index + 1)

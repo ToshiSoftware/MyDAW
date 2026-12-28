@@ -71,6 +71,18 @@ public struct FolderHeaderView: View {
                 Spacer(minLength: 4)
 
                 Button(action: {
+                    projectState.confirmToggleGroup(folder)
+                }) {
+                    HeaderToggleLabel(title: "G", isOn: folder.isGroup, color: .green)
+                }
+                .buttonStyle(PlainButtonStyle())
+                .disabled(!projectState.canChangeTakes)
+                .opacity(projectState.canChangeTakes || folder.isGroup ? 1.0 : 0.4)
+                .trackRowHelp(folder.isGroup
+                    ? "Group (On): the audio tracks in the folder are edited together"
+                    : "Group: edit the audio tracks in the folder together")
+
+                Button(action: {
                     projectState.toggleMute(for: folder)
                 }) {
                     HeaderToggleLabel(title: "M", isOn: folder.isMuted, color: .cyan)

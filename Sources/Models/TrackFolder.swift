@@ -14,6 +14,8 @@ public final class TrackFolder: Identifiable, ObservableObject {
     @Published public internal(set) var isOpen: Bool
     @Published public internal(set) var isMuted: Bool
     @Published public internal(set) var isSoloed: Bool
+    /// Its audio tracks are operated as one (see ProjectState+FolderGroup).
+    @Published public internal(set) var isGroup: Bool
 
     /// Height of a folder's row, just enough for its buttons. Not scaled by
     /// the track height zoom.
@@ -25,7 +27,8 @@ public final class TrackFolder: Identifiable, ObservableObject {
         color: Color,
         isOpen: Bool = true,
         isMuted: Bool = false,
-        isSoloed: Bool = false
+        isSoloed: Bool = false,
+        isGroup: Bool = false
     ) {
         self.id = id
         self.name = name
@@ -33,6 +36,7 @@ public final class TrackFolder: Identifiable, ObservableObject {
         self.isOpen = isOpen
         self.isMuted = isMuted
         self.isSoloed = isSoloed
+        self.isGroup = isGroup
     }
 }
 

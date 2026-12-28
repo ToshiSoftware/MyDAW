@@ -349,11 +349,13 @@ public struct TrackFolderDocument: Codable {
     public let isOpen: Bool
     public let isMuted: Bool
     public let isSoloed: Bool
+    /// Absent before V5.4.
+    public let isGroup: Bool
     /// Index of the folder's header among all rows (tracks and folders).
     public let position: Int
 
     private enum CodingKeys: String, CodingKey {
-        case id, name, color, isOpen, isMuted, isSoloed, position
+        case id, name, color, isOpen, isMuted, isSoloed, isGroup, position
     }
 
     public init(from decoder: Decoder) throws {
@@ -365,6 +367,7 @@ public struct TrackFolderDocument: Codable {
         isOpen = try values.decodeIfPresent(Bool.self, forKey: .isOpen) ?? true
         isMuted = try values.decodeIfPresent(Bool.self, forKey: .isMuted) ?? false
         isSoloed = try values.decodeIfPresent(Bool.self, forKey: .isSoloed) ?? false
+        isGroup = try values.decodeIfPresent(Bool.self, forKey: .isGroup) ?? false
         position = try values.decodeIfPresent(Int.self, forKey: .position) ?? Int.max
     }
 
@@ -376,6 +379,7 @@ public struct TrackFolderDocument: Codable {
         isOpen = folder.isOpen
         isMuted = folder.isMuted
         isSoloed = folder.isSoloed
+        isGroup = folder.isGroup
         self.position = position
     }
 
@@ -387,7 +391,8 @@ public struct TrackFolderDocument: Codable {
             color: color.color,
             isOpen: isOpen,
             isMuted: isMuted,
-            isSoloed: isSoloed
+            isSoloed: isSoloed,
+            isGroup: isGroup
         )
     }
 }

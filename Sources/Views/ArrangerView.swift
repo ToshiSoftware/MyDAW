@@ -494,7 +494,11 @@ public struct ArrangerView: View {
             }
             .onEnded { _ in
                 guard reorderRowID == row.id else { return }
-                let target = reorderDropTarget()
+                var target = reorderDropTarget()
+                if let track = row.track, let place = target,
+                   !projectState.confirmMove(of: track, to: place.folderID) {
+                    target = nil
+                }
                 withAnimation(.easeOut(duration: 0.18)) {
                     if let target {
                         switch row {
@@ -562,10 +566,20 @@ public struct ArrangerView: View {
             menu.addItem(ClosureMenuItem(String(localized: "Duplicate Track"), symbol: "plus.square.on.square", enabled: projectState.canDuplicateRows) {
                 projectState.duplicateTrack(id: track.id)
             })
+            if track.hasTakes {
+                menu.addItem(ClosureMenuItem(String(localized: "Duplicate Track Without Takes"), symbol: "plus.square", enabled: projectState.canDuplicateRows) {
+                    projectState.duplicateTrack(id: track.id, withoutTakes: true)
+                })
+            }
         case .folder(let folder):
             menu.addItem(ClosureMenuItem(String(localized: "Duplicate Folder"), symbol: "plus.square.on.square", enabled: projectState.canDuplicateRows) {
                 projectState.duplicateFolder(id: folder.id)
             })
+            if !projectState.tracksWithTakes(in: folder).isEmpty {
+                menu.addItem(ClosureMenuItem(String(localized: "Duplicate Folder Without Takes"), symbol: "plus.square", enabled: projectState.canDuplicateRows) {
+                    projectState.duplicateFolder(id: folder.id, withoutTakes: true)
+                })
+            }
         }
         menu.addItem(.separator())
         menu.addItem(ClosureMenuItem(String(localized: "Show in Mixer"), symbol: "slider.vertical.3", enabled: true) {
