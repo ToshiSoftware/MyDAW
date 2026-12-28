@@ -11,6 +11,7 @@ Groups tracks recorded together with several microphones, such as drums, in a fo
 - A folder's row gets a [G] button. While it is on, the folder is a "group folder". It can be switched only while stopped.
 - It can be turned on when no track in the folder has takes. Otherwise a message names the tracks that have takes and points to "Duplicate Track Without Takes".
 - Turning it off keeps the tracks and takes, which are then operated one by one. If there are takes, the condition is no longer met and the folder cannot become a group again, so MyDAW asks first. Deleting the folder with [×] asks the same.
+- Audio tracks and takes in a group have a green square, the colour of [G], before their name (added 2026-12-28 at the user's request). The mixer has none, since its controls are not shared.
 - Shared operations cover audio tracks. An instrument track may be in the folder but is operated on its own.
 
 ### 1.2 What is shared and what is not
@@ -130,3 +131,4 @@ The Windows version is ported once the Mac version is settled.
 - 2026-12-28: stage 3 confirmed by the user, including real recording, punch-in and S during playback. Committed (Update9 for V5.3).
 - 2026-12-28: stage 4 implemented (build 5.3.20261228.1909). A take's range selection is widened to the same take number on every track, and Copy to Track works on all tracks as one step. Checked with a test program. When the audio files and the project have the same sample rate (48 kHz), there is no difference before and after copying. When they differ (48 kHz files played at 44.1 kHz), a clip written to a new file, because of a fade for example, can shift by up to about one sample of the source file. This comes from how playback already worked: rate conversion starts at a whole sample of the source file. The UI has not been checked.
 - 2026-12-28: stage 4 confirmed by the user. Committed (Update10 for V5.3).
+- 2026-12-28: the green square before the names of tracks and takes in a group added (build 5.3.20261228.1922). Confirmed by the user, committed (Update11 for V5.3).

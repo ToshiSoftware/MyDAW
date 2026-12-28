@@ -73,7 +73,7 @@ public struct FolderHeaderView: View {
                 Button(action: {
                     projectState.confirmToggleGroup(folder)
                 }) {
-                    HeaderToggleLabel(title: "G", isOn: folder.isGroup, color: .green)
+                    HeaderToggleLabel(title: "G", isOn: folder.isGroup, color: GroupMark.color)
                 }
                 .buttonStyle(PlainButtonStyle())
                 .disabled(!projectState.canChangeTakes)
@@ -126,5 +126,22 @@ public struct FolderHeaderView: View {
             Rectangle()
                 .stroke(Color.white.opacity(0.08), lineWidth: 0.5)
         )
+    }
+}
+
+/// The square before the name of an audio track or a take in a group folder,
+/// in the colour of the folder's [G]. It observes the folder, so it follows
+/// [G] at once; nothing is drawn, and no space taken, while that is off.
+struct GroupMark: View {
+    static let color = Color.green
+
+    @ObservedObject var folder: TrackFolder
+
+    var body: some View {
+        if folder.isGroup {
+            RoundedRectangle(cornerRadius: 2)
+                .fill(Self.color)
+                .frame(width: 9, height: 9)
+        }
     }
 }

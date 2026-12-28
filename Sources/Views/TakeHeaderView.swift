@@ -35,6 +35,10 @@ struct TakeHeaderView: View {
                 .frame(width: 6)
 
             HStack(spacing: 6) {
+                if let folder = projectState.folder(withID: take.folderID) {
+                    GroupMark(folder: folder)
+                }
+
                 Text(verbatim: "TAKE \(take.name)")
                     .fixedSize()
                     .font(.system(size: 12, weight: .semibold).monospacedDigit())

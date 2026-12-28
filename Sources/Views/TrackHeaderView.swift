@@ -138,6 +138,10 @@ public struct TrackHeaderView: View {
             VStack(alignment: .leading, spacing: 5) {
                 // Top Row: Track Name & Channel Mode & Delete
                 HStack(spacing: 6) {
+                    if track.kind.holdsAudioClips, let folder = projectState.folder(withID: track.folderID) {
+                        GroupMark(folder: folder)
+                    }
+
                     if isEditingName {
                         TextField("Track Name", text: $track.name, onCommit: {
                             isEditingName = false
