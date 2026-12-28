@@ -4,9 +4,9 @@ import SwiftUI
 import MyPlugInCore
 #endif
 
-// MyChannelStrip's editor, 300 x 464: header, channel name, IN meter, the EQ and
+// MyChannelStrip's editor, 300 x 494: header, channel name, IN meter, the EQ and
 // compressor sections in signal order (each with its ON switch on top),
-// output gain, OUT meter. Built from
+// the stereo row, output gain, OUT meter. Built from
 // MyPlugInCore's parts (palette, strips, meter rows) so it matches the
 // other effects; type names start with "ChannelStrip" because MyDAW
 // compiles this file into its own module.
@@ -32,13 +32,14 @@ struct ChannelStripEditorView: View {
                 compSection
                 eqSection
             }
+            stereoRow
             outputRow
             MyFXMeterRow(label: "OUT", state: model.output) { model.output.maximum = 0 }
         }
         .padding(.horizontal, 8)
         .padding(.top, 4)
         .padding(.bottom, 8)
-        .frame(minWidth: 300, maxWidth: .infinity, minHeight: 464, maxHeight: .infinity, alignment: .top)
+        .frame(minWidth: 300, maxWidth: .infinity, minHeight: 494, maxHeight: .infinity, alignment: .top)
         .background(MyFXPalette.background)
     }
 
@@ -236,6 +237,49 @@ struct ChannelStripEditorView: View {
                 }
                 .frame(height: 38)
             }
+        }
+    }
+
+    // MARK: Stereo
+
+    /// Polarity per channel, L/R swap, and width (0 = mono, 200 = twice the side).
+    private var stereoRow: some View {
+        let parameter = ChannelStripParameter.width
+        let address = parameter.address
+        return MyFXStrip {
+            HStack(spacing: 4) {
+                ChannelStripButton(.phaseLeft, model: model, tint: ChannelStripColors.reduction)
+                    .frame(width: 28)
+                    .help("Invert the left channel's phase (before L⇄R)")
+                ChannelStripButton(.phaseRight, model: model, tint: ChannelStripColors.reduction)
+                    .frame(width: 28)
+                    .help("Invert the right channel's phase (before L⇄R)")
+                ChannelStripButton(.swap, model: model, tint: ChannelStripColors.compCurve)
+                    .frame(width: 32)
+                    .help("Swap left and right")
+                Text("WIDTH")
+                    .font(.system(size: 8, weight: .bold))
+                    .foregroundColor(MyFXPalette.heading)
+                    .fixedSize()
+                    .padding(.leading, 4)
+                MyFXHorizontalFader(
+                    fraction: ChannelStripTaper.fraction(parameter, model.value(address)),
+                    detent: 0.5,
+                    onBegin: { model.set(address, model.value(address), event: .touch) },
+                    onChange: { model.set(address, ChannelStripTaper.value(parameter, $0)) },
+                    onEnd: { model.set(address, model.value(address), event: .release) },
+                    onReset: { model.setOnce(address, parameter.defaultValue) }
+                )
+                .help("0 % mono, 100 % as recorded, 200 % wider; ⌥-click or double-click for 100 %")
+                MyFXEditableValue(text: parameter.displayString(for: model.value(address))) { text in
+                    if let typed = parameter.value(fromDisplayString: text) { model.setOnce(address, typed) }
+                }
+                .frame(width: 40, height: 14)
+                .background(RoundedRectangle(cornerRadius: 2).fill(MyFXPalette.well))
+            }
+            .frame(height: 16)
+            .padding(.horizontal, 4)
+            .padding(.vertical, 5)
         }
     }
 

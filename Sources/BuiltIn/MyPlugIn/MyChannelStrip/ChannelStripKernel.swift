@@ -30,11 +30,12 @@ struct ChannelStripBandSettings {
 
 /// The whole MyChannelStrip signal path, independent of Audio Unit APIs:
 ///
-///     input ─ EQ ⇄ COMP (either order) ─ output gain ─ output
+///     input ─ EQ ⇄ COMP (either order) ─ stereo (phase, swap, width) ─ output gain ─ output
 ///                └ spectrum tap (EQ output)
 ///
 /// Parts that leave the sound unchanged are not computed: bands that are
-/// off or at 0 dB, the compressor when off, the output gain at 0 dB. With
+/// off or at 0 dB, the compressor when off, the stereo section at its
+/// defaults, the output gain at 0 dB. With
 /// everything flat the output is the input, bit for bit.
 ///
 /// Threading: `prepare` and `reset` while not rendering, `process` on the
@@ -66,13 +67,15 @@ public final class ChannelStripKernel: MyFXKernel {
     private var bandSettings = [ChannelStripBandSettings](repeating: ChannelStripBandSettings(),
                                                           count: ChannelStripParameter.bandCount)
     private let compressor = ChannelStripCompressor()
+    private var stereo = ChannelStripStereo()
     private var order = ChannelStripOrder.eqFirst
     /// Output level while changing the order: fades to 0, the order changes
     /// and the filters and envelope are cleared, then it fades back to 1.
     private var gate: Float = 1
     private var gateStep: Float = 0
-    private var outputGain: Float = 1
-    private var smoothing: Float = 0
+    /// Double: a Float glide stalls short of its target.
+    private var outputGain = 1.0
+    private var smoothing = 0.0
 
     public init() {
         targets.initialize(repeating: 0, count: ChannelStripParameter.addressCount)
@@ -144,6 +147,9 @@ public final class ChannelStripKernel: MyFXKernel {
         return taken
     }
 
+    /// Whether the stereo section is computing (tests).
+    var isStereoActive: Bool { stereo.isActive }
+
     public var targetOrder: ChannelStripOrder {
         ChannelStripOrder(rawValue: Int(target(.order))) ?? .eqFirst
     }
@@ -158,7 +164,7 @@ public final class ChannelStripKernel: MyFXKernel {
         }
         compressor.prepare(sampleRate: sampleRate, smoothingSeconds: Self.glideSeconds,
                            fadeSeconds: Self.fadeSeconds)
-        smoothing = Float(1 - exp(-1 / (Self.glideSeconds * sampleRate)))
+        smoothing = 1 - exp(-1 / (Self.glideSeconds * sampleRate))
         gateStep = Float(1 / (Self.fadeSeconds * sampleRate))
         isPrepared = true
         reset()
@@ -171,9 +177,10 @@ public final class ChannelStripKernel: MyFXKernel {
             band.reset(shape: settings.shape, frequency: settings.frequency, gain: settings.gain, q: settings.q)
         }
         compressor.reset(compressorSettings())
+        stereo.reset()
         order = targetOrder
         gate = 1
-        outputGain = Self.linear(target(.outputGain))
+        outputGain = Double(Self.linear(target(.outputGain)))
         handledResets = resetRequests.pointee
         wasBypassed = false
     }
@@ -209,7 +216,8 @@ public final class ChannelStripKernel: MyFXKernel {
         let wantedOrder = targetOrder
         for index in bandSettings.indices { bandSettings[index] = bandTargets(index) }
         let settings = compressorSettings()
-        let gainTarget = Self.linear(target(.outputGain))
+        let stereoSettings = self.stereoSettings()
+        let gainTarget = Double(Self.linear(target(.outputGain)))
         let analysing = isAnalysing
         var deepest = readings[0]
         var detector = readings[1]
@@ -237,6 +245,7 @@ public final class ChannelStripKernel: MyFXKernel {
             deepest = min(deepest, compressor.deepestReduction)
             detector = max(detector, compressor.detectorPeak)
 
+            stereo.process(left, right, count, settings: stereoSettings, smoothing: smoothing)
             applyOutput(left, right, count, gainTarget: gainTarget, wantedOrder: wantedOrder)
             offset += count
 
@@ -259,7 +268,7 @@ public final class ChannelStripKernel: MyFXKernel {
     /// Output gain and the order-change gate; nothing when both rest at 1.
     @inline(__always)
     private func applyOutput(_ left: UnsafeMutablePointer<Float>, _ right: UnsafeMutablePointer<Float>?,
-                             _ count: Int, gainTarget: Float, wantedOrder: ChannelStripOrder) {
+                             _ count: Int, gainTarget: Double, wantedOrder: ChannelStripOrder) {
         let gateTarget: Float = wantedOrder == order ? 1 : 0
         let isResting = outputGain == 1 && gainTarget == 1 && gate == 1 && gateTarget == 1
         guard !isResting else { return }
@@ -268,7 +277,7 @@ public final class ChannelStripKernel: MyFXKernel {
         for i in 0..<count {
             outputGain += (gainTarget - outputGain) * smoothing
             gate = gateTarget > gate ? min(1, gate + gateStep) : max(0, gate - gateStep)
-            let level = outputGain * gate
+            let level = Float(outputGain) * gate
             left[i] *= level
             right?[i] *= level
         }
@@ -292,6 +301,15 @@ public final class ChannelStripKernel: MyFXKernel {
             frequency: Double(targets[base + ChannelStripBandField.frequency.rawValue]),
             gain: Double(targets[base + ChannelStripBandField.gain.rawValue]),
             q: Double(targets[base + ChannelStripBandField.q.rawValue])
+        )
+    }
+
+    private func stereoSettings() -> ChannelStripStereoSettings {
+        ChannelStripStereoSettings(
+            invertsLeft: target(.phaseLeft) >= 0.5,
+            invertsRight: target(.phaseRight) >= 0.5,
+            swaps: target(.swap) >= 0.5,
+            width: target(.width) / 100
         )
     }
 

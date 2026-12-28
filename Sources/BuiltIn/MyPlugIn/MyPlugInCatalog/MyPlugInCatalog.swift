@@ -23,6 +23,12 @@ import MyTuner
 #if canImport(MyDeEsser)
 import MyDeEsser
 #endif
+#if canImport(MyExpander)
+import MyExpander
+#endif
+#if canImport(MyOverDrive)
+import MyOverDrive
+#endif
 // new-plugin.sh: imports
 
 /// Every MyPlugIn effect, in menu order. A host registers them all with
@@ -37,6 +43,8 @@ public enum MyPlugInCatalog {
         MyChorusPanAudioUnit.self,
         MyTunerAudioUnit.self,
         MyDeEsserAudioUnit.self,
+        MyExpanderAudioUnit.self,
+        MyOverDriveAudioUnit.self,
         // new-plugin.sh: catalog
     ]
 

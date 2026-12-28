@@ -22,7 +22,7 @@ public final class MyChannelStripAudioUnit: MyFXAudioUnit, @unchecked Sendable {
     public override class var displayName: String { "MyChannelStrip" }
 
     /// Taller than the usual 424: each section has its own header.
-    public override class var editorSize: NSSize { NSSize(width: 300, height: 464) }
+    public override class var editorSize: NSSize { NSSize(width: 300, height: 494) }
 
     public let stripKernel: ChannelStripKernel
 

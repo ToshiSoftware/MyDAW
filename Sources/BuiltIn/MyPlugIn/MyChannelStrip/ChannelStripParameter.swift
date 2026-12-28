@@ -71,10 +71,14 @@ public enum ChannelStripParameter: Int, CaseIterable, Sendable, MyFXParameter {
     case compMix = 109
     case outputGain = 200
     case order = 201
+    case phaseLeft = 210
+    case phaseRight = 211
+    case swap = 212
+    case width = 213
 
     public static let bandCount = 4
     /// One more than the largest address, for arrays indexed by address.
-    public static let addressCount = 202
+    public static let addressCount = 214
 
     /// The parameter for `field` of band `index` (0-based).
     public static func band(_ index: Int, _ field: ChannelStripBandField) -> ChannelStripParameter {
@@ -114,6 +118,10 @@ public enum ChannelStripParameter: Int, CaseIterable, Sendable, MyFXParameter {
         case .compMix: return "comp_mix"
         case .outputGain: return "output_gain"
         case .order: return "order"
+        case .phaseLeft: return "phase_l"
+        case .phaseRight: return "phase_r"
+        case .swap: return "swap_lr"
+        case .width: return "width"
         default: return ""
         }
     }
@@ -143,6 +151,10 @@ public enum ChannelStripParameter: Int, CaseIterable, Sendable, MyFXParameter {
         case .compMix: return "MIX"
         case .outputGain: return "GAIN"
         case .order: return "ORDER"
+        case .phaseLeft: return "ø L"
+        case .phaseRight: return "ø R"
+        case .swap: return "L⇄R"
+        case .width: return "WIDTH"
         default: return ""
         }
     }
@@ -174,6 +186,10 @@ public enum ChannelStripParameter: Int, CaseIterable, Sendable, MyFXParameter {
         case .compMix: return "Comp Mix"
         case .outputGain: return "Output Gain"
         case .order: return "Order"
+        case .phaseLeft: return "Phase Invert L"
+        case .phaseRight: return "Phase Invert R"
+        case .swap: return "Swap L/R"
+        case .width: return "Width"
         default: return ""
         }
     }
@@ -197,6 +213,7 @@ public enum ChannelStripParameter: Int, CaseIterable, Sendable, MyFXParameter {
         case .compMakeup: return 0...24
         case .compMix: return 0...100
         case .outputGain: return -24...24
+        case .width: return 0...200
         default: return 0...1
         }
     }
@@ -228,6 +245,7 @@ public enum ChannelStripParameter: Int, CaseIterable, Sendable, MyFXParameter {
         case .compLink: return 1
         case .compMix: return 100
         case .outputGain: return 0
+        case .width: return 100
         case .order: return Float(ChannelStripOrder.eqFirst.rawValue)
         default: return 0
         }
@@ -244,12 +262,12 @@ public enum ChannelStripParameter: Int, CaseIterable, Sendable, MyFXParameter {
             }
         }
         switch self {
-        case .eqOn, .compOn, .compAutoMakeup, .compLink: return .boolean
+        case .eqOn, .compOn, .compAutoMakeup, .compLink, .phaseLeft, .phaseRight, .swap: return .boolean
         case .order: return .indexed
         case .compThreshold, .compKnee, .compMakeup, .outputGain: return .decibels
         case .compRatio: return .ratio
         case .compAttack, .compRelease: return .milliseconds
-        case .compMix: return .percent
+        case .compMix, .width: return .percent
         default: return .generic
         }
     }
@@ -308,6 +326,7 @@ public enum ChannelStripParameter: Int, CaseIterable, Sendable, MyFXParameter {
         case .milliseconds:
             return String(format: value < 10 ? "%.1f" : "%.0f", value)
         case .percent:
+            if self == .width && value < 0.5 { return "MONO" }
             return String(format: "%.0f%%", value)
         default:
             return String(format: value < 10 ? "%.2f" : "%.1f", value)
@@ -329,6 +348,7 @@ public enum ChannelStripParameter: Int, CaseIterable, Sendable, MyFXParameter {
             default: break
             }
         }
+        if self == .width && trimmed.lowercased() == "mono" { return 0 }
         let number = trimmed.prefix { "0123456789.-+".contains($0) }
         guard var parsed = Float(number) else { return nil }
         if unit == .hertz, trimmed.dropFirst(number.count).trimmingCharacters(in: .whitespaces).lowercased().hasPrefix("k") {
