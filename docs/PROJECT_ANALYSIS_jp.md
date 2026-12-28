@@ -18,7 +18,7 @@ MyDAW は Apple Silicon Mac 向けのマルチトラック・オーディオ録�
 | 言語 | Swift（UI・エンジン）、C++17 / Objective-C++（VST3 ブリッジ） |
 | 音声基盤 | AVAudioEngine、Core Audio HAL、AUAudioUnit（v3 サブクラス） |
 | 録音形式 | 24-bit Linear PCM WAV、44.1 / 48 / 88.2 / 96 kHz、モノラル／ステレオ |
-| プラグイン | Audio Unit インストゥルメント（V4.0）、Audio Unit エフェクト、VST3 エフェクト（同名の AU がある VST3 は一覧から除外）、MyPlugIn の内蔵エフェクト 8 種（v3.0 で 5 種、v3.1 で MyDeEsser、v5.2 で MyExpander と MyOverDrive） |
+| プラグイン | Audio Unit インストゥルメント（V4.0）、Audio Unit エフェクト、VST3 エフェクト（同名の AU がある VST3 は一覧から除外）、MyPlugIn の内蔵エフェクト 9 種（v3.0 で 5 種、v3.1 で MyDeEsser、v5.2 で MyExpander・MyOverDrive・MyAmbient） |
 | ソース規模 | アプリの Swift 約 27,200 行、内蔵エフェクトの Swift 約 11,000 行（`Sources/BuiltIn`）／ C++ 約 900 行（`VST3Host/`） |
 | ビルド | `./scripts/build.sh`（CMake で VST3 ブリッジを構築し `swiftc` でリンク） |
 
@@ -35,7 +35,7 @@ MyDAW は Apple Silicon Mac 向けのマルチトラック・オーディオ録�
 - **表示**: 波形はフェード・クロスフェード・上位クリップによる隠れを反映した音量で、512／64 サンプル単位のピーク（強く拡大したときはサンプルそのもの）から 1pt ごとの最小〜最大の棒で描画。ホイール／ピンチで拡大縮小（5〜3200 px/秒）。再生中の自動スクロールは ON／OFF 可能。タイムラインは曲の長さ（クリップと終了フラグ、最低 60 秒）で、それより先は暗く表示。ルーラーは常に画面の右端まで描く。
 - **重なり処理（レイヤー）**: クリップが重なると後から追加したクリップが優先。境界はクロスフェード（既定は等パワー、形は上位クリップのフェードカーブ）。
 - **ミキサー**: 3 区画ストリップ（INSERT／SEND／コントロール）、dB フェーダー（最大 +6 dB）、ステレオ・ピークメーター、PAN、M／S（FX チャンネルにも。FX のソロはそのリターンだけを再生）、数値直接入力。フォルダと FX チャンネルの始まりに色の縦線（クリックで色変更。FX は全チャンネル共通の色）、カレントトラックの名前欄の反転表示、たたむボタン（v2.1）。⇧／⌘クリックで追加したチャンネルを、カレントトラックと一緒に操作（フェーダーは dB の差、パン・センドは値の差を保って動かし、M／S は同じ状態にする）。使用不可のプラグインは赤く表示し、ツールチップで「使用できません」「見つかりません」を区別。
-- **エフェクト**: トラック・FX チャンネル・マスターへ AU／VST3 を挿入。ポストインサート・ポストパンの Send。トラックのインサートと FX チャンネルのプラグイン遅延補正。トランスポートの先読みで、再生位置以降の音は欠けない（3.2、4.1）。内蔵エフェクト MyReverb・MyDelay・MyChorusPan・MyChannelStrip・MyMaximizer（v3.0、3.6）、MyDeEsser（v3.1）、MyExpander・MyOverDrive（v5.2）。プラグインの画面は MyDAW がアクティブな間は手前に浮き、ほかのアプリに切り替えても隠れずにそのアプリの後ろ・MyDAW の手前に残る（v3.1）。トランスポートバーから開くチューナー（MyTuner）。グラフではなく入力のタップから音を渡す（v3.1）。プラグインをほかのチャンネルのインサートへドラッグすると、同じ設定のコピーを挿入（v3.0）。OFF にしたプラグインは、プラグイン自身のバイパスに頼らず入力を素通しする（`PluginSwitchAudioUnit`、v3.0、3.2）。
+- **エフェクト**: トラック・FX チャンネル・マスターへ AU／VST3 を挿入。ポストインサート・ポストパンの Send。トラックのインサートと FX チャンネルのプラグイン遅延補正。トランスポートの先読みで、再生位置以降の音は欠けない（3.2、4.1）。内蔵エフェクト MyReverb・MyDelay・MyChorusPan・MyChannelStrip・MyMaximizer（v3.0、3.6）、MyDeEsser（v3.1）、MyExpander・MyOverDrive・MyAmbient（v5.2）。プラグインの画面は MyDAW がアクティブな間は手前に浮き、ほかのアプリに切り替えても隠れずにそのアプリの後ろ・MyDAW の手前に残る（v3.1）。トランスポートバーから開くチューナー（MyTuner）。グラフではなく入力のタップから音を渡す（v3.1）。プラグインをほかのチャンネルのインサートへドラッグすると、同じ設定のコピーを挿入（v3.0）。OFF にしたプラグインは、プラグイン自身のバイパスに頼らず入力を素通しする（`PluginSwitchAudioUnit`、v3.0、3.2）。
 - **デバイス**: 入力と出力に別々のデバイスを選択可能。起動中は macOS の既定入出力を切り替え、終了時に復元。サンプルレートはプロジェクトごとに保存し、起動中はデバイスをそのレートにして終了時に復元。バッファサイズは UserDefaults に保存し、起動時に設定し直す。デバイス・サンプルレート変更時は保存と再起動を確認（キャンセルは無し）。
 - **ウインドウとキー操作**（v3.0）: メインウインドウとプラグインのウインドウは、別のウインドウ（別のアプリ）が前にあっても 1 回目のクリックで操作できる。プラグインのウインドウがキーのときも Space・R・← が効く（4.12）。
 - **表示言語**: GUI は日本語・英語に対応（初期値は macOS の言語）。設定画面で切り替え、再起動後に反映。
@@ -120,7 +120,7 @@ MyDAW/
 │   ├── Chat/                   内蔵の Claude チャット（V5.0）: ChatCenter、ClaudeProcess（stream-json の CLI）、ClaudeLocator、
 │   │                           ChatHistory、ChatPanelView、ChatWindowController（フローティングウインドウ）
 │   └── BuiltIn/MyPlugIn/       内蔵エフェクト。../MyPlugIn/Sources のコピー（MyPlugInCore、MyReverb、MyDelay、
-│                               MyChorusPan、MyChannelStrip、MyMaximizer、MyDeEsser、MyExpander、MyOverDrive、MyTuner、MyPlugInCatalog）。修正は MyPlugIn 側で行う
+│                               MyChorusPan、MyChannelStrip、MyMaximizer、MyDeEsser、MyExpander、MyOverDrive、MyAmbient、MyTuner、MyPlugInCatalog）。修正は MyPlugIn 側で行う
 ├── Tools/mydaw-mcp/            操作ソケット用の MCP（stdio）中継と CLI（build.sh が Contents/Helpers にビルド）
 ├── VST3Host/                   C++ VST3 ホストブリッジ（CMake で静的ライブラリ化）
 ├── ThirdParty/vst3sdk/         Steinberg VST3 SDK

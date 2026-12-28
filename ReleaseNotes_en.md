@@ -20,6 +20,7 @@ Released: 2026-12-27
 - Fixed: in a narrow window, the chat button at the right end of the transport bar was hidden. When there is not enough room, the view scaling sliders now get shorter, and in a still narrower window some items are hidden.
 - New built-in effect **MyExpander**: an expander that turns quiet sound down further, for use as a noise gate between phrases.
 - New built-in effect **MyOverDrive**: distortion from hard to soft clipping, and a bit crusher. A picture of the wave shows how the sound is distorted.
+- New built-in effect **MyAmbient**: adds the sound of a studio room to dry sources. There are four rooms (BOOTH, STUDIO, WOOD and STONE), with adjustable size and microphone distance.
 - MyReverb shows the reverb you have set in pictures: a graph of the pre-delay and reverb time, the frequency range HPF and LPF leave, and the stereo width. You can also drag the pictures to change the settings.
 - MyDelay has a graph of when, on which side and how loud the echoes come back.
 - MyChannelStrip has phase invert for each channel, left/right swap, and WIDTH (0 % mono, 100 % unchanged, up to 200 %). Existing projects sound the same.
