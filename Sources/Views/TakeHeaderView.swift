@@ -88,7 +88,7 @@ struct TakeHeaderView: View {
         }
         .frame(
             width: ArrangerLayout.headerWidth - ArrangerLayout.folderIndent,
-            height: TrackHeaderView.rowHeight(for: take) * projectState.trackHeightScale
+            height: TrackHeaderView.rowHeight(for: take, scale: projectState.trackHeightScale)
         )
         .clipped()
         // Tinted red while armed, as in `TrackHeaderView`.
@@ -108,7 +108,9 @@ struct TakeHeaderView: View {
                 .frame(height: 4)
                 .overlay(
                     VerticalResizeHandle(
-                        onBegin: { resizeStartHeight = take.trackHeight },
+                        onBegin: {
+                            resizeStartHeight = TrackHeaderView.resizeStartHeight(for: take, scale: projectState.trackHeightScale)
+                        },
                         onDrag: { translation in
                             let scale = max(projectState.trackHeightScale, 0.01)
                             take.trackHeight = max(

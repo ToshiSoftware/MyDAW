@@ -27,7 +27,7 @@ public struct WaveformLaneView: View {
     }
 
     public var body: some View {
-        let rowHeight = TrackHeaderView.rowHeight(for: track) * projectState.trackHeightScale
+        let rowHeight = TrackHeaderView.rowHeight(for: track, scale: projectState.trackHeightScale)
         ZStack(alignment: .leading) {
             // Background lane, tinted red while the track is armed.
             Rectangle()
@@ -1124,8 +1124,9 @@ private struct AudioClipView: View {
             let renderPixelsPerSecond = projectState.waveformRenderPixelsPerSecond
             let renderWidth = max(4.0, CGFloat(displayDuration) * renderPixelsPerSecond)
             let boxHeight = max(20.0, height)
-            let renderHeight = max(20.0, height + TrackHeaderView.rowHeight(for: track)
-                * (projectState.waveformRenderTrackHeightScale - projectState.trackHeightScale))
+            let renderHeight = max(20.0, height
+                + TrackHeaderView.rowHeight(for: track, scale: projectState.waveformRenderTrackHeightScale)
+                - TrackHeaderView.rowHeight(for: track, scale: projectState.trackHeightScale))
             // While the zoom or track height is changing, the handles are left
             // out: they are not used then, and each one is several views to
             // move on every step for every clip on screen.

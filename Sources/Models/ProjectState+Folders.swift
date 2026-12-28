@@ -46,7 +46,7 @@ extension ProjectState {
     /// Height a row is drawn at.
     public func rowHeight(_ row: ArrangerRow) -> CGFloat {
         switch row {
-        case .track(let track): return TrackHeaderView.rowHeight(for: track) * trackHeightScale
+        case .track(let track): return TrackHeaderView.rowHeight(for: track, scale: trackHeightScale)
         case .folder: return TrackFolder.rowHeight
         }
     }

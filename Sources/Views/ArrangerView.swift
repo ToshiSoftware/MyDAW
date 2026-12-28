@@ -361,7 +361,7 @@ public struct ArrangerView: View {
     }
 
     private func rowHeight(_ track: AudioTrack) -> CGFloat {
-        TrackHeaderView.rowHeight(for: track) * projectState.trackHeightScale
+        TrackHeaderView.rowHeight(for: track, scale: projectState.trackHeightScale)
     }
 
     /// Rows that move with the current header drag: the dragged track, or the
@@ -601,7 +601,7 @@ public struct ArrangerView: View {
                     .blendMode(isTake ? .difference : .normal)
                     .frame(
                         width: width,
-                        height: TrackHeaderView.rowHeight(for: track) * projectState.trackHeightScale
+                        height: TrackHeaderView.rowHeight(for: track, scale: projectState.trackHeightScale)
                     )
                     .offset(x: x, y: projectState.trackTopY(for: track.id))
             }

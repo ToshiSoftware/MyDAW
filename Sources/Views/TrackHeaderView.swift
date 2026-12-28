@@ -90,8 +90,17 @@ public struct TrackHeaderView: View {
         projectState.audioEngine.isRecordingLocked
     }
 
-    public static func rowHeight(for track: AudioTrack) -> CGFloat {
-        track.trackHeight
+    /// Height a track's row is drawn at with the track height zoom at `scale`.
+    /// A take (half a track) or a row made low is never drawn below the
+    /// shortest row, however small the scale; its own height stays as it is.
+    public static func rowHeight(for track: AudioTrack, scale: CGFloat) -> CGFloat {
+        max(minimumRowHeight, track.trackHeight * scale)
+    }
+
+    /// Where a drag of the row's bottom edge starts: the drawn height, in
+    /// `trackHeight` units.
+    static func resizeStartHeight(for track: AudioTrack, scale: CGFloat) -> CGFloat {
+        max(track.trackHeight, minimumRowHeight / max(scale, 0.01))
     }
 
     /// Shortest drawn row: top padding 6 + name row 16 + gap 2 + resize
@@ -106,7 +115,7 @@ public struct TrackHeaderView: View {
 
     /// Whether the row is tall enough for the buttons and the meter.
     private var showsControls: Bool {
-        Self.rowHeight(for: track) * projectState.trackHeightScale >= Self.controlsRowHeight - 0.5
+        Self.rowHeight(for: track, scale: projectState.trackHeightScale) >= Self.controlsRowHeight - 0.5
     }
 
     public var body: some View {
@@ -331,7 +340,7 @@ public struct TrackHeaderView: View {
             // content stays pinned to the top and only the meter is cut off.
             .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
         }
-        .frame(width: ArrangerLayout.headerWidth, height: Self.rowHeight(for: track) * projectState.trackHeightScale)
+        .frame(width: ArrangerLayout.headerWidth, height: Self.rowHeight(for: track, scale: projectState.trackHeightScale))
         .clipped()
         // An armed track (standing by to record) is tinted red.
         .background(
@@ -361,7 +370,7 @@ public struct TrackHeaderView: View {
                     // drag in screen space, so the moving edge doesn't skew it.
                     VerticalResizeHandle(
                         onBegin: {
-                            resizeStartHeight = track.trackHeight
+                            resizeStartHeight = Self.resizeStartHeight(for: track, scale: projectState.trackHeightScale)
                         },
                         onDrag: { translation in
                             // The row is drawn at trackHeight × scale, so undo

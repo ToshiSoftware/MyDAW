@@ -228,7 +228,7 @@ GUI 言語（`english = "en"`／`japanese = "ja"`）。`displayName` は各言�
 | --- | --- |
 | `folders`、`folder(withID:)`、`tracks(in:)` | フォルダの一覧と検索、フォルダ内のトラック |
 | `visibleRows`、`visibleTracks`、`isTrackVisible(_:)` | 閉じたフォルダのトラックを除いた行・トラック。アレンジャーはこれだけを描く |
-| `rowHeight(_:)` | 行の表示の高さ（トラックは `trackHeight × trackHeightScale`、フォルダは `TrackFolder.rowHeight`） |
+| `rowHeight(_:)` | 行の表示の高さ（トラックは `TrackHeaderView.rowHeight(for:scale:)`＝`trackHeight × trackHeightScale`、ただし最小 28pt、フォルダは `TrackFolder.rowHeight`） |
 | `rowsDidChange()` | `rows` の `didSet`。フォルダのブロック（ヘッダ直後の連続した行）の外にあるトラックの `folderID` を外し、`tracks` を更新する |
 | `applyFolderStates()` | フォルダの M／S を各トラックの `isMutedByFolder`／`isSoloedByFolder` に反映。変化があれば true |
 | `newTrackPlace()` | 「＋」のトラックの位置：カレントの下（そのフォルダ内）。閉じたフォルダならその末尾。カレントがなければ末尾 |

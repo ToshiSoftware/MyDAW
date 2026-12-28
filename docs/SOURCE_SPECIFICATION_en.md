@@ -228,7 +228,7 @@ An extension of `ProjectState` for the order of tracks and folders.
 | --- | --- |
 | `folders`, `folder(withID:)`, `tracks(in:)` | The folders, lookup, a folder's tracks |
 | `visibleRows`, `visibleTracks`, `isTrackVisible(_:)` | Rows and tracks without those of closed folders; the arranger draws only these |
-| `rowHeight(_:)` | A row's drawn height (a track's `trackHeight × trackHeightScale`, a folder's `TrackFolder.rowHeight`) |
+| `rowHeight(_:)` | A row's drawn height (a track's `TrackHeaderView.rowHeight(for:scale:)`, `trackHeight × trackHeightScale` but at least 28 pt; a folder's `TrackFolder.rowHeight`) |
 | `rowsDidChange()` | `rows`' `didSet`: takes any track outside its folder's block (the rows right after the header) out of the folder, and refreshes `tracks` |
 | `applyFolderStates()` | Copies each folder's M / S to its tracks' `isMutedByFolder` / `isSoloedByFolder`; true when anything changed |
 | `newTrackPlace()` | Where the + menu's track goes: below the current track (in its folder), at the end of a closed folder, or at the end without a current track |

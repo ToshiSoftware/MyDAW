@@ -166,7 +166,7 @@ extension ProjectState {
         let lanes: [AudioTrack] = current.y < start.y ? visibleTracks.reversed() : visibleTracks
         for track in lanes {
             let top = trackTopY(for: track.id)
-            let bottom = top + TrackHeaderView.rowHeight(for: track) * trackHeightScale
+            let bottom = top + TrackHeaderView.rowHeight(for: track, scale: trackHeightScale)
             dots = addingAutomationPoints(
                 automationPoints(of: track, in: rect.offsetBy(dx: 0, dy: -top), rowHeight: bottom - top),
                 of: track, to: dots)
