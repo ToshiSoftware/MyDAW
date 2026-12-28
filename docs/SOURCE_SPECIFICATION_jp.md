@@ -1,6 +1,6 @@
-# MyDAW ソースコード仕様書（v5.2）
+# MyDAW ソースコード仕様書（v5.4）
 
-> 対象バージョン: **5.3**（2026-12-28 時点）／ 英語版: [SOURCE_SPECIFICATION_en.md](SOURCE_SPECIFICATION_en.md)
+> 対象バージョン: **5.4**（2026-12-28 時点）／ 英語版: [SOURCE_SPECIFICATION_en.md](SOURCE_SPECIFICATION_en.md)
 > システム全体の構成・信号経路・設計判断: [PROJECT_ANALYSIS_jp.md](PROJECT_ANALYSIS_jp.md)
 
 本書は `Sources/` と `VST3Host/` の各ファイル（MyPlugIn からコピーした `Sources/BuiltIn` の内蔵エフェクトは 3 章で概要のみ）について、責務、型、主要なプロパティとメソッドの契約、スレッド上の前提、副作用を記載します。private なメソッドは、処理の流れを理解するのに必要なものだけを掲載します。
@@ -209,7 +209,7 @@ GUI 言語（`english = "en"`／`japanese = "ja"`）。`displayName` は各言�
 ### `TrackFolder.swift`（v2.1 新規）
 | 型 | 内容 |
 | --- | --- |
-| `TrackFolder: ObservableObject`（@MainActor） | `id`、`name`、`color`、`isOpen`、`isMuted`、`isSoloed`（後の 3 つは `ProjectState` からだけ変更）。`rowHeight`（28pt、縦の拡大に追従しない） |
+| `TrackFolder: ObservableObject`（@MainActor） | `id`、`name`、`color`、`isOpen`、`isMuted`、`isSoloed`、`isGroup`（V5.4。`isOpen` 以降は `ProjectState` からだけ変更）。`rowHeight`（28pt、縦の拡大に追従しない） |
 | `ArrangerRow: Identifiable` | 行。`.track(AudioTrack)`／`.folder(TrackFolder)`。`id`、`track`、`folder` |
 | `ArrangerLayout` | `headerWidth`（230）、`folderIndent`（18、フォルダの開閉ボタンの幅）、`headerColumnWidth`（248。フォルダの有無で波形エリアの幅が変わらないよう常にこの幅） |
 
@@ -295,6 +295,15 @@ SMF（Format 0/1、拍単位の分解能）を読み、960 PPQ に直す。`trac
 - `AudioTrack`: `armedTake`、`soloedTake`、`playedClips`、`recordingTarget`、`followParent`（色とチャンネルモード）。`AudioClip.sourceTakeNumber`: トラックのクリップがどのテイクから来たか（保存する。テイクの中のクリップでは nil）。
 - `ProjectDocument` v8: `TrackDocument.areTakesShown`、`armedTakeNumber`、`ClipDocument.sourceTakeNumber`。
 - `TrackRenderer.swift`: `TrackPlaybackPlan.mix`（再生とコピーで共通）、`untouchedClip`、`write`。
+
+### `ProjectState+FolderGroup.swift`（V5.4 新規）
+
+- 構成: `groupFolder(of:)`、`audioTracks(in:)`、`setGroup(_:for:)`、`confirmToggleGroup`（条件の説明と確認）、`tracksWithTakes(in:)`、`validateGroups()`（開くとき）。
+- そろえ: `areClipsAligned`、`alignClips(in:)`（無音で埋めた `Align_…` を作る。UNDO 1 回分。失敗時は何も変えない）。
+- 相手: `groupLanes(of:)`（一緒に操作する段。グループ外では自分だけ）、`groupClips(of:on:)`（先頭が自分）、`groupedClips(_:)`（まとめごとに分ける）。
+- `ClipHandleEdit`: フェード、カーブ、ゲイン（dB の差を保つ）、端（最初に当たるファイルの端で全員が止まる）。
+- 出し入れと貼り付け: `groupMoveRefusal`、`groupMoveQuestion`（画面と外部操作で共通）、`confirmMove`、`matchToGroup`、`isPasteBlocked`、`groupPasteLanes`。録音後: `matchRecordedClips`。
+- `GroupMark`（`FolderHeaderView.swift`）: 名前の前の緑色の四角。フォルダを直接監視する。
 
 ### `VolumeAutomation.swift`、`ProjectState+VolumeAutomation.swift`、`VolumeAutomationAudioUnit.swift`、`VolumeAutomationViews.swift`（V4.0 新規）
 

@@ -80,15 +80,16 @@ extension ProjectState {
 
     /// The copy `duplicateTrack` / `duplicateFolder` adds, without changing
     /// the current track.
-    func controlDuplicateRow(id: UUID) -> UUID? {
+    func controlDuplicateRow(id: UUID, withoutTakes: Bool = false) -> UUID? {
         let previousCurrent = selectedTrackId
         let before = Set(rows.map(\.id))
         if folder(withID: id) != nil {
-            duplicateFolder(id: id)
+            duplicateFolder(id: id, withoutTakes: withoutTakes)
         } else {
-            duplicateTrack(id: id)
+            duplicateTrack(id: id, withoutTakes: withoutTakes)
         }
         selectedTrackId = previousCurrent
+        // The track or folder comes before its takes or tracks.
         guard let index = rows.firstIndex(where: { !before.contains($0.id) }) else { return nil }
         return rows[index].id
     }

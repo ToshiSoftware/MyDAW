@@ -185,7 +185,7 @@ AI は UUID を覚えにくいので、どのコマンドも次のどれでも�
 | `track.set_record_arm` / `track.set_input_monitor` | | 録音待機、インプットモニター |
 | `track.set_instrument` | M S L | インストゥルメントの差し替え |
 | `track.set_instrument_output` | M | マルチアウトの出力の表示と割り当て |
-| `folder.add` / `folder.delete` / `folder.duplicate` / `folder.move` / `folder.set` | M（delete は D） | フォルダ。`set` は名前・開閉・M／S |
+| `folder.add` / `folder.delete` / `folder.duplicate` / `folder.move` / `folder.set` | M（delete は D） | フォルダ。`set` は名前・開閉・M／S・グループ（§5.17） |
 | `bus.add` / `bus.delete` | M（delete は D） | バス |
 
 ### 5.4 FX チャンネル・Send（`fx.*`、`send.*`）
@@ -344,6 +344,15 @@ AI は音を聞けないので、数値で返す：
 | `take.copy_to_track` | M L | 範囲（`start`、`end`）をトラックへコピー（UNDO 1 回分） |
 
 `clip.*` は、テイクのクリップにも ID か「`track`＋`take`＋番号」で使える。`clip.move`／`clip.duplicate` は `to_take`、`clip.import_audio`／`range.*` は `take` を受け取る。クリップの情報には `take`（入っているテイク）と `sourceTake`（コピー元のテイク）が付き、`selection.get` の範囲にもテイク番号が付く。
+
+### 5.17 グループフォルダ（V5.4）
+
+- `folder.set` の `group` で ON／OFF。中のトラックにテイクがあれば `INVALID_PARAMS`（トラック名を返す）。クリップがそろっていなければ `NEEDS_CONFIRMATION`、`confirm: true` で無音を埋めてそろえる。
+- `track.duplicate`／`folder.duplicate` の `without_takes: true` で、テイクを除いて複製。
+- `clip.*`（`import_audio` を除く）、`range.*`、`take.*`、`track.set_record_arm`、`track.set_input_monitor` は、1 つのトラックへの命令をグループの全オーディオトラックに適用する。変わった相手は結果の `group` で返す（`range.*` は `tracks`）。全トラックへ続けて送ると二重に適用されるので、1 つにだけ送る。
+- グループのクリップは、別のトラックへ移動・複製できない。`clip.duplicate` の `to_take` は、それぞれのトラックの同じ番号のテイクへ入れる。
+- 元に戻せない操作（テイクのあるグループの解除・フォルダの削除・トラックの出し入れ）は `NEEDS_CONFIRMATION`。それ以外では `confirm` は要らない。
+- 状態の JSON では、フォルダに `group`、グループのオーディオトラックに `group: true` が付く。
 
 ## 6. 安全と使い勝手
 

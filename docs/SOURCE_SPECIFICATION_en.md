@@ -1,6 +1,6 @@
-# MyDAW Source Code Specification (v5.2)
+# MyDAW Source Code Specification (v5.4)
 
-> Version covered: **5.3** (as of 2026-12-28) / Japanese edition: [SOURCE_SPECIFICATION_jp.md](SOURCE_SPECIFICATION_jp.md)
+> Version covered: **5.4** (as of 2026-12-28) / Japanese edition: [SOURCE_SPECIFICATION_jp.md](SOURCE_SPECIFICATION_jp.md)
 > System structure, signal paths and design decisions: [PROJECT_ANALYSIS_en.md](PROJECT_ANALYSIS_en.md)
 
 For every file under `Sources/` and `VST3Host/` (except the built-in effects in `Sources/BuiltIn`, which are copied from MyPlugIn and only summarised in section 3), this document describes responsibilities, types, the contracts of the main properties and methods, threading assumptions and side effects. Private methods are listed only where they are needed to follow the processing flow.
@@ -209,7 +209,7 @@ An extension of `ProjectState` that gathers selection and editing operations.
 ### `TrackFolder.swift` (new in v2.1)
 | Type | Contents |
 | --- | --- |
-| `TrackFolder: ObservableObject` (@MainActor) | `id`, `name`, `color`, `isOpen`, `isMuted`, `isSoloed` (the last three changed only by `ProjectState`). `rowHeight` (28 pt, not scaled by the track height zoom) |
+| `TrackFolder: ObservableObject` (@MainActor) | `id`, `name`, `color`, `isOpen`, `isMuted`, `isSoloed`, `isGroup` (V5.4; `isOpen` and the rest changed only by `ProjectState`). `rowHeight` (28 pt, not scaled by the track height zoom) |
 | `ArrangerRow: Identifiable` | A row: `.track(AudioTrack)` / `.folder(TrackFolder)`; `id`, `track`, `folder` |
 | `ArrangerLayout` | `headerWidth` (230), `folderIndent` (18, the width of a folder's open/close button), `headerColumnWidth` (248, always, so the timeline's width does not depend on folders) |
 
@@ -295,6 +295,15 @@ Piano roll state and edits (@MainActor, `ObservableObject`). The target is `trac
 - `AudioTrack`: `armedTake`, `soloedTake`, `playedClips`, `recordingTarget`, `followParent` (colour and channel mode). `AudioClip.sourceTakeNumber`: the take a clip on a track came from (saved; nil for clips in takes).
 - `ProjectDocument` v8: `TrackDocument.areTakesShown`, `armedTakeNumber`, `ClipDocument.sourceTakeNumber`.
 - `TrackRenderer.swift`: `TrackPlaybackPlan.mix` (shared by playback and copying), `untouchedClip`, `write`.
+
+### `ProjectState+FolderGroup.swift` (new in V5.4)
+
+- Structure: `groupFolder(of:)`, `audioTracks(in:)`, `setGroup(_:for:)`, `confirmToggleGroup` (explains the condition, asks), `tracksWithTakes(in:)`, `validateGroups()` (on opening).
+- Aligning: `areClipsAligned`, `alignClips(in:)` (writes `Align_…` files filled with silence; one undo step; changes nothing on an error).
+- Counterparts: `groupLanes(of:)` (the rows operated together; only the track itself outside a group), `groupClips(of:on:)` (the clip itself first), `groupedClips(_:)` (splits a selection into sets).
+- `ClipHandleEdit`: fades, curves, gain (keeps the differences in dB), edges (all stop at the first file end reached).
+- Moving in and out, pasting: `groupMoveRefusal`, `groupMoveQuestion` (shared by the UI and external control), `confirmMove`, `matchToGroup`, `isPasteBlocked`, `groupPasteLanes`. After recording: `matchRecordedClips`.
+- `GroupMark` (`FolderHeaderView.swift`): the green square before a name; observes the folder itself.
 
 ### `VolumeAutomation.swift`, `ProjectState+VolumeAutomation.swift`, `VolumeAutomationAudioUnit.swift`, `VolumeAutomationViews.swift` (new in V4.0)
 

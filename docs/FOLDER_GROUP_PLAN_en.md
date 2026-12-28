@@ -1,6 +1,6 @@
 # Group folders: development plan
 
-Written: 2026-12-28. Target version: V5.4. Status: approved 2026-12-28, implemented up to stage 4
+Written: 2026-12-28. Target version: V5.4. Status: approved 2026-12-28, all stages implemented
 
 Groups tracks recorded together with several microphones, such as drums, in a folder, so that takes, recording and editing are done on all of them at once. Related: `TAKES_PLAN_en.md`
 
@@ -101,7 +101,7 @@ Groups tracks recorded together with several microphones, such as drums, in a fo
 | 2 | Shared clip and range editing (no takes) | fades, trim, gain, move, paste, one Undo step, no change outside groups | done |
 | 3 | Take mode, add, delete, show / hide, R and S, recording | recording 8 tracks, punch-in, S during playback, equal clip lengths | done |
 | 4 | Copy to Track | phase between microphones (no difference before and after), silent tracks, Undo | done |
-| 5 | AI commands, manual, release notes, analysis documents, version 5.4 | shared operations from the AI | not started |
+| 5 | AI commands, manual, release notes, analysis documents, version 5.4 | shared operations from the AI | done |
 
 The Windows version is ported once the Mac version is settled.
 
@@ -132,3 +132,5 @@ The Windows version is ported once the Mac version is settled.
 - 2026-12-28: stage 4 implemented (build 5.3.20261228.1909). A take's range selection is widened to the same take number on every track, and Copy to Track works on all tracks as one step. Checked with a test program. When the audio files and the project have the same sample rate (48 kHz), there is no difference before and after copying. When they differ (48 kHz files played at 44.1 kHz), a clip written to a new file, because of a fade for example, can shift by up to about one sample of the source file. This comes from how playback already worked: rate conversion starts at a whole sample of the source file. The UI has not been checked.
 - 2026-12-28: stage 4 confirmed by the user. Committed (Update10 for V5.3).
 - 2026-12-28: the green square before the names of tracks and takes in a group added (build 5.3.20261228.1922). Confirmed by the user, committed (Update11 for V5.3).
+- 2026-12-28: stage 5 implemented (build 5.4.20261228.1937). The AI commands checked with a test program (turning a group on and off and the confirmations, `clip.*`, `range.*`, `take.*`, R, moving tracks in and out, duplicating without takes, one undo step, unchanged behaviour outside groups). Fixed an older bug: `track.move` did nothing when putting a track into the folder right above it. Manual, release notes, README, analysis, specification and AI control plan updated.
+- 2026-12-28: stage 5 confirmed by the user. A tip on the difference between folders and groups added to chapter 3 of the manual. Committed (Update1 for V5.4). The Windows port remains.

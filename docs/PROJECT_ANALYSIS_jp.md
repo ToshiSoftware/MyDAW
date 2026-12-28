@@ -1,6 +1,6 @@
-# MyDAW プロジェクト解析（v5.3）
+# MyDAW プロジェクト解析（v5.4）
 
-> 対象バージョン: **5.3**（2026-12-28 時点。MIDI の計画と経緯は [MIDI_PLAN_jp.md](MIDI_PLAN_jp.md)、外部操作は [AI_CONTROL_PLAN_jp.md](AI_CONTROL_PLAN_jp.md)、チャットは [AI_CHAT_PLAN_jp.md](AI_CHAT_PLAN_jp.md)）
+> 対象バージョン: **5.4**（2026-12-28 時点。MIDI の計画と経緯は [MIDI_PLAN_jp.md](MIDI_PLAN_jp.md)、外部操作は [AI_CONTROL_PLAN_jp.md](AI_CONTROL_PLAN_jp.md)、チャットは [AI_CHAT_PLAN_jp.md](AI_CHAT_PLAN_jp.md)）
 > 英語版: [PROJECT_ANALYSIS_en.md](PROJECT_ANALYSIS_en.md)
 > 型・関数単位の詳細: [SOURCE_SPECIFICATION_jp.md](SOURCE_SPECIFICATION_jp.md)
 
@@ -58,6 +58,7 @@ MyDAW/
 │   │   ├── AppLanguage.swift       GUI 言語の選択（AppleLanguages）
 │   │   ├── ProjectState+Editing.swift  選択、範囲選択、クリップボード、まとめて移動、クリップ処理コマンド
 │   │   ├── ProjectState+Folders.swift  トラックとフォルダの並び（rows）、フォルダの追加・削除・開閉・M／S、並べ替え、複製
+│   │   ├── ProjectState+FolderGroup.swift  グループフォルダ（一緒に操作する段とクリップ、クリップのそろえ、トラックの出し入れ）
 │   │   ├── ProjectState+InstrumentOutputs.swift  音源の複数出力の子チャンネル（パラアウト）と表示の開閉
 │   │   ├── ProjectState+OutputRouting.swift  Bus の追加・削除と、チャンネルの送り先
 │   │   ├── ProjectState+MixerGroup.swift  ミキサーのまとめて操作（⇧／⌘クリックで追加したチャンネル）
@@ -105,7 +106,7 @@ MyDAW/
 │       ├── TransportBarView.swift    トランスポート、表示倍率、オーディオ設定
 │       ├── ArrangerView.swift        タイムライン、ルーラー、パンチ範囲
 │       ├── TrackHeaderView.swift     トラックヘッダー、色パレット、M／S ボタンの表示
-│       ├── FolderHeaderView.swift    フォルダのヘッダー（開閉、色、名前、M／S、削除）
+│       ├── FolderHeaderView.swift    フォルダのヘッダー（開閉、色、名前、G、M／S、削除）、グループの印（GroupMark）
 │       ├── WaveformLaneView.swift    波形レーン、クリップ操作、重なり表示
 │       ├── WaveformCanvas.swift      波形描画（SwiftUI Canvas）
 │       ├── PreviewStretch.swift      拡大・縮小中の波形の伸縮表示とトラック高さの中心点
@@ -474,6 +475,17 @@ VST3 は「アプリ内 AUv3」として AVAudioEngine のグラフへ組み込�
 - **範囲選択**: レーンの下半分に `TakeRangeArea` を重ね、既存の `TimeSelection` を使う。反転は差の合成で描く。
 - **旧バージョン**: 5.1 以前はテイクをミュートされたオーディオトラックとして読み書きするが、`parentTrackID` と `outputBus` は残すので、新しいバージョンで開くとテイクに戻る。
 - **外部操作**: `take.*`。トラック番号にテイクは数えない。
+
+### 4.21 グループフォルダ（V5.4）
+
+計画と経緯は `docs/FOLDER_GROUP_PLAN_jp.md`。
+
+- **データ**: 保存するのは `TrackFolder.isGroup` だけ。クリップやテイクに印は付けず、相手は毎回、場所から探す。同じ段（トラック自身か同じ番号のテイク）にあり、開始と終了の差が 1 ms 以内のクリップが相手になる（同じ場所に複数あれば重なりの順で対応）。
+- **不変条件**: グループの全オーディオトラックは、同じ番号の組のテイクを持つ。テイクを含むトラックは入れず、テイクのあるグループに入ったトラックには空のテイクを付ける。開くときに崩れていれば、グループを OFF にする。
+- **編集**: 選択を相手まで広げるので、選択に対する操作はそのまま共通になる。つまみのドラッグは `ClipHandleEdit` が開始時の値から全員に適用する。UNDO は 1 回分。
+- **録音**: 取り込みは従来どおりトラックごと。終了時に、長さがわずかに違えば最も短いクリップにそろえる。
+- **トラックへコピー**: 全トラックのクリップを先に作り、すべてできてから置く。素材とプロジェクトのレートが違うときは、再生がレート変換の開始位置を素材の 1 サンプル単位に丸めるため、新しいファイルに書いたクリップは約 1 サンプル以内でずれることがある（グループ以外のコピーも同じ）。
+- **外部操作**: `clip.*`／`range.*`／`take.*`／R・I は、1 つのトラックへの命令を全員に適用し、変わった相手を `group` で返す。画面で確認する操作は `NEEDS_CONFIRMATION` になる。
 
 ## 5. 設計判断と得られた知見
 

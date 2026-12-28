@@ -319,6 +319,23 @@ extension ProjectState {
         return nil
     }
 
+    enum GroupMoveQuestion {
+        /// The track has takes and could not be put back.
+        case leavesWithTakes
+        /// The track gets the group's takes, for good.
+        case getsTakes(TrackFolder)
+    }
+
+    /// What to ask about before `track` is moved to `folderID`, if anything.
+    func groupMoveQuestion(of track: AudioTrack, to folderID: UUID?) -> GroupMoveQuestion? {
+        guard track.kind == .audio, track.folderID != folderID else { return nil }
+        if track.hasTakes, groupFolder(of: track) != nil { return .leavesWithTakes }
+        if let folder = folder(withID: folderID), folder.isGroup, !groupTakeNumbers(of: folder).isEmpty {
+            return .getsTakes(folder)
+        }
+        return nil
+    }
+
     /// Before a track is dropped somewhere: says why it cannot go there, or
     /// asks about what could not be taken back. False: leave it where it is.
     public func confirmMove(of track: AudioTrack, to folderID: UUID?) -> Bool {
@@ -339,21 +356,22 @@ extension ProjectState {
         case nil:
             break
         }
-        if track.hasTakes, groupFolder(of: track) != nil {
+        switch groupMoveQuestion(of: track, to: folderID) {
+        case .leavesWithTakes:
             return askToContinue(
                 String(localized: "Take “\(track.name)” out of the group?"),
                 detail: Self.noReturnDetail,
                 button: String(localized: "Take Out")
             )
-        }
-        if let folder = folder(withID: folderID), folder.isGroup, !groupTakeNumbers(of: folder).isEmpty {
+        case .getsTakes(let folder):
             return askToContinue(
                 String(localized: "Put “\(track.name)” in the group “\(folder.name)”?"),
                 detail: String(localized: "The track gets the same takes as the group's other tracks, empty. Its clips stay on the track. Take mode cannot be turned off again."),
                 button: String(localized: "Put In")
             )
+        case nil:
+            return true
         }
-        return true
     }
 
     /// An audio track that has just come into a group (moved or new) gets the

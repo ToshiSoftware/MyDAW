@@ -80,7 +80,7 @@ public struct ControlCommand {
         if attributes.contains(.destructive) {
             properties["confirm"] = [
                 "type": "boolean",
-                "description": "Must be true. Ask the user first: this operation cannot be undone or loses data.",
+                "description": "Send true only after the user has agreed. Without it, a command that would lose something or cannot be taken back answers NEEDS_CONFIRMATION and says what.",
             ]
         }
         var schema: [String: Any] = ["type": "object", "properties": properties]

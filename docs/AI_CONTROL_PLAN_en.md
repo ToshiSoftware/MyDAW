@@ -185,7 +185,7 @@ Attributes: **M** mutating (undoable), **D** destructive (needs `confirm`), **S*
 | `track.set_record_arm` / `track.set_input_monitor` | | Record arm, input monitoring |
 | `track.set_instrument` | M S L | Replace the instrument |
 | `track.set_instrument_output` | M | Show and assign multi-out outputs |
-| `folder.add` / `folder.delete` / `folder.duplicate` / `folder.move` / `folder.set` | M (delete is D) | Folders. `set` covers name, open/closed, M/S |
+| `folder.add` / `folder.delete` / `folder.duplicate` / `folder.move` / `folder.set` | M (delete is D) | Folders. `set` covers name, open/closed, M/S, group (§5.17) |
 | `bus.add` / `bus.delete` | M (delete is D) | Buses |
 
 ### 5.4 FX channels, sends (`fx.*`, `send.*`)
@@ -344,6 +344,15 @@ A take is given by `track` and `take` (its number, 1 for TAKE 01). Takes are not
 | `take.copy_to_track` | M L | Copy a range (`start`, `end`) to the track (one undo step) |
 
 `clip.*` works on clips in takes by ID, or by `track` + `take` + number. `clip.move` / `clip.duplicate` accept `to_take`, and `clip.import_audio` / `range.*` accept `take`. Clip info carries `take` (the take it is in) and `sourceTake` (the take it was copied from), and the range in `selection.get` carries its take number.
+
+### 5.17 Group folders (V5.4)
+
+- `group` of `folder.set` turns it on or off. When tracks in it have takes: `INVALID_PARAMS` with their names. When clips are not aligned: `NEEDS_CONFIRMATION`; with `confirm: true` they are filled with silence.
+- `without_takes: true` of `track.duplicate` / `folder.duplicate` leaves out the takes.
+- `clip.*` (except `import_audio`), `range.*`, `take.*`, `track.set_record_arm` and `track.set_input_monitor` on one track apply to every audio track of the group. The others changed are listed under `group` in the result (`tracks` for `range.*`). Send a command for one track only; repeating it for the others applies it again.
+- Clips of a group cannot be moved or copied to another track. `to_take` of `clip.duplicate` puts them in that take of each track.
+- What cannot be taken back (turning off or deleting a group folder with takes, moving tracks in or out of one) answers `NEEDS_CONFIRMATION`; otherwise `confirm` is not needed.
+- In the state JSON folders carry `group`, and audio tracks in a group `group: true`.
 
 ## 6. Safety and usability
 

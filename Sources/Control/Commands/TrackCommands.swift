@@ -43,6 +43,7 @@ enum TrackCommands {
             "index": (folders.firstIndex { $0 === folder } ?? -1) + 1,
             "id": folder.id.uuidString,
             "name": folder.name,
+            "group": folder.isGroup,
             "open": folder.isOpen,
             "mute": folder.isMuted,
             "solo": folder.isSoloed,
@@ -131,14 +132,16 @@ enum TrackCommands {
             },
             ControlCommand(
                 "track.duplicate",
-                "Adds a copy of a track right below it, with its settings, clips, plug-ins and sends. Returns the copy.",
-                properties: ["track": ControlSchema.track],
+                "Adds a copy of a track right below it, with its settings, clips, plug-ins and sends, and its takes unless without_takes is true (then the copy is an ordinary track; the copy of a track in a group folder goes below the folder). Returns the copy.",
+                properties: ["track": ControlSchema.track,
+                             "without_takes": ControlSchema.boolean("Leave out the takes (default false).")],
                 required: ["track"],
                 attributes: [.needsProject, .mutating, .stoppedOnly]
             ) { context in
                 let state = context.state
                 let track = try ControlReferences.track(context.params, in: state)
-                guard let id = state.controlDuplicateRow(id: track.id),
+                let withoutTakes = try context.params.bool("without_takes") ?? false
+                guard let id = state.controlDuplicateRow(id: track.id, withoutTakes: withoutTakes),
                       let copy = state.tracks.first(where: { $0.id == id }) else {
                     throw ControlError(.internalError, "The track could not be duplicated.")
                 }
@@ -146,39 +149,37 @@ enum TrackCommands {
             },
             ControlCommand(
                 "track.move",
-                "Moves a track before another track, into a folder (at its end), or to the end. 'folder': null takes it out of its folder.",
+                "Moves a track before another track, into a folder (at its end), or to the end. 'folder': null takes it out of its folder. A track with takes cannot go into a group folder; one put in a group with takes gets the same takes, empty.",
                 properties: [
                     "track": ControlSchema.track,
                     "before": ControlSchema.track,
                     "folder": ControlSchema.string("Folder (ID, number or name), or null for none."),
                 ],
                 required: ["track"],
-                attributes: [.needsProject, .mutating]
+                attributes: [.needsProject, .mutating, .destructive],
+                confirmation: { context in
+                    // A bad reference: the handler answers.
+                    guard let track = try? ControlReferences.track(context.params, in: context.state),
+                          let place = try? movePlace(of: track, context.params, in: context.state),
+                          context.state.groupMoveRefusal(of: track, to: place.folderID) == nil,
+                          let question = context.state.groupMoveQuestion(of: track, to: place.folderID) else { return nil }
+                    switch question {
+                    case .leavesWithTakes:
+                        return "Track \"\(track.name)\" and its takes stay, but a track with takes cannot be put in a group folder again."
+                    case .getsTakes(let folder):
+                        return "In the group folder \"\(folder.name)\" track \"\(track.name)\" gets the same takes as the others, empty (its clips stay on the track). Take mode cannot be turned off again."
+                    }
+                }
             ) { context in
                 let state = context.state
                 let params = context.params
                 let track = try ControlReferences.track(params, in: state)
                 guard !track.kind.isMixerOnly else { throw ControlError.invalid("track", "an arranger track (not a bus)") }
-                let before = try params.raw("before").map { try ControlReferences.track($0, in: state, field: "before") }
-                var folderID = track.folderID
-                var beforeRowID = before?.id
-                if params.values.keys.contains("folder") {
-                    if let value = params.raw("folder") {
-                        let folder = try ControlReferences.folder(value, in: state)
-                        folderID = folder.id
-                        if before == nil {
-                            let end = state.endOfFolderIndex(folder)
-                            beforeRowID = end < state.rows.count ? state.rows[end].id : nil
-                        }
-                    } else {
-                        folderID = nil
-                    }
-                } else if let before {
-                    folderID = before.folderID
-                }
+                let (folderID, beforeRowID) = try movePlace(of: track, params, in: state)
                 switch state.groupMoveRefusal(of: track, to: folderID) {
                 case .hasTakes:
-                    throw ControlError(.invalidParams, "Track \"\(track.name)\" has takes, so it cannot be put in a group folder.", field: "folder")
+                    throw ControlError(.invalidParams, "Track \"\(track.name)\" has takes, so it cannot be put in a group folder.", field: "folder",
+                                       hint: "track.duplicate with without_takes makes a copy that can.")
                 case .notStopped:
                     throw ControlError(.engineRunning, "A track is put in a group with takes only while stopped.", hint: "Stop first (transport.stop).")
                 case nil:
@@ -337,6 +338,56 @@ enum TrackCommands {
         ]
     }
 
+    /// Where track.move puts a track.
+    private static func movePlace(
+        of track: AudioTrack, _ params: ControlParams, in state: ProjectState
+    ) throws -> (folderID: UUID?, beforeRowID: UUID?) {
+        let before = try params.raw("before").map { try ControlReferences.track($0, in: state, field: "before") }
+        guard params.values.keys.contains("folder") else {
+            return (before.map(\.folderID) ?? track.folderID, before?.id)
+        }
+        guard let value = params.raw("folder") else { return (nil, before?.id) }
+        let folder = try ControlReferences.folder(value, in: state)
+        if let before { return (folder.id, before.id) }
+        // The row after the folder; not the track itself or its takes, when it
+        // lies right below.
+        let next = state.rows[state.endOfFolderIndex(folder)...].first {
+            $0.id != track.id && $0.track?.parentTrackID != track.id
+        }
+        return (folder.id, next?.id)
+    }
+
+    /// What is lost when a group is turned off or its folder removed.
+    private static func groupLoss(of folder: TrackFolder, in state: ProjectState) -> String? {
+        guard folder.isGroup, !state.tracksWithTakes(in: folder).isEmpty else { return nil }
+        return "The tracks of the group folder \"\(folder.name)\" and their takes stay, but tracks with takes cannot be put in a group again."
+    }
+
+    /// Turning a folder's group on or off, as its G button does. Clips that
+    /// do not start and end together are filled with silence first.
+    private static func setGroup(_ isGroup: Bool, for folder: TrackFolder, in state: ProjectState) throws {
+        guard folder.isGroup != isGroup else { return }
+        guard state.canChangeTakes else {
+            throw ControlError(.engineRunning, "A group is turned on or off only while stopped.", hint: "Stop first (transport.stop).")
+        }
+        if isGroup {
+            let withTakes = state.tracksWithTakes(in: folder)
+            guard withTakes.isEmpty else {
+                throw ControlError(.invalidParams, "Folder \"\(folder.name)\" cannot become a group: these tracks have takes: \(withTakes.map(\.name).joined(separator: ", ")).",
+                                   field: "group", hint: "track.duplicate or folder.duplicate with without_takes makes copies that can.",
+                                   data: ["tracks": withTakes.map(\.name)])
+            }
+            if !state.areClipsAligned(state.audioTracks(in: folder)) {
+                do {
+                    try state.alignClips(in: folder)
+                } catch {
+                    throw ControlError(.internalError, "The clips could not be aligned, so the group was not made: \(error.localizedDescription)")
+                }
+            }
+        }
+        state.setGroup(isGroup, for: folder)
+    }
+
     // MARK: folder.*
 
     static var folderCommands: [ControlCommand] {
@@ -365,7 +416,11 @@ enum TrackCommands {
                 "Removes a folder. Its tracks are kept and stay where they are, out of the folder.",
                 properties: ["folder": ControlSchema.string("Folder ID, number or name.")],
                 required: ["folder"],
-                attributes: [.needsProject, .mutating]
+                attributes: [.needsProject, .mutating, .destructive],
+                confirmation: { context in
+                    guard let folder = try? ControlReferences.folder(context.params.raw("folder")!, in: context.state) else { return nil }
+                    return groupLoss(of: folder, in: context.state)
+                }
             ) { context in
                 let folder = try ControlReferences.folder(context.params.raw("folder")!, in: context.state)
                 context.state.deleteFolder(id: folder.id)
@@ -373,14 +428,16 @@ enum TrackCommands {
             },
             ControlCommand(
                 "folder.duplicate",
-                "Copies a folder with its tracks, right below it.",
-                properties: ["folder": ControlSchema.string("Folder ID, number or name.")],
+                "Copies a folder with its tracks, right below it. With without_takes the copies are ordinary tracks and the new folder is not a group, but can become one.",
+                properties: ["folder": ControlSchema.string("Folder ID, number or name."),
+                             "without_takes": ControlSchema.boolean("Leave out the takes (default false).")],
                 required: ["folder"],
                 attributes: [.needsProject, .mutating, .stoppedOnly]
             ) { context in
                 let state = context.state
                 let folder = try ControlReferences.folder(context.params.raw("folder")!, in: state)
-                guard let id = state.controlDuplicateRow(id: folder.id), let copy = state.folder(withID: id) else {
+                let withoutTakes = try context.params.bool("without_takes") ?? false
+                guard let id = state.controlDuplicateRow(id: folder.id, withoutTakes: withoutTakes), let copy = state.folder(withID: id) else {
                     throw ControlError(.internalError, "The folder could not be duplicated.")
                 }
                 return folderJSON(copy, in: state)
@@ -403,7 +460,7 @@ enum TrackCommands {
             },
             ControlCommand(
                 "folder.set",
-                "Changes a folder's name, color, open/closed, M or S (the folder's M / S hold all its tracks).",
+                "Changes a folder's name, color, open/closed, M or S (the folder's M / S hold all its tracks), or group: in a group folder the audio tracks (the microphones of a drum kit, say) are recorded, edited and comped together, while the mixer stays per track. Only a folder whose tracks have no takes can become a group.",
                 properties: [
                     "folder": ControlSchema.string("Folder ID, number or name."),
                     "name": ControlSchema.string("New name."),
@@ -411,14 +468,27 @@ enum TrackCommands {
                     "open": ControlSchema.boolean("Open (true) or closed."),
                     "mute": ControlSchema.boolean("Folder M."),
                     "solo": ControlSchema.boolean("Folder S."),
+                    "group": ControlSchema.boolean("Group (the G button). Only while stopped."),
                 ],
                 required: ["folder"],
-                attributes: [.needsProject, .mutating]
+                attributes: [.needsProject, .mutating, .destructive],
+                confirmation: { context in
+                    let state = context.state
+                    guard let folder = try? ControlReferences.folder(context.params.raw("folder")!, in: state),
+                          let group = try? context.params.bool("group"), group != folder.isGroup,
+                          state.canChangeTakes else { return nil }
+                    guard group else { return groupLoss(of: folder, in: state) }
+                    guard state.tracksWithTakes(in: folder).isEmpty,
+                          !state.areClipsAligned(state.audioTracks(in: folder)) else { return nil }
+                    return "The clips in \"\(folder.name)\" do not start and end together. They are filled with silence up to the longest clip, as new files; the recordings are not changed, and Undo brings the original clips back."
+                }
             ) { context in
                 let state = context.state
                 let params = context.params
                 let folder = try ControlReferences.folder(params.raw("folder")!, in: state)
                 let color = try ControlColors.color(params, "color")
+                // First: when it is refused, nothing else has been changed.
+                if let group = try params.bool("group") { try setGroup(group, for: folder, in: state) }
                 if let name = try params.string("name")?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty {
                     folder.name = name
                 }

@@ -2,7 +2,8 @@ import Foundation
 
 /// Audio clips, time ranges and Undo (docs/AI_CONTROL_PLAN_en.md §5.5,
 /// §5.11). Every clip edit is one step in MyDAW's Undo, as in the UI; none
-/// changes the user's selection.
+/// changes the user's selection. A clip or track in a group folder is edited
+/// together with those that go with it, as in the UI.
 @MainActor
 enum ClipCommands {
     static var all: [ControlCommand] {
@@ -83,6 +84,24 @@ enum ClipCommands {
         return entry
     }
 
+    /// A clip and, under "group", the ones on the group folder's other tracks
+    /// that were changed with it.
+    static func groupJSON(_ clips: [(track: AudioTrack, clip: AudioClip)], in state: ProjectState) -> [String: Any] {
+        guard let first = clips.first else { return [:] }
+        var entry = clipJSON(first.clip, on: first.track, in: state)
+        if clips.count > 1 { entry["group"] = clips.dropFirst().map { clipJSON($0.clip, on: $0.track, in: state) } }
+        return entry
+    }
+
+    /// Whether clips of `source` may go to `destination`: those of a group
+    /// folder stay on their own track.
+    static func checkStaysInGroup(from source: AudioTrack, to destination: AudioTrack, in state: ProjectState) throws {
+        let owner = state.parentTrack(ofTake: source) ?? source
+        guard let folder = state.groupFolder(of: source), (state.parentTrack(ofTake: destination) ?? destination) !== owner else { return }
+        throw ControlError(.invalidParams, "Clips of the group folder \"\(folder.name)\" stay on their own tracks.", field: "to_track",
+                           hint: "clip.duplicate with to_take copies them to another take of the same tracks.")
+    }
+
     /// One Undo step around `edit`, then the engine catches up.
     static func edit<T>(_ state: ProjectState, _ edit: () throws -> T) rethrows -> T {
         state.beginClipEdit()
@@ -141,7 +160,7 @@ enum ClipCommands {
             },
             ControlCommand(
                 "clip.import_audio",
-                "Places an audio file (WAV, AIFF, …) on an audio track at a position (default: the playhead). The file is copied into the project's Recordings folder (converted to 24-bit WAV at the project rate if needed), so the original may be removed afterwards. One Undo step. Returns the new clip.",
+                "Places an audio file (WAV, AIFF, …) on an audio track at a position (default: the playhead). The file is copied into the project's Recordings folder (converted to 24-bit WAV at the project rate if needed), so the original may be removed afterwards. In a group folder too, only this track gets the file. One Undo step. Returns the new clip.",
                 properties: [
                     "path": ControlSchema.string("Absolute path of the audio file."),
                     "track": ControlSchema.track,
@@ -168,7 +187,7 @@ enum ClipCommands {
             },
             ControlCommand(
                 "clip.move",
-                "Moves a clip to a position and/or to another audio track or take.",
+                "Moves a clip to a position and/or to another audio track or take. In a group folder the clips that go with it move too, in time only: they cannot change track or take.",
                 properties: [
                     "clip": clipSchema, "track": ControlSchema.track, "take": takeSchema,
                     "to": ControlSchema.position,
@@ -181,9 +200,15 @@ enum ClipCommands {
                 let state = context.state
                 try notRecording(state)
                 var (track, clip) = try clip(context.params, in: state)
+                let members = state.groupClips(of: clip, on: track)
                 let to = try ControlUnits.position(context.params, "to", in: state)
                 let destination = try destination(context.params, from: track, in: state)
                 guard to != nil || destination != nil else { throw ControlError.missing("to") }
+                if let destination, destination !== track, let folder = state.groupFolder(of: track) {
+                    throw ControlError(.invalidParams, "Clips of the group folder \"\(folder.name)\" move in time only.",
+                                       field: context.params.has("to_track") ? "to_track" : "to_take",
+                                       hint: "clip.duplicate with to_take copies them to another take of the same tracks.")
+                }
                 edit(state) {
                     if let destination, destination !== track,
                        let moved = track.removeClipForTransfer(id: clip.id) {
@@ -191,13 +216,17 @@ enum ClipCommands {
                         destination.restoreClip(moved)
                         track = destination
                     }
-                    if let to { clip.startTime = max(0, to) }
+                    if let to {
+                        // All by the same time, none before the very start.
+                        let delta = max(to - clip.startTime, -(members.map(\.clip.startTime).min() ?? 0))
+                        for member in members { member.clip.startTime = max(0, member.clip.startTime + delta) }
+                    }
                 }
-                return clipJSON(clip, on: track, in: state)
+                return groupJSON([(track, clip)] + members.dropFirst(), in: state)
             },
             ControlCommand(
                 "clip.trim",
-                "Moves a clip's start and/or end edge (the audio stays in place on the timeline; edges cannot go past the recorded audio).",
+                "Moves a clip's start and/or end edge (the audio stays in place on the timeline; edges cannot go past the recorded audio). In a group folder the clips that go with it are trimmed by the same time.",
                 properties: ["clip": clipSchema, "track": ControlSchema.track, "take": takeSchema,
                              "start": ControlSchema.position, "end": ControlSchema.position],
                 required: ["clip"],
@@ -206,11 +235,14 @@ enum ClipCommands {
                 let state = context.state
                 try notRecording(state)
                 let (track, clip) = try clip(context.params, in: state)
+                let members = state.groupClips(of: clip, on: track)
                 let newStart = try ControlUnits.position(context.params, "start", in: state) ?? clip.startTime
                 let newEnd = try ControlUnits.position(context.params, "end", in: state) ?? (clip.startTime + clip.duration)
-                // Where the file's audio lies on the timeline.
-                let fileStart = clip.startTime - clip.sourceStartTime
-                let fileEnd = fileStart + max(clip.originalDuration, clip.sourceStartTime + clip.duration)
+                // How far the edges can go before the first of the files ends.
+                let fileStart = clip.startTime - (members.map(\.clip.sourceStartTime).min() ?? 0)
+                let fileEnd = clip.startTime + clip.duration + (members.map {
+                    max(0, $0.clip.originalDuration - $0.clip.sourceStartTime - $0.clip.duration)
+                }.min() ?? 0)
                 guard newStart >= fileStart - 0.0005 else {
                     throw ControlError.invalid("start", "at or after \(ControlUnits.bbtText(ticks: ControlUnits.ticks(seconds: max(0, fileStart), in: state), in: state)) (the audio begins there)")
                 }
@@ -219,18 +251,22 @@ enum ClipCommands {
                 }
                 guard newEnd - newStart >= 0.02 else { throw ControlError.invalid("end", "at least 20 ms after the start") }
                 edit(state) {
-                    let fadeIn = clip.fadeInDuration, fadeOut = clip.fadeOutDuration
-                    clip.setTrim(startTime: newStart,
-                                 sourceStartTime: max(0, newStart - fileStart),
-                                 duration: min(newEnd, fileEnd) - newStart)
-                    clip.setFadeInDuration(fadeIn)
-                    clip.setFadeOutDuration(fadeOut)
+                    let startDelta = newStart - clip.startTime
+                    let lengthDelta = min(newEnd, fileEnd) - newStart - clip.duration
+                    for clip in members.map(\.clip) {
+                        let fadeIn = clip.fadeInDuration, fadeOut = clip.fadeOutDuration
+                        clip.setTrim(startTime: clip.startTime + startDelta,
+                                     sourceStartTime: max(0, clip.sourceStartTime + startDelta),
+                                     duration: clip.duration + lengthDelta)
+                        clip.setFadeInDuration(fadeIn)
+                        clip.setFadeOutDuration(fadeOut)
+                    }
                 }
-                return clipJSON(clip, on: track, in: state)
+                return groupJSON(members, in: state)
             },
             ControlCommand(
                 "clip.split",
-                "Splits a clip at one or more positions inside it. Returns the pieces.",
+                "Splits a clip at one or more positions inside it. In a group folder the clips that go with it are split too. Returns the pieces.",
                 properties: [
                     "clip": clipSchema, "track": ControlSchema.track, "take": takeSchema,
                     "at": ["description": "A position or a list of positions.",
@@ -243,26 +279,35 @@ enum ClipCommands {
                 try notRecording(state)
                 let (track, clip) = try clip(context.params, in: state)
                 let times = try positions(context.params, "at", in: state)
-                let start = clip.startTime, end = clip.startTime + clip.duration
+                let members = state.groupClips(of: clip, on: track)
+                let start = members.map(\.clip.startTime).max() ?? 0
+                let end = members.map { $0.clip.startTime + $0.clip.duration }.min() ?? 0
                 for time in times where !(time - start > 0.02 && end - time > 0.02) {
                     throw ControlError.invalid("at", "inside the clip (between its start and end, at least 20 ms from each)")
                 }
-                let selection = track.selectedClipIDs
-                let before = Set(track.clips.map(\.id))
+                let selections = members.map(\.track.selectedClipIDs)
+                let before = Set(members.flatMap { $0.track.clips.map(\.id) })
                 edit(state) {
-                    // From the right: the left part keeps the clip's ID.
-                    for time in Set(times).sorted(by: >) {
-                        _ = track.splitClip(id: clip.id, at: time)
+                    for (track, clip) in members {
+                        // From the right: the left part keeps the clip's ID.
+                        for time in Set(times).sorted(by: >) {
+                            _ = track.splitClip(id: clip.id, at: time)
+                        }
                     }
                 }
-                track.selectedClipIDs = selection
-                let pieces = track.clips.filter { $0 === clip || !before.contains($0.id) }
-                    .sorted { $0.startTime < $1.startTime }
-                return ["pieces": pieces.map { clipJSON($0, on: track, in: state) }]
+                for (member, selection) in zip(members, selections) { member.track.selectedClipIDs = selection }
+                let pieces = members.map { track, clip in
+                    track.clips.filter { $0 === clip || !before.contains($0.id) }
+                        .sorted { $0.startTime < $1.startTime }
+                        .map { clipJSON($0, on: track, in: state) }
+                }
+                var result: [String: Any] = ["pieces": pieces[0]]
+                if pieces.count > 1 { result["group"] = pieces.dropFirst().map { ["pieces": $0] } }
+                return result
             },
             ControlCommand(
                 "clip.delete",
-                "Removes a clip (its file stays in Recordings, so Undo brings it back).",
+                "Removes a clip (its file stays in Recordings, so Undo brings it back), in a group folder with the clips that go with it.",
                 properties: ["clip": clipSchema, "track": ControlSchema.track, "take": takeSchema],
                 required: ["clip"],
                 attributes: [.needsProject, .mutating]
@@ -270,12 +315,19 @@ enum ClipCommands {
                 let state = context.state
                 try notRecording(state)
                 let (track, clip) = try clip(context.params, in: state)
-                edit(state) { track.deleteClip(id: clip.id, removeFile: false) }
-                return ["deleted": clip.id.uuidString, "track": track.name]
+                let members = state.groupClips(of: clip, on: track)
+                edit(state) {
+                    for (track, clip) in members { track.deleteClip(id: clip.id, removeFile: false) }
+                }
+                var result: [String: Any] = ["deleted": clip.id.uuidString, "track": track.name]
+                if members.count > 1 {
+                    result["group"] = members.dropFirst().map { ["deleted": $0.clip.id.uuidString, "track": state.recordingName(for: $0.track)] }
+                }
+                return result
             },
             ControlCommand(
                 "clip.bring_to_top",
-                "Puts a clip on top of all others on its track. Where clips overlap only the top one plays, and the crossfade lies at the top clip's edges. New seams without a fade get 10 ms. Clip numbers on the track change (they are layer order).",
+                "Puts a clip on top of all others on its track. Where clips overlap only the top one plays, and the crossfade lies at the top clip's edges. New seams without a fade get 10 ms. Clip numbers on the track change (they are layer order). In a group folder the clips that go with it are raised on their tracks.",
                 properties: ["clip": clipSchema, "track": ControlSchema.track, "take": takeSchema],
                 required: ["clip"],
                 attributes: [.needsProject, .mutating]
@@ -283,14 +335,17 @@ enum ClipCommands {
                 let state = context.state
                 try notRecording(state)
                 let (track, clip) = try clip(context.params, in: state)
+                let members = state.groupClips(of: clip, on: track)
                 edit(state) {
-                    track.reorderClips(ClipLayering.raising([clip.id], primary: clip.id, in: track.clips.map(\.id)))
+                    for (track, clip) in members {
+                        track.reorderClips(ClipLayering.raising([clip.id], primary: clip.id, in: track.clips.map(\.id)))
+                    }
                 }
-                return clipJSON(clip, on: track, in: state)
+                return groupJSON(members, in: state)
             },
             ControlCommand(
                 "clip.duplicate",
-                "Copies a clip to a position (default: right after it) and optionally another audio track or take. Returns the copy.",
+                "Copies a clip to a position (default: right after it) and optionally another audio track or take. In a group folder the clips that go with it are copied too, each on its own track (to_take puts them in that take of each). Returns the copy.",
                 properties: [
                     "clip": clipSchema, "track": ControlSchema.track, "take": takeSchema,
                     "at": ControlSchema.position,
@@ -305,17 +360,29 @@ enum ClipCommands {
                 let (track, clip) = try clip(context.params, in: state)
                 let at = try ControlUnits.position(context.params, "at", in: state) ?? (clip.startTime + clip.duration)
                 let destination = try destination(context.params, from: track, in: state) ?? track
-                let copy = edit(state) { () -> AudioClip in
-                    let copy = clip.duplicate(at: at)
-                    ProjectState.updateSourceTake(of: copy, from: track, to: destination)
-                    destination.restoreClip(copy)
-                    return copy
+                try checkStaysInGroup(from: track, to: destination, in: state)
+                let members = state.groupClips(of: clip, on: track)
+                let copies = edit(state) {
+                    members.map { source, member -> (track: AudioTrack, clip: AudioClip) in
+                        var lane = destination
+                        if source !== track {
+                            // The same row of its own track.
+                            let owner = state.parentTrack(ofTake: source) ?? source
+                            lane = destination.kind == .take
+                                ? state.takes(of: owner).first { $0.takeNumber == destination.takeNumber } ?? source
+                                : owner
+                        }
+                        let copy = member.duplicate(at: max(0, at + member.startTime - clip.startTime))
+                        ProjectState.updateSourceTake(of: copy, from: source, to: lane)
+                        lane.restoreClip(copy)
+                        return (lane, copy)
+                    }
                 }
-                return clipJSON(copy, on: destination, in: state)
+                return groupJSON(copies, in: state)
             },
             ControlCommand(
                 "clip.set",
-                "Changes a clip's gain (dB, \"-inf\" silent, up to +36), fade-in / fade-out length (seconds) and curve (\"auto\", \"equal_power\", \"linear\" or a midpoint gain 0.05–0.95), or mute.",
+                "Changes a clip's gain (dB, \"-inf\" silent, up to +36), fade-in / fade-out length (seconds) and curve (\"auto\", \"equal_power\", \"linear\" or a midpoint gain 0.05–0.95), or mute. In a group folder the clips that go with it get the same fades and mute, and their gain changes by the same number of dB: set the gain through one of them only.",
                 properties: [
                     "clip": clipSchema, "track": ControlSchema.track, "take": takeSchema,
                     "gain_db": ControlSchema.number("Clip gain in dB, or \"-inf\"."),
@@ -348,25 +415,29 @@ enum ClipCommands {
                 let inCurve = try curve(params, "fade_in_curve")
                 let outCurve = try curve(params, "fade_out_curve")
                 let mute = try params.bool("mute")
+                let members = state.groupClips(of: clip, on: track)
                 if gain != nil || fadeIn != nil || fadeOut != nil || inCurve != nil || outCurve != nil {
                     edit(state) {
-                        if let gain { clip.setGainDB(gain) }
-                        if let fadeIn { clip.setFadeInDuration(fadeIn) }
-                        if let fadeOut { clip.setFadeOutDuration(fadeOut) }
-                        if let inCurve { clip.fadeInCurve = inCurve }
-                        if let outCurve { clip.fadeOutCurve = outCurve }
+                        let handles = ClipHandleEdit(members.map(\.clip))
+                        if let gain { handles.setGain(gain) }
+                        if let fadeIn { handles.setFade(atStart: true, fadeIn) }
+                        if let fadeOut { handles.setFade(atStart: false, fadeOut) }
+                        if let inCurve { handles.setCurve(atStart: true, inCurve) }
+                        if let outCurve { handles.setCurve(atStart: false, outCurve) }
                     }
                 }
                 // As in the clip menu: muting is not an Undo step.
-                if let mute, clip.isMuted != mute {
-                    clip.isMuted = mute
-                    state.audioEngine.setClipMuted(clip.id, muted: mute)
+                if let mute {
+                    for clip in members.map(\.clip) where clip.isMuted != mute {
+                        clip.isMuted = mute
+                        state.audioEngine.setClipMuted(clip.id, muted: mute)
+                    }
                 }
-                return clipJSON(clip, on: track, in: state)
+                return groupJSON(members, in: state)
             },
             ControlCommand(
                 "clip.normalize",
-                "Sets a clip's gain so its loudest sample reaches 0 dBFS (the file is not changed).",
+                "Sets a clip's gain so its loudest sample reaches 0 dBFS (the file is not changed). In a group folder the clips that go with it change by the same number of dB, the loudest reaching 0 dBFS, so their balance stays.",
                 properties: ["clip": clipSchema, "track": ControlSchema.track, "take": takeSchema],
                 required: ["clip"],
                 attributes: [.needsProject, .mutating, .longRunning]
@@ -375,12 +446,13 @@ enum ClipCommands {
                 try notRecording(state)
                 let (track, clip) = try clip(context.params, in: state)
                 guard !clip.isFileMissing else { throw ControlError(.notFound, "The clip's file is missing.") }
-                try edit(state) { try state.normalizeGain(of: clip) }
-                return clipJSON(clip, on: track, in: state)
+                let members = state.groupClips(of: clip, on: track)
+                try edit(state) { try state.normalizeGain(of: members.map(\.clip).filter { !$0.isFileMissing }) }
+                return groupJSON(members, in: state)
             },
             ControlCommand(
                 "clip.reverse",
-                "Reverses a clip's audio (written as a new file in Recordings; Undo goes back to the original).",
+                "Reverses a clip's audio (written as a new file in Recordings; Undo goes back to the original). In a group folder the clips that go with it are reversed too: send it for one of them only.",
                 properties: ["clip": clipSchema, "track": ControlSchema.track, "take": takeSchema],
                 required: ["clip"],
                 attributes: [.needsProject, .mutating, .longRunning]
@@ -388,9 +460,14 @@ enum ClipCommands {
                 let state = context.state
                 try notRecording(state)
                 let (track, clip) = try clip(context.params, in: state)
-                guard !clip.isFileMissing else { throw ControlError(.notFound, "The clip's file is missing.") }
-                try edit(state) { try state.reverseAudio(of: clip) }
-                return clipJSON(clip, on: track, in: state)
+                let members = state.groupClips(of: clip, on: track)
+                if let missing = members.first(where: \.clip.isFileMissing) {
+                    throw ControlError(.notFound, "The clip's file is missing (\"\(state.recordingName(for: missing.track))\").")
+                }
+                try edit(state) {
+                    for member in members { try state.reverseAudio(of: member.clip) }
+                }
+                return groupJSON(members, in: state)
             },
         ]
     }
@@ -400,7 +477,7 @@ enum ClipCommands {
     static func rangeCommand(_ name: String, _ summary: String, _ operation: @escaping (AudioTrack, Double, Double) -> Void) -> ControlCommand {
         ControlCommand(
             name,
-            summary,
+            summary + " A track in a group folder brings the group's other audio tracks with it.",
             properties: [
                 "start": ControlSchema.position,
                 "end": ControlSchema.position,
@@ -426,6 +503,9 @@ enum ClipCommands {
                 }
                 tracks = [try ControlReferences.take(context.params, "take", of: tracks[0], in: state)]
             }
+            // Every track of a group once.
+            var seen = Set<UUID>()
+            tracks = tracks.flatMap(state.groupLanes(of:)).filter { seen.insert($0.id).inserted }
             let selections = tracks.map(\.selectedClipIDs)
             edit(state) {
                 for track in tracks { operation(track, start, end) }

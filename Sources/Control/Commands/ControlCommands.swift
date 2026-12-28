@@ -101,6 +101,12 @@ enum SystemCommands {
     - The track itself plays its own clips. One take per track can be soloed (take.set_solo): it then plays instead of the track, also in exports.
     - To build the best version ("comping"), copy ranges of takes to the track with take.copy_to_track. clip.* commands edit clips in takes by clip ID, or by number with "track" and "take".
 
+    Group folders
+    - A folder with "group": true (folder.set) holds tracks recorded together, such as the microphones of a drum kit. clip.*, range.*, take.*, track.set_record_arm and track.set_input_monitor on one of its audio tracks work on all of them; the result lists the others under "group".
+    - Send such a command for ONE track only: repeating it for the others would apply it again (reversed twice, copied several times, gain changed again).
+    - Volume, pan, M, S, plug-ins, sends and automation stay per track, for the balance of the microphones.
+    - A track with takes cannot become part of a group. track.duplicate and folder.duplicate with "without_takes": true make copies that can.
+
     Plug-ins
     - Inserts are addressed by "track" / "fx" / "master": true plus "plugin" (ID, slot from 1, or name); a track's instrument by "track" + "instrument": true.
     - Parameter values: AU in the parameter's own units (min…max from plugin.list_params), VST3 normalized 0…1; a choice's text also works.

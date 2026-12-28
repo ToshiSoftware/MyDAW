@@ -1,6 +1,6 @@
-# MyDAW Project Analysis (v5.3)
+# MyDAW Project Analysis (v5.4)
 
-> Version covered: **5.3** (as of 2026-12-28; the MIDI plan and history in [MIDI_PLAN_en.md](MIDI_PLAN_en.md); external control in [AI_CONTROL_PLAN_en.md](AI_CONTROL_PLAN_en.md), the chat in [AI_CHAT_PLAN_en.md](AI_CHAT_PLAN_en.md))
+> Version covered: **5.4** (as of 2026-12-28; the MIDI plan and history in [MIDI_PLAN_en.md](MIDI_PLAN_en.md); external control in [AI_CONTROL_PLAN_en.md](AI_CONTROL_PLAN_en.md), the chat in [AI_CHAT_PLAN_en.md](AI_CHAT_PLAN_en.md))
 > Japanese edition: [PROJECT_ANALYSIS_jp.md](PROJECT_ANALYSIS_jp.md)
 > Type- and function-level details: [SOURCE_SPECIFICATION_en.md](SOURCE_SPECIFICATION_en.md)
 
@@ -58,6 +58,7 @@ MyDAW/
 │   │   ├── AppLanguage.swift       GUI language choice (AppleLanguages)
 │   │   ├── ProjectState+Editing.swift  Selection, range selection, clipboard, group moves, clip commands
 │   │   ├── ProjectState+Folders.swift  Order of tracks and folders (rows); adding, removing, opening and M/S of folders; reordering; duplicating
+│   │   ├── ProjectState+FolderGroup.swift  Group folders (rows and clips operated together, aligning clips, moving tracks in and out)
 │   │   ├── ProjectState+InstrumentOutputs.swift  Child channels of an instrument's outputs and showing/hiding them
 │   │   ├── ProjectState+OutputRouting.swift  Adding and removing buses; channel output destinations
 │   │   ├── ProjectState+MixerGroup.swift  Operating several mixer channels together (channels ⇧/⌘-clicked)
@@ -105,7 +106,7 @@ MyDAW/
 │       ├── TransportBarView.swift    Transport, view scaling, audio settings
 │       ├── ArrangerView.swift        Timeline, ruler, punch range
 │       ├── TrackHeaderView.swift     Track header, colour palette, M/S button faces
-│       ├── FolderHeaderView.swift    Folder header (open/close, colour, name, M/S, delete)
+│       ├── FolderHeaderView.swift    Folder header (open/close, colour, name, G, M/S, delete); the group mark (GroupMark)
 │       ├── WaveformLaneView.swift    Waveform lane, clip gestures, overlap shading
 │       ├── WaveformCanvas.swift      Waveform drawing (SwiftUI Canvas)
 │       ├── PreviewStretch.swift      Stretched waveform preview while zooming, track-height zoom anchor
@@ -474,6 +475,17 @@ Plan and history: `docs/TAKES_PLAN_en.md`.
 - **Range selection**: `TakeRangeArea` lies over the lower half of the lane and uses the existing `TimeSelection`. The inversion is drawn with difference blending.
 - **Older versions**: 5.1 and earlier read and save a take as a muted audio track but keep `parentTrackID` and `outputBus`, so newer versions turn it into a take again.
 - **External control**: `take.*`. Takes are not counted in track numbers.
+
+### 4.21 Group folders (V5.4)
+
+Plan and history: `docs/FOLDER_GROUP_PLAN_en.md`.
+
+- **Data**: only `TrackFolder.isGroup` is saved. Clips and takes carry no mark; counterparts are found by place each time: clips on the same row (the track itself, or the take with the same number) whose start and end differ by at most 1 ms (several at one place are matched by layer order).
+- **Invariant**: all audio tracks of a group have takes with the same numbers. A track with takes cannot join; one joining a group with takes gets empty ones. If this does not hold when a project is opened, the group is turned off.
+- **Editing**: the selection is widened to the counterparts, so whatever works on the selection is shared. Drags of handles go through `ClipHandleEdit`, which applies them to all from the values at the start. One undo step.
+- **Recording**: captured per track as before. At the end, clips whose lengths differ slightly are cut to the shortest.
+- **Copy to Track**: the clips of all tracks are made first and placed only when all succeeded. When a file's rate differs from the project's, playback rounds the start of rate conversion to a whole sample of the file, so a clip written to a new file can be off by up to about one sample (also outside groups).
+- **External control**: `clip.*` / `range.*` / `take.*` / R and I on one track apply to all, and the result lists the others under `group`. What the UI asks about answers `NEEDS_CONFIRMATION`.
 
 
 ## 5. Design decisions and lessons learned

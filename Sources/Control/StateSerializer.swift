@@ -40,6 +40,7 @@ enum StateSerializer {
                 "index": index + 1,
                 "id": folder.id.uuidString,
                 "name": folder.name,
+                "group": folder.isGroup,
                 "open": folder.isOpen,
                 "mute": folder.isMuted,
                 "solo": folder.isSoloed,
@@ -113,6 +114,7 @@ enum StateSerializer {
         if let folderID = track.folderID,
            let folder = ControlReferences.folders(state).first(where: { $0.id == folderID }) {
             entry["folder"] = folder.name
+            if folder.isGroup, track.kind == .audio { entry["group"] = true }
         }
         if track.isMutedByFolder { entry["mutedByFolder"] = true }
         if track.isVolumeAutomationEnabled { entry["volumeAutomation"] = true }
