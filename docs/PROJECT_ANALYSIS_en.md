@@ -1,4 +1,4 @@
-# MyDAW Project Analysis (v5.2)
+# MyDAW Project Analysis (v5.3)
 
 > Version covered: **5.3** (as of 2026-12-28; the MIDI plan and history in [MIDI_PLAN_en.md](MIDI_PLAN_en.md); external control in [AI_CONTROL_PLAN_en.md](AI_CONTROL_PLAN_en.md), the chat in [AI_CHAT_PLAN_en.md](AI_CHAT_PLAN_en.md))
 > Japanese edition: [PROJECT_ANALYSIS_jp.md](PROJECT_ANALYSIS_jp.md)

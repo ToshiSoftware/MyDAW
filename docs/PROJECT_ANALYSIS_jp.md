@@ -1,4 +1,4 @@
-# MyDAW プロジェクト解析（v5.2）
+# MyDAW プロジェクト解析（v5.3）
 
 > 対象バージョン: **5.3**（2026-12-28 時点。MIDI の計画と経緯は [MIDI_PLAN_jp.md](MIDI_PLAN_jp.md)、外部操作は [AI_CONTROL_PLAN_jp.md](AI_CONTROL_PLAN_jp.md)、チャットは [AI_CHAT_PLAN_jp.md](AI_CHAT_PLAN_jp.md)）
 > 英語版: [PROJECT_ANALYSIS_en.md](PROJECT_ANALYSIS_en.md)

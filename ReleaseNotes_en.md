@@ -6,7 +6,9 @@ Download: [Releases](https://github.com/ToshiSoftware/MyDAW/releases) (`MyDAW.zi
 
 Release dates before 4.0 are estimated from the development records.
 
-## Changes in 5.3 (in development, not released)
+## Changes in 5.3 (Latest)
+
+Released: 2026-12-28
 
 - New built-in effect **MyExpander**: an expander that turns quiet sound down further, for use as a noise gate between phrases.
 - New built-in effect **MyOverDrive**: distortion from hard to soft clipping, and a bit crusher. A picture of the wave shows how the sound is distorted.
@@ -19,7 +21,7 @@ Release dates before 4.0 are estimated from the development records.
 - Click the time display in the transport bar to switch between beats and time (its separate button is gone).
 - The right-click menu of an audio clip shows the clip's layer number before the file name.
 
-## Changes in 5.2 (Latest)
+## Changes in 5.2
 
 Released: 2026-12-27
 
