@@ -15,6 +15,8 @@ Released: 2026-12-28
 - The right-click menus have “Duplicate Track Without Takes” and “Duplicate Folder Without Takes”. Tracks with takes cannot be made a group, so use such copies for that.
 - The AI can turn groups on and off, duplicate without takes, and arm, comp and edit a whole group.
 - Fixed: the AI could not move a track into the folder right above it.
+- Fixed: audio files with another sample rate than the audio device could play up to one sample out of step with other tracks, depending on where playback started.
+- Fixed: in a low mixer, the numbers of the fader scale overlapped.
 
 ## Changes in 5.3
 

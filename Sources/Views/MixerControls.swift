@@ -10,7 +10,8 @@ enum MixerScale {
         (-96, 0.0), (-72, 0.04), (-48, 0.126), (-36, 0.231), (-24, 0.391),
         (-12, 0.551), (-6, 0.68), (0, 0.84), (6, 1.0)
     ]
-    static let ticks: [Double] = [6, 0, -6, -12, -24, -36, -48, -72]
+    /// Fader labels, the most useful first.
+    static let ticks: [Double] = [0, -72, 6, -24, -12, -48, -6, -36]
     static let floorDecibels = -96.0
 
     static func decibels(forGain gain: Float) -> Double {
@@ -211,14 +212,28 @@ struct VolumeFader: View {
     }
 }
 
-/// dB labels aligned with the fader/meter taper.
+/// dB labels aligned with the fader/meter taper. A short fader leaves out
+/// the labels that would overlap a more useful one.
 struct FaderScale: View {
     var capHeight: CGFloat = 30
+
+    private func visibleTicks(travel: CGFloat) -> [Double] {
+        let minimumDistance: CGFloat = 6.5
+        var visible: [Double] = []
+        for db in MixerScale.ticks {
+            let fraction = MixerScale.fraction(forDecibels: db)
+            let overlaps = visible.contains {
+                abs(CGFloat(MixerScale.fraction(forDecibels: $0) - fraction)) * travel < minimumDistance
+            }
+            if !overlaps { visible.append(db) }
+        }
+        return visible
+    }
 
     var body: some View {
         GeometryReader { geometry in
             let travel = max(1, geometry.size.height - capHeight)
-            ForEach(MixerScale.ticks, id: \.self) { db in
+            ForEach(visibleTicks(travel: travel), id: \.self) { db in
                 Text(db > 0 ? "+\(Int(db))" : "\(Int(db))")
                     .font(.system(size: 7, weight: .medium, design: .monospaced))
                     .foregroundColor(.white.opacity(db == 0 ? 0.85 : 0.5))

@@ -307,7 +307,7 @@ VST3s are inserted into the AVAudioEngine graph as in-app AUv3 units.
 ### 4.1 Starting playback
 
 1. `startPlayOrRecord` waits until the plug-in graph is ready (`isPluginGraphReady`).
-2. Every track's renderer (`TrackRenderer`) is told the start position (`prepare`), and the background `TrackStreamer` reads the blocks from there out of the files, applies gain, fades and crossfades, and mixes them (a few ms for 24 tracks). Pieces come from `ClipLayering.segments` (hidden pieces are not read).
+2. Every track's renderer (`TrackRenderer`) is told the start position (`prepare`), and the background `TrackStreamer` reads the blocks from there out of the files, applies gain, fades and crossfades, and mixes them (a few ms for 24 tracks). Pieces come from `ClipLayering.segments` (hidden pieces are not read). A file at another rate is converted from a position that is a whole frame in both rates (every 160 frames for 44.1 → 48 kHz), at least 512 frames earlier, and the surplus is skipped, so tracks that start reading at different places stay in phase.
 3. The start time: past what the engine has already rendered (`lastRenderTime` + two IO buffers, at least 50 ms), plus P, where P is the transport pre-roll and D the FX compensation (3.2).
 4. Things that must be ready at the start (the metronome, a recording) are started first (`beforePlayersStart`).
 5. The renderers start; each track plays its own insert latency + D early. The playhead timer, metronome and recording use the transport start. There are no per-clip players and no `play(at:)`, so neither the main thread nor the engine waits at the start. An edit during playback is picked up as the renderer re-reads from a little past the playhead.

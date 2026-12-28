@@ -542,6 +542,11 @@ fileprivate final class ClipReader {
     private let inputBuffer: AVAudioPCMBuffer
     private let converter: AVAudioConverter?
     private let convertedFormat: AVAudioFormat?
+    /// Output frames read ahead of a new position to fill the filter.
+    private static let conversionLead: Int64 = 512
+    /// Every this many output frames, a position is a whole frame of the file
+    /// too (160 for 44.1 → 48 kHz). Nil for odd rates, where it is too far apart.
+    private let alignedFrames: Int64?
     /// Output-rate position the converter continues from.
     private var nextConvertedFrame: Int64 = .min
     var lastUsed = 0
@@ -556,6 +561,11 @@ fileprivate final class ClipReader {
         self.outputRate = outputRate
         self.inputBuffer = inputBuffer
         let format = file.processingFormat
+        var divisor = Int64(outputRate.rounded())
+        var remainder = Int64(format.sampleRate.rounded())
+        while remainder != 0 { (divisor, remainder) = (remainder, divisor % remainder) }
+        let aligned = Int64(outputRate.rounded()) / max(1, divisor)
+        alignedFrames = aligned <= 4096 ? aligned : nil
         if abs(format.sampleRate - outputRate) > 0.5,
            let converted = AVAudioFormat(
                standardFormatWithSampleRate: outputRate,
@@ -600,15 +610,26 @@ fileprivate final class ClipReader {
         left: UnsafeMutablePointer<Float>,
         right: UnsafeMutablePointer<Float>
     ) -> Int {
-        guard let converter, let convertedFormat,
-              let output = AVAudioPCMBuffer(pcmFormat: convertedFormat, frameCapacity: AVAudioFrameCount(count)) else {
-            return 0
-        }
+        guard let converter, let convertedFormat else { return 0 }
+        var skipped = 0
         if position != nextConvertedFrame {
-            let sourceFrame = Int64((Double(position) * file.processingFormat.sampleRate / outputRate).rounded())
-            guard sourceFrame < file.length else { return 0 }
-            file.framePosition = sourceFrame
+            guard sourceFrame(at: position) < file.length else { return 0 }
+            // Start earlier and skip to the exact place: at a position that is
+            // a whole frame in the file too, so that tracks that start reading
+            // at different places stay in phase, and far enough back that the
+            // conversion filter has real audio before the first frame used.
+            var start = max(0, position - Self.conversionLead)
+            if let alignedFrames { start -= start % alignedFrames }
+            skipped = Int(position - start)
+            file.framePosition = sourceFrame(at: start)
             converter.reset()
+        }
+        guard let output = AVAudioPCMBuffer(
+            pcmFormat: convertedFormat,
+            frameCapacity: AVAudioFrameCount(skipped + count)
+        ) else {
+            nextConvertedFrame = .min
+            return 0
         }
         let file = self.file
         let input = inputBuffer
@@ -631,23 +652,29 @@ fileprivate final class ClipReader {
             status.pointee = .haveData
             return input
         }
-        nextConvertedFrame = position + Int64(output.frameLength)
+        nextConvertedFrame = position + Int64(output.frameLength) - Int64(skipped)
         if reachedEnd {
             nextConvertedFrame = .min
         }
-        return copyChannels(of: output, left: left, right: right, count: count)
+        return copyChannels(of: output, from: skipped, left: left, right: right, count: count)
+    }
+
+    private func sourceFrame(at position: Int64) -> Int64 {
+        Int64((Double(position) * file.processingFormat.sampleRate / outputRate).rounded())
     }
 
     private func copyChannels(
         of buffer: AVAudioPCMBuffer,
+        from offset: Int = 0,
         left: UnsafeMutablePointer<Float>,
         right: UnsafeMutablePointer<Float>,
         count: Int
     ) -> Int {
         guard let channels = buffer.floatChannelData else { return 0 }
-        let frames = min(count, Int(buffer.frameLength))
-        left.update(from: channels[0], count: frames)
-        right.update(from: channels[buffer.format.channelCount > 1 ? 1 : 0], count: frames)
+        let frames = min(count, Int(buffer.frameLength) - offset)
+        guard frames > 0 else { return 0 }
+        left.update(from: channels[0] + offset, count: frames)
+        right.update(from: channels[buffer.format.channelCount > 1 ? 1 : 0] + offset, count: frames)
         return frames
     }
 }
