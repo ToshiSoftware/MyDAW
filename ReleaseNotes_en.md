@@ -18,6 +18,8 @@ Released: 2026-12-28
 - MyChannelStrip has phase invert for each channel, left/right swap, and WIDTH (0 % mono, 100 % unchanged, up to 200 %). Existing projects sound the same.
 - Each mixer channel has a button that opens a large meter: the level coming into the channel and leaving it (PEAK / VU / RMS / loudness), and the spectrum.
 - The horizontal scroll bars of the track view, the mixer and the piano roll now show the position and size of the part in view.
+- The track view and the piano roll now have a vertical scroll bar at the right edge.
+- The height of the piano roll's lower lane (velocity and so on) can be changed by dragging the empty space right of its tabs.
 - Click the time display in the transport bar to switch between beats and time (its separate button is gone).
 - The right-click menu of an audio clip shows the clip's layer number before the file name.
 - Fixed launching MyDAW or opening a project sometimes taking about two minutes before the window appeared.

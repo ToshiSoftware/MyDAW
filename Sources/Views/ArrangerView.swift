@@ -17,6 +17,8 @@ public struct ArrangerView: View {
     /// The vertical scroll view holding the tracks, scrolled to keep a point
     /// in place when the track height changes.
     @State private var trackRowsScrollView = WeakScrollView()
+    /// What the scroll bar at the right edge shows of it.
+    @State private var trackRowsScroll = PanelScrollPosition()
     @State private var trackRowsPointer = TrackRowsPointer()
     /// Track or folder being dragged by its header to a new place in the
     /// order, how far it has been dragged, and where the pointer is (in the
@@ -669,6 +671,31 @@ public struct ArrangerView: View {
     }
 
     public var body: some View {
+        HStack(spacing: 0) {
+            timeline
+            // Beside the rows only: the ruler, the chord track and the master
+            // lane do not scroll with them.
+            PanelVerticalScrollBar(
+                position: trackRowsScroll,
+                top: 32 + (projectState.chordTrack == nil ? 0 : ChordTrack.laneHeight),
+                bottom: PanelScrollBar.height + masterLaneHeight
+            )
+        }
+    }
+
+    /// Tells the scroll bar at the right edge where the rows are.
+    private func reportVerticalScroll() {
+        guard let scrollView = trackRowsScrollView.scrollView,
+              let document = scrollView.documentView else { return }
+        let page = scrollView.contentView.bounds.height
+        trackRowsScroll.report(
+            offset: Double(verticalScrollOffset(scrollView)),
+            maximum: Double(document.frame.height - page),
+            page: Double(page)
+        )
+    }
+
+    private var timeline: some View {
         GeometryReader { viewport in
             let timelineWidth = timelineWidth(viewportWidth: viewport.size.width)
             // Worked out once per update; a closed folder's tracks are not
@@ -747,7 +774,7 @@ public struct ArrangerView: View {
                     )
                 }
 
-                ScrollView(.vertical, showsIndicators: true) {
+                ScrollView(.vertical, showsIndicators: false) {
                 HStack(alignment: .top, spacing: 0) {
                     VStack(spacing: 0) {
                         VStack(alignment: .leading, spacing: 1) {
@@ -1009,12 +1036,16 @@ public struct ArrangerView: View {
                 .frame(maxWidth: .infinity, alignment: .topLeading)
                 .onHover { trackRowsPointer.isInside = $0 }
                 .environment(\.trackRowsPointer, trackRowsPointer)
-                .background(VerticalScrollObserver(scrollView: trackRowsScrollView) {
+                .background(VerticalScrollObserver(scrollView: trackRowsScrollView, onContentResize: {
                     if let requested = scrollFollow.requestedVerticalOffset {
                         setVerticalScrollOffset(requested)
                     }
-                })
+                }, onChange: reportVerticalScroll))
                 .onAppear {
+                    trackRowsScroll.scroll = { offset in
+                        scrollFollow.requestedVerticalOffset = nil
+                        setVerticalScrollOffset(CGFloat(offset))
+                    }
                     projectState.trackHeightZoomAroundCurrentTrack = { scale in
                         zoomTrackHeight(scale, anchorViewportY: nil)
                     }
@@ -1760,8 +1791,8 @@ private struct TimelineScrollBar: View {
     }
 }
 
-/// Horizontal scroll of a view that scrolls itself (the mixer's strips, the
-/// piano roll), for a `PanelScrollBar`: offset 0...maximum in the view's own
+/// Scroll, in one direction, of a view that scrolls itself (the mixer's
+/// strips, the piano roll), for a `PanelScrollBar`: offset 0...maximum in the view's own
 /// units, how much of it shows (`page`), and how to scroll it.
 final class PanelScrollPosition: ObservableObject {
     @Published private(set) var offset: Double = 0
@@ -1800,6 +1831,24 @@ struct PanelScrollBar: View {
     }
 }
 
+/// The same bar standing up, at the right edge of the tracks and the piano roll. `top` and
+/// `bottom` leave out what does not scroll with it.
+struct PanelVerticalScrollBar: View {
+    @ObservedObject var position: PanelScrollPosition
+    var top: CGFloat = 0
+    var bottom: CGFloat = 0
+
+    var body: some View {
+        ScrollThumbBar(axis: .vertical, offset: position.offset, maximum: position.maximum, page: position.page) {
+            position.scroll($0)
+        }
+        .padding(.top, top)
+        .padding(.bottom, bottom)
+        .frame(width: PanelScrollBar.height)
+        .background(Color(red: 0.12, green: 0.13, blue: 0.15))
+    }
+}
+
 /// A scroll bar as macOS draws them: the thumb's place and length show the
 /// visible part of the whole. Drag the thumb; a click beside it moves one
 /// view, or to that spot if System Settings says so.
@@ -1807,6 +1856,7 @@ struct PanelScrollBar: View {
 /// Not an `NSScroller`: that one tracks the mouse in a run loop mode of its
 /// own, in which the playhead and the meters stand still.
 private struct ScrollThumbBar: View {
+    var axis: Axis = .horizontal
     let offset: Double
     let maximum: Double
     /// How much shows, in the units of `offset`.
@@ -1822,18 +1872,19 @@ private struct ScrollThumbBar: View {
 
     var body: some View {
         GeometryReader { geometry in
-            let width = max(1, geometry.size.width - Self.margin * 2)
-            let thumb = min(width, max(Self.shortestThumb, width * CGFloat(page / max(1e-9, page + maximum))))
-            let travel = width - thumb
-            let thumbX = Self.margin + (maximum > 0 ? travel * CGFloat(min(1, max(0, offset / maximum))) : 0)
-            ZStack(alignment: .leading) {
+            let isVertical = axis == .vertical
+            let length = max(1, (isVertical ? geometry.size.height : geometry.size.width) - Self.margin * 2)
+            let thumb = min(length, max(Self.shortestThumb, length * CGFloat(page / max(1e-9, page + maximum))))
+            let travel = length - thumb
+            let thumbStart = Self.margin + (maximum > 0 ? travel * CGFloat(min(1, max(0, offset / maximum))) : 0)
+            ZStack(alignment: isVertical ? .top : .leading) {
                 Color.white.opacity(0.05)
                 // Nothing to scroll: only the empty track, as in macOS.
                 if maximum > 0 {
                     Capsule()
                         .fill(Color.white.opacity(dragStart != nil ? 0.62 : (isHovered ? 0.5 : 0.36)))
-                        .frame(width: thumb, height: 9)
-                        .offset(x: thumbX)
+                        .frame(width: isVertical ? 9 : thumb, height: isVertical ? thumb : 9)
+                        .offset(x: isVertical ? 0 : thumbStart, y: isVertical ? thumbStart : 0)
                 }
             }
             .contentShape(Rectangle())
@@ -1844,10 +1895,12 @@ private struct ScrollThumbBar: View {
                         guard maximum > 0 else { return }
                         if !isPressed {
                             isPressed = true
-                            press(at: drag.startLocation.x, thumbX: thumbX, thumb: thumb, travel: travel)
+                            press(at: isVertical ? drag.startLocation.y : drag.startLocation.x,
+                                  thumbStart: thumbStart, thumb: thumb, travel: travel)
                         }
                         guard let dragStart, travel > 0 else { return }
-                        scroll(to: dragStart + Double(drag.translation.width / travel) * maximum)
+                        let moved = isVertical ? drag.translation.height : drag.translation.width
+                        scroll(to: dragStart + Double(moved / travel) * maximum)
                     }
                     .onEnded { _ in
                         isPressed = false
@@ -1857,15 +1910,15 @@ private struct ScrollThumbBar: View {
         }
     }
 
-    private func press(at x: CGFloat, thumbX: CGFloat, thumb: CGFloat, travel: CGFloat) {
-        if x >= thumbX, x <= thumbX + thumb {
+    private func press(at spotOnBar: CGFloat, thumbStart: CGFloat, thumb: CGFloat, travel: CGFloat) {
+        if spotOnBar >= thumbStart, spotOnBar <= thumbStart + thumb {
             dragStart = min(maximum, max(0, offset))
         } else if UserDefaults.standard.bool(forKey: "AppleScrollerPagingBehavior"), travel > 0 {
-            let spot = min(maximum, max(0, Double((x - Self.margin - thumb / 2) / travel) * maximum))
+            let spot = min(maximum, max(0, Double((spotOnBar - Self.margin - thumb / 2) / travel) * maximum))
             dragStart = spot
             onScroll(spot)
         } else {
-            scroll(to: offset + (x < thumbX ? -page : page) * 0.9)
+            scroll(to: offset + (spotOnBar < thumbStart ? -page : page) * 0.9)
         }
     }
 
@@ -1948,26 +2001,32 @@ private final class ScrollFollow {
 }
 
 /// Finds the scroll view it sits in, and calls `onContentResize` when that
-/// scroll view's content changes size.
+/// scroll view's content changes size, and `onChange` when it scrolls or it
+/// or its content changes size.
 private struct VerticalScrollObserver: NSViewRepresentable {
     let scrollView: WeakScrollView
     let onContentResize: () -> Void
+    let onChange: () -> Void
 
     func makeNSView(context: Context) -> ObserverView {
         let view = ObserverView()
         view.scrollViewBox = scrollView
         view.onContentResize = onContentResize
+        view.onChange = onChange
         return view
     }
 
     func updateNSView(_ nsView: ObserverView, context: Context) {
         nsView.onContentResize = onContentResize
+        nsView.onChange = onChange
     }
 
     final class ObserverView: NSView {
         var onContentResize: (() -> Void)?
+        var onChange: (() -> Void)?
         var scrollViewBox: WeakScrollView?
         private weak var documentView: NSView?
+        private weak var clipView: NSClipView?
 
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
@@ -1979,8 +2038,25 @@ private struct VerticalScrollObserver: NSViewRepresentable {
                 )
                 self.documentView = nil
             }
+            if let clipView {
+                for name in [NSView.boundsDidChangeNotification, NSView.frameDidChangeNotification] {
+                    NotificationCenter.default.removeObserver(self, name: name, object: clipView)
+                }
+                self.clipView = nil
+            }
             guard window != nil, let scrollView = enclosingScrollView else { return }
             scrollViewBox?.scrollView = scrollView
+            let clip = scrollView.contentView
+            clipView = clip
+            clip.postsBoundsChangedNotifications = true
+            clip.postsFrameChangedNotifications = true
+            // The bounds for a scroll, the frame for a resize of the panel.
+            for name in [NSView.boundsDidChangeNotification, NSView.frameDidChangeNotification] {
+                NotificationCenter.default.addObserver(
+                    self, selector: #selector(visiblePartDidChange), name: name, object: clip
+                )
+            }
+            defer { onChange?() }
             if let document = scrollView.documentView {
                 documentView = document
                 document.postsFrameChangedNotifications = true
@@ -1995,6 +2071,11 @@ private struct VerticalScrollObserver: NSViewRepresentable {
 
         @objc private func documentFrameDidChange() {
             onContentResize?()
+            onChange?()
+        }
+
+        @objc private func visiblePartDidChange() {
+            onChange?()
         }
     }
 }

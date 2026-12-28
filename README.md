@@ -64,7 +64,7 @@ The app is published on the [Releases](../../releases) page (`MyDAW.zip`). It is
 - The timeline is as long as the song (clips and end flag, at least 60 s); the part past it is darkened. Ruler clicks and playing on do not lengthen it.
 - View: mouse wheel over the ruler or a pinch zooms horizontally (5–3200 px/s), option+wheel sets track height, option+shift+wheel sets waveform height.
 - **Chord track** (+ → Add Chord Track, one per project): a fixed-height row under the ruler, always in view, for chord names. Double-click to write a chord (one bar long); move and resize the boxes like clips. The AI can write chords too.
-- **Auto-scroll**: the view follows the playhead while playing or recording; turn it on/off with the |→ button at the right end of the transport bar. The horizontal scroll bar shows which part of the song is in view; drag it, or click beside it to move by about one screen.
+- **Auto-scroll**: the view follows the playhead while playing or recording; turn it on/off with the |→ button at the right end of the transport bar. The horizontal scroll bar shows which part of the song is in view; drag it, or click beside it to move by about one screen. The vertical scroll bar at the right edge moves the tracks up and down.
 
 ### MIDI
 
@@ -72,7 +72,7 @@ The app is published on the [Releases](../../releases) page (`MyDAW.zip`). It is
 - **MIDI keyboard**: plays the instruments of armed instrument tracks. Recording makes MIDI clips (overdub / replace, punch and rollback), also together with audio.
 - **MIDI file import** (SMF 0/1) from the File menu or by dropping on a lane.
 - **MIDI clip editing**: move (also between tracks), Option-drag to copy, trim, split, duplicate, merge, mute, delete, copy/paste, undo.
-- **Piano roll** (in the bottom panel, switched with the mixer; double-click a clip to open it): arrow, pencil and eraser, a lower lane with tabs (velocity, and graphs of pitch bend, modulation and aftertouch, edited with pencil, eraser and arrow, Option for straight lines), a horizontal scroll bar, audition, following the track view, right-click note mute. Quantize (start / end / start keeping length), fixed length, remove overlaps, velocity fixed / scale / offset, transpose, octave shift and swing.
+- **Piano roll** (in the bottom panel, switched with the mixer; double-click a clip to open it): arrow, pencil and eraser, a lower lane with tabs (velocity, and graphs of pitch bend, modulation and aftertouch, edited with pencil, eraser and arrow, Option for straight lines), horizontal and vertical scroll bars, audition, following the track view, right-click note mute. Quantize (start / end / start keeping length), fixed length, remove overlaps, velocity fixed / scale / offset, transpose, octave shift and swing.
 
 ### Mixing
 - Mixer with three resizable sections per strip: **INSERT**, **SEND**, **controls**. Drag the top edge to resize the mixer; at least 220 pt is kept between the SEND/fader divider and the bottom edge. Shrinking the window shrinks only the track area; the transport bar and the mixer are never cut off. The ▼ button on the mixer bar folds the mixer down to its bar; ▲ brings it back.

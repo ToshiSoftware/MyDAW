@@ -21,6 +21,8 @@ public final class PianoRollController: ObservableObject {
     /// The canvas's horizontal scroll, for the scroll bar under it (not
     /// published here, so scrolling does not rebuild the whole piano roll).
     let scrollPosition = PanelScrollPosition()
+    /// The rows' scroll, in points, for the scroll bar at the right edge.
+    let verticalScrollPosition = PanelScrollPosition()
     @Published public private(set) var clipID: UUID?
     @Published public var tool: Tool = .arrow
     @Published public var lane: Lane = .velocity
@@ -41,6 +43,20 @@ public final class PianoRollController: ObservableObject {
     @Published public var rowHeight: Double = 12
     public static let zoomRange = 0.005...1.0
     public static let rowHeightRange = 6.0...30.0
+    /// Height of the lane under the notes, dragged by the empty part of its
+    /// tab row. Kept for the next launch.
+    @Published public var laneHeight: Double = PianoRollController.savedLaneHeight() {
+        didSet { UserDefaults.standard.set(laneHeight, forKey: Self.laneHeightKey) }
+    }
+    public static let defaultLaneHeight = 80.0
+    /// Half to twice the default.
+    public static let laneHeightRange = 40.0...160.0
+    private static let laneHeightKey = "pianoRoll.laneHeight"
+
+    private static func savedLaneHeight() -> Double {
+        guard let saved = UserDefaults.standard.object(forKey: laneHeightKey) as? Double else { return defaultLaneHeight }
+        return min(laneHeightRange.upperBound, max(laneHeightRange.lowerBound, saved))
+    }
     /// Drums shown as one row, when the rows are grouped by drum.
     @Published public var foldedDrums: Set<String> = []
     /// What [Q] moves to the grid. Start and end toggle separately;

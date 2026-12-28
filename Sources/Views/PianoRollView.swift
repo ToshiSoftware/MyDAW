@@ -21,9 +21,23 @@ struct PianoRollView: View {
                 Rectangle().fill(Color.white.opacity(0.12)).frame(width: 1)
                 VStack(spacing: 0) {
                     PianoRollToolbar(controller: controller, projectState: projectState)
-                    PianoRollCanvasHost(controller: controller, projectState: projectState, track: track, clip: clip)
+                    HStack(spacing: 0) {
+                        PianoRollCanvasHost(controller: controller, projectState: projectState, track: track, clip: clip)
+                        // Beside the rows only: the ruler and the lane below do not scroll with them.
+                        GeometryReader { geometry in
+                            PanelVerticalScrollBar(
+                                position: controller.verticalScrollPosition,
+                                top: PianoRollCanvas.rulerHeight,
+                                bottom: PianoRollCanvas.laneTabHeight
+                                    + PianoRollCanvas.shownLaneHeight(controller.laneHeight, viewHeight: geometry.size.height)
+                            )
+                        }
+                        .frame(width: PanelScrollBar.height)
+                    }
                     // Starts at the grid, as the arranger's starts at the tracks.
                     PianoRollScrollBar(controller: controller, track: track)
+                        .padding(.trailing, PanelScrollBar.height)
+                        .background(Color(red: 0.12, green: 0.13, blue: 0.15))
                 }
             }
         } else {
@@ -383,7 +397,8 @@ private struct PianoRollCanvasHost: NSViewRepresentable {
 /// Keyboard (left), ruler (top), note grid and velocity lane (bottom) in
 /// one view that scrolls itself: the wheel scrolls, Cmd-wheel zooms in
 /// time and Option-wheel zooms the rows; the scroll bar under it
-/// (`PianoRollController.scrollPosition`) scrolls in time. C3 is MIDI note 60.
+/// (`PianoRollController.scrollPosition`) scrolls in time, the one at its
+/// right edge (`verticalScrollPosition`) scrolls the rows. C3 is MIDI note 60.
 final class PianoRollCanvas: NSView {
     private let controller: PianoRollController
     private weak var projectState: ProjectState?
@@ -392,10 +407,16 @@ final class PianoRollCanvas: NSView {
     /// A drum instrument's column: the drum's name, then its hits.
     static let drumKeyWidth: CGFloat = 164
     private static let drumNameWidth: CGFloat = 66
-    private static let rulerHeight: CGFloat = 22
-    private static let velocityHeight: CGFloat = 80
+    static let rulerHeight: CGFloat = 22
     /// The row of lane tabs (Velocity, Pitch Bend, ...) above the lane.
-    private static let laneTabHeight: CGFloat = 18
+    static let laneTabHeight: CGFloat = 18
+
+    /// The lane's height in a view this tall: a lane made higher than normal
+    /// gives way in a low panel, so some rows stay in view.
+    static func shownLaneHeight(_ height: Double, viewHeight: CGFloat) -> CGFloat {
+        let room = viewHeight - rulerHeight - laneTabHeight - 60
+        return min(CGFloat(height), max(CGFloat(PianoRollController.defaultLaneHeight), room))
+    }
     private static let laneTabFont = NSFont.systemFont(ofSize: 10, weight: .bold)
     private static let edgeZone: CGFloat = 5
 
@@ -433,6 +454,8 @@ final class PianoRollCanvas: NSView {
         /// Option-drag in the velocity lane: a straight line from the press.
         case velocityLine(startX: CGFloat, startValue: Int, current: NSPoint, originals: [Int: UInt8])
         case ruler
+        /// The lane made higher or lower by the empty part of its tab row.
+        case laneHeight(startY: CGFloat, startHeight: CGFloat)
         /// Controller lanes (pitch bend, modulation, aftertouch), in content
         /// ticks: pencil freehand, Option-pencil straight line (over the
         /// events at the press), eraser, and the arrow dragging one point.
@@ -455,6 +478,7 @@ final class PianoRollCanvas: NSView {
         super.init(frame: .zero)
         wantsLayer = true
         controller.scrollPosition.scroll = { [weak self] tick in self?.scrollFromBar(to: tick) }
+        controller.verticalScrollPosition.scroll = { [weak self] y in self?.scrollRowsFromBar(to: y) }
         startPlayheadTimer()
         // A click elsewhere in the window (the arranger's SwiftUI views take
         // no keyboard focus) gives the edit keys back to the arranger.
@@ -530,13 +554,18 @@ final class PianoRollCanvas: NSView {
             x: keyWidth,
             y: Self.rulerHeight,
             width: max(0, bounds.width - keyWidth),
-            height: max(0, bounds.height - Self.rulerHeight - Self.velocityHeight - Self.laneTabHeight)
+            height: max(0, bounds.height - Self.rulerHeight - velocityHeight - Self.laneTabHeight)
         )
     }
 
+    /// Height of the lane under the notes (velocity, pitch bend, ...).
+    private var velocityHeight: CGFloat {
+        Self.shownLaneHeight(controller.laneHeight, viewHeight: bounds.height)
+    }
+
     private var velocityRect: NSRect {
-        NSRect(x: keyWidth, y: bounds.height - Self.velocityHeight,
-               width: max(0, bounds.width - keyWidth), height: Self.velocityHeight)
+        NSRect(x: keyWidth, y: bounds.height - velocityHeight,
+               width: max(0, bounds.width - keyWidth), height: velocityHeight)
     }
 
     private func x(ofTick tick: Int) -> CGFloat {
@@ -619,6 +648,16 @@ final class PianoRollCanvas: NSView {
 
     private func updateScroller() {
         controller.scrollPosition.report(offset: scrollTick, maximum: scrollableTicks - visibleTicks, page: visibleTicks)
+        let height = Double(gridRect.height)
+        controller.verticalScrollPosition.report(offset: Double(scrollY),
+                                                 maximum: Double(rowCount) * Double(rowHeight) - height, page: height)
+    }
+
+    private func scrollRowsFromBar(to y: Double) {
+        guard abs(CGFloat(y) - scrollY) >= 0.1 else { return }
+        scrollY = CGFloat(y)
+        clampScroll()
+        needsDisplay = true
     }
 
     private func scrollFromBar(to tick: Double) {
@@ -631,7 +670,8 @@ final class PianoRollCanvas: NSView {
 
     override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
-        updateScroller()
+        // A taller view can reach past the last row.
+        clampScroll()
         fitIfNeeded()
     }
 
@@ -1091,6 +1131,13 @@ final class PianoRollCanvas: NSView {
         }
     }
 
+    /// The tab row right of the last tab: dragged to change the lane's height.
+    private var laneHeightHandle: NSRect {
+        let left = laneTabRects.last.map { $0.rect.maxX + 2 } ?? keyWidth
+        return NSRect(x: left, y: velocityRect.minY - Self.laneTabHeight,
+                      width: max(0, bounds.width - left), height: Self.laneTabHeight)
+    }
+
     /// Drawn like the bottom panel's Mixer / Piano Roll tabs.
     private func drawLaneTabs() {
         for (lane, rect) in laneTabRects {
@@ -1377,6 +1424,10 @@ final class PianoRollCanvas: NSView {
     }
 
     private func updateCursor(at point: NSPoint) {
+        if controller.clip != nil, laneHeightHandle.contains(point) {
+            NSCursor.resizeUpDown.set()
+            return
+        }
         if controller.lane == .velocity, velocityRect.contains(point) {
             if let clip, !isLocked, velocityDot(at: point, in: clip) != nil {
                 NSCursor.resizeUpDown.set()
@@ -1417,6 +1468,10 @@ final class PianoRollCanvas: NSView {
         if controller.clip != nil, let tab = laneTabRects.first(where: { $0.rect.contains(point) }) {
             controller.lane = tab.lane
             needsDisplay = true
+            return
+        }
+        if controller.clip != nil, laneHeightHandle.contains(point) {
+            drag = .laneHeight(startY: point.y, startHeight: velocityHeight)
             return
         }
         // Folding changes the view only, so it also works on a locked track.
@@ -1556,6 +1611,11 @@ final class PianoRollCanvas: NSView {
         switch drag {
         case .none, .keyboard:
             break
+        case .laneHeight(let startY, let startHeight):
+            let range = PianoRollController.laneHeightRange
+            let height = min(range.upperBound, max(range.lowerBound, Double(startHeight + startY - point.y)))
+            if height != controller.laneHeight { controller.laneHeight = height }
+            clampScroll()
         case .ruler:
             locatePlayhead(atX: point.x)
         case .move(let anchor, let originals, let startTick, let startPitch, let startRow, let lastPitchDelta):
@@ -1679,7 +1739,7 @@ final class PianoRollCanvas: NSView {
             controller.endEdit()
         case .keyboard(let pitch):
             controller.stopAudition(pitch: pitch)
-        case .none, .rubberBand, .ruler:
+        case .none, .rubberBand, .ruler, .laneHeight:
             break
         }
         drag = .none
