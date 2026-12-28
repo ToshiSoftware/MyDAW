@@ -137,11 +137,11 @@ extension ProjectState {
     /// Edits never reach a hidden row, so it lets go of its selected clips.
     /// A hidden take also lets go of its S, which could not be seen.
     func releaseSelection(ofHidden hiddenTracks: [AudioTrack]) {
-        for take in hiddenTracks where take.kind == .take {
-            guard let parent = parentTrack(ofTake: take), parent.soloedTake === take else { continue }
-            parent.setSoloedTake(nil)
-            audioEngine.updatePlayedClips(of: parent)
+        let released = hiddenTracks.compactMap { take in
+            parentTrack(ofTake: take).flatMap { $0.soloedTake === take ? $0 : nil }
         }
+        released.forEach { $0.setSoloedTake(nil) }
+        audioEngine.updatePlayedClips(of: released)
         for track in hiddenTracks where !track.selectedClipIDs.isEmpty {
             track.selectedClipIDs = []
         }
@@ -423,7 +423,7 @@ extension ProjectState {
         rows = newRows
         // A time selection spans adjacent tracks, which these may no longer be.
         timeSelection = nil
-        matchTakesToGroup(track)
+        matchToGroup(track)
         folderMembershipDidChange()
     }
 

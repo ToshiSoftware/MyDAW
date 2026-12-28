@@ -1,6 +1,6 @@
 # Group folders: development plan
 
-Written: 2026-12-28. Target version: V5.4. Status: approved 2026-12-28, implemented up to stage 2
+Written: 2026-12-28. Target version: V5.4. Status: approved 2026-12-28, implemented up to stage 3
 
 Groups tracks recorded together with several microphones, such as drums, in a folder, so that takes, recording and editing are done on all of them at once. Related: `TAKES_PLAN_en.md`
 
@@ -27,6 +27,7 @@ Groups tracks recorded together with several microphones, such as drums, in a fo
 - The mixer stays per track because balance and tone are set for each microphone. To move several at once, use the existing ⇧-click channel selection and the folder's M and S.
 - For switches (R, I, S, mute) all tracks take the new state of the one operated.
 - One shared operation is one Undo step.
+- When a group is turned on and R or I differs between tracks, it goes off on all. A track that comes into a group takes the group's R and I.
 
 ### 1.3 Which clips go together
 
@@ -97,7 +98,7 @@ Groups tracks recorded together with several microphones, such as drums, in a fo
 |---|---|---|---|
 | 1 | Duplicating without takes, [G] button, condition, saving, moving tracks in and out | messages, reopening, saving in 5.3 | done |
 | 2 | Shared clip and range editing (no takes) | fades, trim, gain, move, paste, one Undo step, no change outside groups | done |
-| 3 | Take mode, add, delete, show / hide, R and S, recording | recording 8 tracks, punch-in, S during playback, equal clip lengths | not started |
+| 3 | Take mode, add, delete, show / hide, R and S, recording | recording 8 tracks, punch-in, S during playback, equal clip lengths | done |
 | 4 | Copy to Track | phase between microphones (no difference before and after), silent tracks, Undo | not started |
 | 5 | AI commands, manual, release notes, analysis documents, version 5.4 | shared operations from the AI | not started |
 
@@ -125,3 +126,5 @@ The Windows version is ported once the Mac version is settled.
 - 2026-12-28: stage 2 confirmed by the user. Committed (Update7 for V5.3).
 - 2026-12-28: at the user's request, clips of a group are moved and copied inside it only: drags go sideways only, and they are not pasted outside the group.
 - 2026-12-28: that change confirmed by the user. Committed (Update8 for V5.3).
+- 2026-12-28: stage 3 implemented (build 5.3.20261228.1856). Take mode, adding, deleting, showing and hiding, R, I, S and reopening checked with a test program on a group of 8 tracks; real recording, punch-in and S during playback have not been checked.
+- 2026-12-28: stage 3 confirmed by the user, including real recording, punch-in and S during playback. Committed (Update9 for V5.3).

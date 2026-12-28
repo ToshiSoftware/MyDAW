@@ -566,3 +566,6 @@
 "The track gets the same takes as the group's other tracks, empty. Its clips stay on the track. Take mode cannot be turned off again." = "The track gets the same takes as the group's other tracks, empty. Its clips stay on the track. Take mode cannot be turned off again.";
 "Put In" = "Put In";
 "The clips could not be aligned, so the group was not made." = "The clips could not be aligned, so the group was not made.";
+"Turn on take mode for the group “%@”?" = "Turn on take mode for the group “%@”?";
+"The clips of every track in the group move to take 01 and the tracks become empty. Take mode cannot be turned off again, and the undo history is cleared." = "The clips of every track in the group move to take 01 and the tracks become empty. Take mode cannot be turned off again, and the undo history is cleared.";
+"The take with this number and its clips will be removed from every track in the group. This cannot be undone." = "The take with this number and its clips will be removed from every track in the group. This cannot be undone.";

@@ -466,6 +466,9 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
     /// Called with a take (of a track in take mode) once a recording into it
     /// is finalized and left a clip there.
     public var onTakeRecorded: (@MainActor (AudioTrack) -> Void)?
+    /// The clips of a finished recording by track, once all their files are
+    /// complete and before they are played.
+    public var onClipsRecorded: (([UUID: AudioClip]) -> Void)?
 
     /// True while `clipID` is a take being recorded: from the record start
     /// (also before a punch-in) until its file is finalized after the stop.
@@ -2678,13 +2681,18 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
     /// new plan (a muted clip also stops masking the clips under it).
     public func setClipMuted(_ clipID: UUID, muted: Bool) {
         guard let track = syncedTracks.first(where: { $0.playedClips.contains { $0.id == clipID } }) else { return }
-        updatePlayedClips(of: track)
+        updatePlayedClips(of: [track])
     }
 
     /// After a take's S was turned on or off: the track's renderer takes the
     /// other clips, also while playing.
-    public func updatePlayedClips(of track: AudioTrack) {
-        trackRenderers[track.id]?.setPlan(TrackPlaybackPlan.make(for: track))
+    /// All plans are made before the first is set, so that several tracks
+    /// change over as close together as possible.
+    public func updatePlayedClips(of tracks: [AudioTrack]) {
+        let plans = tracks.map { ($0.id, TrackPlaybackPlan.make(for: $0)) }
+        for (id, plan) in plans {
+            trackRenderers[id]?.setPlan(plan)
+        }
     }
 
     private func makeFaderNode() -> AVAudioUnitEffect {
@@ -5596,6 +5604,9 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
                         }
                     }
                 }
+            }
+            if let self, !writersToFinalize.isEmpty {
+                self.onClipsRecorded?(self.activeClips)
             }
             // Newly recorded clips are added after the previous graph sync.
             // Refresh the playback file cache after their files are finalized.

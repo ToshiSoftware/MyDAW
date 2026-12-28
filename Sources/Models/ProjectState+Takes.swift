@@ -38,26 +38,33 @@ extension ProjectState {
     public func confirmTurnOnTakeMode(for track: AudioTrack) {
         guard canChangeTakes, track.kind == .audio, !track.hasTakes else { return }
         let alert = NSAlert()
-        alert.messageText = String(localized: "Turn on take mode for “\(track.name)”?")
-        alert.informativeText = String(localized: "The track's clips move to take 01 and the track becomes empty. Take mode cannot be turned off again, and the undo history is cleared.")
+        let group = groupFolder(of: track)
+        alert.messageText = group.map { String(localized: "Turn on take mode for the group “\($0.name)”?") }
+            ?? String(localized: "Turn on take mode for “\(track.name)”?")
+        alert.informativeText = group != nil
+            ? String(localized: "The clips of every track in the group move to take 01 and the tracks become empty. Take mode cannot be turned off again, and the undo history is cleared.")
+            : String(localized: "The track's clips move to take 01 and the track becomes empty. Take mode cannot be turned off again, and the undo history is cleared.")
         alert.addButton(withTitle: String(localized: "Turn On"))
         alert.addButton(withTitle: String(localized: "Cancel")).keyEquivalent = "\u{1b}"
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         turnOnTakeMode(for: track)
     }
 
-    /// Gives the track its first takes and moves its clips to take 01.
+    /// Gives the track its first takes and moves its clips to take 01. Like
+    /// the other take operations, on every audio track of a group folder.
     func turnOnTakeMode(for track: AudioTrack) {
         guard canChangeTakes, track.kind == .audio, !track.hasTakes else { return }
         clearSelection()
-        let takes = (1...Self.initialTakeCount).map { AudioTrack(takeNumber: $0, of: track) }
-        takes[0].replaceClips(track.clips)
-        track.clips.forEach { $0.sourceTakeNumber = nil }
-        track.replaceClips([])
-        // Recording goes to a take from now on.
-        track.setArmedTake(nil)
-        track.areTakesShown = true
-        insertTakes(takes, of: track)
+        for track in groupLanes(of: track) where !track.hasTakes {
+            let takes = (1...Self.initialTakeCount).map { AudioTrack(takeNumber: $0, of: track) }
+            takes[0].replaceClips(track.clips)
+            track.clips.forEach { $0.sourceTakeNumber = nil }
+            track.replaceClips([])
+            // Recording goes to a take from now on.
+            track.setArmedTake(nil)
+            track.areTakesShown = true
+            insertTakes(takes, of: track)
+        }
         selectedTrackId = track.id
         // Undoing an earlier edit would bring the clips back on the track
         // while the take keeps them.
@@ -71,11 +78,13 @@ extension ProjectState {
         guard track.hasTakes else { return }
         // The arranger draws from this object, not from the track.
         objectWillChange.send()
-        track.areTakesShown.toggle()
-        guard !track.areTakesShown else { return }
-        let hidden = takes(of: track)
+        let isShown = !track.areTakesShown
+        let lanes = groupLanes(of: track)
+        lanes.forEach { $0.areTakesShown = isShown }
+        guard !isShown else { return }
+        let hidden = lanes.flatMap(takes(of:))
         releaseSelection(ofHidden: hidden)
-        if hidden.contains(where: { $0.id == selectedTrackId }) { selectedTrackId = track.id }
+        if let current = hidden.first(where: { $0.id == selectedTrackId }) { selectedTrackId = current.parentTrackID }
     }
 
     // MARK: R and S
@@ -83,7 +92,10 @@ extension ProjectState {
     /// R of a take: turns it on instead of any other take's, or off.
     public func toggleRecordArm(forTake take: AudioTrack) {
         guard !audioEngine.isRecordingLocked, let parent = parentTrack(ofTake: take) else { return }
-        parent.setArmedTake(parent.armedTake === take ? nil : take)
+        let isArmed = parent.armedTake !== take
+        for take in groupLanes(of: take) {
+            parentTrack(ofTake: take)?.setArmedTake(isArmed ? take : nil)
+        }
         audioEngine.syncTracks(tracks, fxChannels: fxChannels)
     }
 
@@ -91,8 +103,16 @@ extension ProjectState {
     /// track's plug-ins and fader. Works while playing.
     public func toggleSolo(forTake take: AudioTrack) {
         guard let parent = parentTrack(ofTake: take) else { return }
-        parent.setSoloedTake(parent.soloedTake === take ? nil : take)
-        audioEngine.updatePlayedClips(of: parent)
+        setSolo(parent.soloedTake !== take, forTake: take)
+    }
+
+    /// Sets S of a take, and of those with its number in a group folder.
+    private func setSolo(_ isSoloed: Bool, forTake take: AudioTrack) {
+        let lanes = groupLanes(of: take).compactMap { take in parentTrack(ofTake: take).map { ($0, take) } }
+        for (parent, take) in lanes {
+            parent.setSoloedTake(isSoloed ? take : nil)
+        }
+        audioEngine.updatePlayedClips(of: lanes.map(\.0))
     }
 
     /// After a recording: S of the recorded take goes on, so that playing
@@ -100,8 +120,7 @@ extension ProjectState {
     /// not be seen.
     func soloRecordedTake(_ take: AudioTrack) {
         guard isTrackVisible(take), let parent = parentTrack(ofTake: take), parent.soloedTake !== take else { return }
-        parent.setSoloedTake(take)
-        audioEngine.updatePlayedClips(of: parent)
+        setSolo(true, forTake: take)
     }
 
     // MARK: Copying to the track
@@ -224,8 +243,10 @@ extension ProjectState {
     public func addTake(to track: AudioTrack) {
         guard canAddTake(to: track),
               let number = Self.nextTakeNumber(taken: Set(takes(of: track).map(\.takeNumber))) else { return }
-        track.areTakesShown = true
-        insertTakes([AudioTrack(takeNumber: number, of: track)], of: track)
+        for track in groupLanes(of: track) {
+            track.areTakesShown = true
+            insertTakes([AudioTrack(takeNumber: number, of: track)], of: track)
+        }
         audioEngine.syncTracks(tracks, fxChannels: fxChannels)
     }
 
@@ -238,21 +259,29 @@ extension ProjectState {
     /// Asks before deleting, since removing a take cannot be undone. The
     /// other takes keep their numbers.
     public func confirmDeleteTake(_ take: AudioTrack) {
-        guard canDeleteTake(take), let parent = parentTrack(ofTake: take),
-              confirmDeletion(
-                  name: "\(parent.name) \(take.name)",
-                  detail: String(localized: "The take and its clips will be removed. This cannot be undone.")
+        guard canDeleteTake(take), let parent = parentTrack(ofTake: take) else { return }
+        let group = groupFolder(of: take)
+        guard confirmDeletion(
+                  name: "\(group?.name ?? parent.name) \(take.name)",
+                  detail: group != nil
+                      ? String(localized: "The take with this number and its clips will be removed from every track in the group. This cannot be undone.")
+                      : String(localized: "The take and its clips will be removed. This cannot be undone.")
               ) else { return }
         deleteTake(take)
     }
 
     func deleteTake(_ take: AudioTrack) {
-        guard canDeleteTake(take), let parent = parentTrack(ofTake: take) else { return }
-        // Its S goes off here too.
-        releaseSelection(ofHidden: [take])
-        if parent.armedTake === take { parent.setArmedTake(nil) }
-        rows.removeAll { $0.id == take.id }
-        if selectedTrackId == take.id { selectedTrackId = parent.id }
+        guard canDeleteTake(take) else { return }
+        let deleted = groupLanes(of: take)
+        // Their S goes off here too.
+        releaseSelection(ofHidden: deleted)
+        for take in deleted {
+            guard let parent = parentTrack(ofTake: take) else { continue }
+            if parent.armedTake === take { parent.setArmedTake(nil) }
+            if selectedTrackId == take.id { selectedTrackId = parent.id }
+        }
+        let ids = Set(deleted.map(\.id))
+        rows.removeAll { ids.contains($0.id) }
         audioEngine.syncTracks(tracks, fxChannels: fxChannels)
     }
 

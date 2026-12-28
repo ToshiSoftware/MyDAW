@@ -116,6 +116,9 @@ struct ClipHandleEdit {
 extension ProjectState {
     /// Clips whose edges are at most this far apart (in seconds) go together.
     static let groupClipTolerance = 0.001
+    /// How far clips recorded together may differ (in seconds) and still be
+    /// cut to the same length.
+    static let recordedClipTolerance = 0.5
 
     /// The audio tracks of a folder, without their takes.
     func audioTracks(in folder: TrackFolder) -> [AudioTrack] {
@@ -153,6 +156,13 @@ extension ProjectState {
         guard folder.isGroup != isGroup else { return true }
         guard canChangeTakes, !isGroup || tracksWithTakes(in: folder).isEmpty else { return false }
         folder.isGroup = isGroup
+        if isGroup {
+            // R and I are the same on all tracks; where they differ, off.
+            let lanes = audioTracks(in: folder)
+            if Set(lanes.map(\.isRecordArmed)).count > 1 { lanes.forEach { $0.isRecordArmed = false } }
+            if Set(lanes.map(\.isInputMonitoring)).count > 1 { lanes.forEach { $0.isInputMonitoring = false } }
+            audioEngine.syncTracks(tracks, fxChannels: fxChannels)
+        }
         return true
     }
 
@@ -346,17 +356,52 @@ extension ProjectState {
         return true
     }
 
-    /// Gives an audio track that has just come into a group (moved or new)
-    /// empty takes with the numbers the group's other tracks have.
-    func matchTakesToGroup(_ track: AudioTrack) {
+    /// An audio track that has just come into a group (moved or new) gets the
+    /// R and I of the group's other tracks, and empty takes with the numbers
+    /// they have.
+    func matchToGroup(_ track: AudioTrack) {
         guard track.kind == .audio, !track.hasTakes, let folder = groupFolder(of: track),
-              let other = audioTracks(in: folder).first(where: { $0 !== track }), other.hasTakes else { return }
-        // Recording goes to a take from now on.
-        if !audioEngine.isRecordingLocked { track.setArmedTake(nil) }
-        track.areTakesShown = other.areTakesShown
-        insertTakes(takeNumbers(of: other).map { AudioTrack(takeNumber: $0, of: track) }, of: track)
+              let other = audioTracks(in: folder).first(where: { $0 !== track }) else { return }
+        // What is recorded is fixed while recording.
+        let isLocked = audioEngine.isRecordingLocked
+        track.isInputMonitoring = other.isInputMonitoring
+        if other.hasTakes {
+            track.areTakesShown = other.areTakesShown
+            insertTakes(takeNumbers(of: other).map { AudioTrack(takeNumber: $0, of: track) }, of: track)
+            // Recording goes to a take from now on.
+            let armed = isLocked ? nil : other.armedTake?.takeNumber
+            track.setArmedTake(armed.flatMap { number in takes(of: track).first { $0.takeNumber == number } })
+        } else if !isLocked {
+            track.isRecordArmed = other.isRecordArmed
+        }
         applyFolderStates()
         audioEngine.syncTracks(tracks, fxChannels: fxChannels)
+    }
+
+    // MARK: Recording
+
+    /// Clips recorded together on a group's tracks end together even if
+    /// their files differ by a few samples: all are cut to what they share. A
+    /// clip that differs by more (its file could not be written) is left.
+    func matchRecordedClips(_ recorded: [UUID: AudioClip]) {
+        for folder in folders where folder.isGroup {
+            let clips = audioTracks(in: folder).compactMap { track in
+                recorded[track.id].flatMap { clip in
+                    track.recordingTarget.clips.contains { $0 === clip } ? clip : nil
+                }
+            }
+            guard let start = clips.map(\.startTime).max(), let earliest = clips.map(\.startTime).min(),
+                  let end = clips.map({ $0.startTime + $0.duration }).min(),
+                  let latest = clips.map({ $0.startTime + $0.duration }).max(),
+                  start - earliest + latest - end > 0,
+                  start - earliest < Self.recordedClipTolerance, latest - end < Self.recordedClipTolerance,
+                  end - start >= 0.02 else { continue }
+            for clip in clips {
+                clip.setTrim(
+                    startTime: start, sourceStartTime: clip.sourceStartTime + start - clip.startTime,
+                    duration: end - start)
+            }
+        }
     }
 
     // MARK: Which clips go together

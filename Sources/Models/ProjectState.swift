@@ -585,6 +585,9 @@ public final class ProjectState: ObservableObject {
         self.audioEngine.onTakeRecorded = { [weak self] take in
             self?.soloRecordedTake(take)
         }
+        self.audioEngine.onClipsRecorded = { [weak self] clips in
+            self?.matchRecordedClips(clips)
+        }
         self.audioEngine.onRecordingWillAddTakes = { [weak self] in
             self?.recordClipEdit()
         }
@@ -896,7 +899,7 @@ public final class ProjectState: ObservableObject {
         applyFolderStates()
         selectedTrackId = newTrack.id
         audioEngine.syncTracks(tracks, fxChannels: fxChannels)
-        matchTakesToGroup(newTrack)
+        matchToGroup(newTrack)
         return newTrack
     }
 
@@ -1591,7 +1594,8 @@ public final class ProjectState: ObservableObject {
         guard !audioEngine.isRecordingLocked else { return }
         // A track in take mode records into its takes only.
         guard !track.hasTakes, track.kind != .take else { return }
-        track.isRecordArmed.toggle()
+        let isArmed = !track.isRecordArmed
+        groupLanes(of: track).forEach { $0.isRecordArmed = isArmed }
         audioEngine.syncTracks(tracks, fxChannels: fxChannels)
     }
 
@@ -1620,7 +1624,8 @@ public final class ProjectState: ObservableObject {
     }
 
     public func toggleInputMonitoring(for track: AudioTrack) {
-        track.isInputMonitoring.toggle()
+        let isMonitoring = !track.isInputMonitoring
+        groupLanes(of: track).forEach { $0.isInputMonitoring = isMonitoring }
         audioEngine.syncTracks(tracks, fxChannels: fxChannels)
     }
 
