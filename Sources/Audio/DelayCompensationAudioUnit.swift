@@ -115,6 +115,11 @@ private final class DelayCompensationKernel {
     let line = StereoDelayLine()
     /// Set before the unit renders; a track's dry delay meters the track.
     var meter: RenderPeakMeter?
+    /// Hands the input to the channel meter, as silence while the channel is
+    /// muted further down (an FX channel).
+    var isMetered = false
+    var isMeteredSilent = false
+    let capture = ChannelMeterCapture.output
     /// Set from the main thread; read once per render cycle.
     var delayFrames = 0
     var isMuted = false
@@ -224,6 +229,16 @@ final class DelayCompensationAudioUnit: AUAudioUnit {
         set { kernel.meter = newValue }
     }
 
+    var isMetered: Bool {
+        get { kernel.isMetered }
+        set { kernel.isMetered = newValue }
+    }
+
+    var isMeteredSilent: Bool {
+        get { kernel.isMeteredSilent }
+        set { kernel.isMeteredSilent = newValue }
+    }
+
     /// Silences the output (with a short ramp); the delay keeps running.
     var isMuted: Bool {
         get { kernel.isMuted }
@@ -275,6 +290,9 @@ final class DelayCompensationAudioUnit: AUAudioUnit {
             // The input is what the track sends on: after inserts, fader and
             // pan, before the delay and the dry mute.
             kernel.meter?.record(left: inLeft, right: inRight, frames: frames)
+            if kernel.isMetered {
+                kernel.capture.write(left: inLeft, right: inRight, frames: frames, silent: kernel.isMeteredSilent)
+            }
             kernel.line.process(
                 inputLeft: inLeft,
                 inputRight: inRight,

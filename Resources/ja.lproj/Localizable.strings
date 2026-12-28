@@ -30,8 +30,7 @@
 "Scanning VST3 plug-ins..." = "VST3 プラグインを検出しています...";
 "VST3: %lld found (%lld hidden because an AU version exists)" = "VST3: %lld 件（AU 版があるため非表示: %lld 件）";
 "Plug-in scan complete: %lld found" = "プラグインの検出が完了しました: %lld 件";
-"Show Time Ruler" = "ルーラーを時間表示にする";
-"Show Bars and Beats Ruler" = "ルーラーを小節・拍表示にする";
+"Switch Between Beats and Time" = "拍/時間の切り替え";
 "Rewind to Song Start (on or before it: to 00:00.000)" = "開始フラグへ戻る（フラグ上かそれより前なら 00:00.000 へ）";
 "Start / Pause (Spacebar)" = "再生／一時停止（Space）";
 "Record Armed Tracks (R)" = "録音モードのトラックに録音（R）";
@@ -540,3 +539,9 @@
 "Copy to Track" = "トラックへコピー";
 "Copy the Selected Range to the Track" = "選択範囲をトラックへコピー";
 "The range could not be copied to the track." = "選択範囲をトラックへコピーできませんでした。";
+"Channel Meter" = "チャンネルメーター";
+"Click to reset the maximum" = "クリックで最大値をリセット";
+"Show what comes into the channel, before its fader and plug-ins" = "チャンネルに入る音を表示（フェーダーとプラグインの前）";
+"Show the channel's final output" = "チャンネルの最終出力を表示";
+"The peak curve falls after 3 seconds" = "ピークカーブを 3 秒保持";
+"The peak curve stays until the graph is clicked" = "グラフをクリックするまでピークカーブを保持";

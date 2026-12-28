@@ -1,6 +1,6 @@
 # MyDAW プロジェクト解析（v5.2）
 
-> 対象バージョン: **5.2**（2026-12-27 時点。MIDI の計画と経緯は [MIDI_PLAN_jp.md](MIDI_PLAN_jp.md)、外部操作は [AI_CONTROL_PLAN_jp.md](AI_CONTROL_PLAN_jp.md)、チャットは [AI_CHAT_PLAN_jp.md](AI_CHAT_PLAN_jp.md)）
+> 対象バージョン: **5.3**（2026-12-28 時点。MIDI の計画と経緯は [MIDI_PLAN_jp.md](MIDI_PLAN_jp.md)、外部操作は [AI_CONTROL_PLAN_jp.md](AI_CONTROL_PLAN_jp.md)、チャットは [AI_CHAT_PLAN_jp.md](AI_CHAT_PLAN_jp.md)）
 > 英語版: [PROJECT_ANALYSIS_en.md](PROJECT_ANALYSIS_en.md)
 > 型・関数単位の詳細: [SOURCE_SPECIFICATION_jp.md](SOURCE_SPECIFICATION_jp.md)
 
@@ -19,7 +19,7 @@ MyDAW は Apple Silicon Mac 向けのマルチトラック・オーディオ録�
 | 音声基盤 | AVAudioEngine、Core Audio HAL、AUAudioUnit（v3 サブクラス） |
 | 録音形式 | 24-bit Linear PCM WAV、44.1 / 48 / 88.2 / 96 kHz、モノラル／ステレオ |
 | プラグイン | Audio Unit インストゥルメント（V4.0）、Audio Unit エフェクト、VST3 エフェクト（同名の AU がある VST3 は一覧から除外）、MyPlugIn の内蔵エフェクト 9 種（v3.0 で 5 種、v3.1 で MyDeEsser、v5.2 で MyExpander・MyOverDrive・MyAmbient） |
-| ソース規模 | アプリの Swift 約 27,200 行、内蔵エフェクトの Swift 約 11,000 行（`Sources/BuiltIn`）／ C++ 約 900 行（`VST3Host/`） |
+| ソース規模 | アプリの Swift 約 44,900 行、内蔵エフェクトの Swift 約 16,200 行（`Sources/BuiltIn`）／ C++ 約 900 行（`VST3Host/`） |
 | ビルド | `./scripts/build.sh`（CMake で VST3 ブリッジを構築し `swiftc` でリンク） |
 
 ### 1.1 主な機能
@@ -88,7 +88,7 @@ MyDAW/
 │   │   ├── TunerHost.swift           チューナーのウィンドウと入力（MyTuner を入力のタップから描画）
 │   │   ├── VST3AudioUnit.swift       VST3 を包むアプリ内 AUv3
 │   │   ├── InputMonitorAudioUnit.swift 入力チャンネル抽出用アプリ内 AUv3
-│   │   ├── MonoDownmixAudioUnit.swift モノラルのトラックを L/R 加算するアプリ内 AUv3
+│   │   ├── MonoDownmixAudioUnit.swift モノラルのトラックを L/R 加算し、フェーダー音量を掛けるアプリ内 AUv3
 │   │   ├── PluginSwitchAudioUnit.swift プラグインの ON／OFF（取り込み・切り替えのアプリ内 AUv3 の組）
 │   │   ├── ObjCExceptionCatcher.swift AVAudioEngine が投げる ObjC 例外を捕まえる（本体は VST3Host/ObjCExceptionCatcher.mm）
 │   │   ├── TrackRenderer.swift トラックの再生（AVAudioSourceNode ＋ 先読みスレッド）
@@ -168,7 +168,7 @@ flowchart TD
 
 - **UI → ProjectState**: 画面操作は原則 `ProjectState` のメソッドを呼び、`ProjectState` がモデルを更新して `AudioEngineManager.syncTracks` などでエンジンへ反映します。
 - **ProjectState**: トラック・FX・マスター構成、UNDO／REDO、保存／読込、取り込み、書き出しの窓口です。選択・範囲選択・クリップボードなどの編集操作は拡張 `ProjectState+Editing.swift` にあります。
-- **AudioEngineManager**: AVAudioEngine のノード構成（グラフ）と再生スケジュール、録音、メーター、プラグイン生成を担う中心クラスです（約 4,300 行）。
+- **AudioEngineManager**: AVAudioEngine のノード構成（グラフ）と再生スケジュール、録音、メーター、プラグイン生成を担う中心クラスです（約 6,400 行）。
 - **ClipLayering**: クリップ重なりとフェードカーブの計算を純粋関数として切り出したもので、再生と画面表示（波形の振幅）が同じ計算を共有します。
 
 ### 3.2 オーディオ信号経路
@@ -180,10 +180,10 @@ TrackRenderer（AVAudioSourceNode、トラックに 1 つ。先読みしたク�
  ＋ InputMonitorAudioUnit（R と I が ON のときのみ）
       │
       ▼
-トラック出力ミキサー（フェーダー音量）
+トラック出力ミキサー
       │
       ▼
-MonoDownmixAudioUnit（モノラルのトラックは (L+R)/2、ステレオはそのまま）
+MonoDownmixAudioUnit（モノラルのトラックは (L+R)/2、ステレオはそのまま。続けてフェーダー音量・ミュート・ソロ。チャンネルメーターの IN はフェーダーの直前）
       │
       ▼
 インサート（AU / VST3AudioUnit を挿入順に直列。各プラグインは
@@ -205,14 +205,18 @@ PAN ミキサー（PAN を適用）
 #### FX チャンネル
 
 ```
-FX 入力ミキサー（FX 音量）→ インサート → PAN ミキサー → DelayCompensationAudioUnit（リターン：D − 自分の遅延）→ FX 出力ミキサー（★メーター。ミュート・ソロ）→ mainMixer
+FX 入力ミキサー → MonoDownmixAudioUnit（FX 音量。IN はその直前）→ インサート → PAN ミキサー → DelayCompensationAudioUnit（リターン：D − 自分の遅延）→ FX 出力ミキサー（★メーター。ミュート・ソロ）→ mainMixer
 ```
 
 #### マスター
 
 ```
-mainMixer → マスターボリュームミキサー → マスタープラグイン（POST）→ メーター用ミキサー（★メーター）→ 出力デバイス
+mainMixer → MonoDownmixAudioUnit（素通し。チャンネルメーターの IN）→ マスターボリュームミキサー → マスタープラグイン（POST）→ メーター用ミキサー（★メーター）→ 出力デバイス
 ```
+
+#### チャンネルメーター（V5.3）
+
+ミキサーのメーターボタンで開く、IN｜スペクトラム｜OUT のウインドウです。IN はフェーダーの直前、OUT はチャンネルの最終出力で、表示中のチャンネルだけ、各ユニットの描画の中で `ChannelMeterCapture`（リングバッファ）へ写します。タップは使わず、グラフのつなぎ替えもしません。計算は `ChannelMeterAnalyzer` が専用のキューで行い、`ChannelMeterView`（AppKit）が 30 Hz で描きます。設計と測定結果は [CHANNEL_METER_PLAN_jp.md](CHANNEL_METER_PLAN_jp.md)。
 
 #### 入力（録音）
 
@@ -372,7 +376,7 @@ VST3 は「アプリ内 AUv3」として AVAudioEngine のグラフへ組み込�
 
 ### 4.9 ミキサー操作
 
-- フェーダー・PAN・Send の変更は `updateMixerLevels`／`setSend` から各ミキサーノードへ即時反映。
+- フェーダー・PAN・Send の変更は `updateMixerLevels`／`setSend` から各ノードへ即時反映。トラックと FX のフェーダーは `MonoDownmixAudioUnit.gain`（5 ms で滑らかに変わる）。
 - 音量変更時はミキサーを `reset()` して音量の移行（ランプ）を即時完了させる（無音の入力でランプが止まり、次の発音で旧音量が漏れる問題への対策）。
 - ソロ・ミュートはトラック出力ミキサーの音量で実現。判定には `AudioTrack.effectiveMuted`／`effectiveSoloed`（トラック自身の M／S とフォルダの M／S の OR）を使う。
 - ストリップの並びは `rows` から作り（閉じたフォルダも隠さない）、フォルダの始まりに `FolderEdgeLine`、最初の FX の前に `FXEdgeLine` を置く。線のクリックで色パレットを開き、FX の線の色は全 FX チャンネルに設定する（新しい FX もその色で作る）。ヘッダの「ミキサーに表示」は `ProjectState.mixerScrollRequests` で ID を送り、ミキサーが `ScrollViewReader` でその位置へスクロールする（たたんでいるときは開いてから）。
@@ -582,7 +586,7 @@ AUv3 の拡張機能の音源は常に別プロセスで動く（`.loadInProcess
 4. 取り込み時の変換と逆再生のバックグラウンド実行（進捗表示付き）。
 
 ### 優先度中
-1. `AudioEngineManager`（約 4,300 行）の分割（グラフ構築、再生スケジュール、録音、メーターを別型へ）。
+1. `AudioEngineManager`（約 6,400 行）の分割（グラフ構築、再生スケジュール、録音、メーターを別型へ）。
 2. プロジェクト保存の堅牢化（原子的書き込み、自動保存、未保存の変更の判定）。
 3. システムのクリップボードとの連携。トラックの並べ替えの UNDO と、並べ替えドラッグ中の縦の自動スクロール。
 4. 整形区間の変換を一本化し、異なるサンプルレート素材の継ぎ目を解消。

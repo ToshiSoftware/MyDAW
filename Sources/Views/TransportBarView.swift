@@ -348,22 +348,29 @@ public struct TransportBarView: View {
     /// LCD Display: Time & Audio Format (dark glass style)
     private func display(_ layout: TransportBarLayout) -> some View {
         HStack(spacing: 16) {
-            // Time counter
-            VStack(alignment: .leading, spacing: 2) {
-                Text("TIME")
-                    .font(.system(size: 8, weight: .black))
-                    .foregroundColor(.white.opacity(0.4))
-                TransportTimeText(
-                    clock: audioEngine.transportClock,
-                    showsBeats: projectState.showsBeats,
-                    bpm: audioEngine.bpm,
-                    meter: audioEngine.meter
-                )
-                    .font(.system(size: 17, weight: .bold, design: .monospaced))
-                    .foregroundColor(audioEngine.isRecording ? Color.red : Color.cyan)
-                    .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: false)
+            // Time counter; a click switches between beats and time.
+            Button(action: {
+                projectState.showsBeats.toggle()
+            }) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("TIME")
+                        .font(.system(size: 8, weight: .black))
+                        .foregroundColor(.white.opacity(0.4))
+                    TransportTimeText(
+                        clock: audioEngine.transportClock,
+                        showsBeats: projectState.showsBeats,
+                        bpm: audioEngine.bpm,
+                        meter: audioEngine.meter
+                    )
+                        .font(.system(size: 17, weight: .bold, design: .monospaced))
+                        .foregroundColor(audioEngine.isRecording ? Color.red : Color.cyan)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                }
+                .contentShape(Rectangle())
             }
+            .buttonStyle(PlainButtonStyle())
+            .help("Switch Between Beats and Time")
 
             if layout.shows(.tempo) {
                 Divider()
@@ -567,21 +574,6 @@ public struct TransportBarView: View {
                 ControlLampView(controlCenter: controlCenter, activity: controlCenter.activity)
             }
 
-            if layout.shows(.rulerSwitch) {
-                Button(action: {
-                    projectState.showsBeats.toggle()
-                }) {
-                    Image(systemName: projectState.showsBeats ? "music.note.list" : "clock")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundColor(projectState.showsBeats ? .orange : .cyan)
-                        .frame(width: 34, height: 24)
-                        .background(Color.white.opacity(0.08))
-                        .cornerRadius(4)
-                }
-                .buttonStyle(PlainButtonStyle())
-                .help(projectState.showsBeats ? "Show Time Ruler" : "Show Bars and Beats Ruler")
-            }
-
             ChatButtonView(chat: ChatCenter.shared)
         }
     }
@@ -593,7 +585,7 @@ public struct TransportBarView: View {
 struct TransportBarLayout {
     /// In the order they are hidden.
     enum Part: Int, CaseIterable {
-        case waveformSlider, heightSlider, zoomSlider, format, meter, zoomButtons, rulerSwitch, lamp, tempo
+        case waveformSlider, heightSlider, zoomSlider, format, meter, zoomButtons, lamp, tempo
     }
 
     static let height: CGFloat = 62
@@ -638,7 +630,6 @@ struct TransportBarLayout {
                 + part(.heightSlider, Self.iconWidth + 4 + Self.shortestLength + 4 + 28 + Self.spacing)
                 + part(.waveformSlider, 4 + Self.iconWidth + 4 + Self.shortestLength + 4 + 30)
                 + part(.lamp, 28 + Self.spacing)
-                + part(.rulerSwitch, 34 + Self.spacing)
                 + 34
             return width - 2 * Self.margin - 2 * Self.spacing - Self.buttonsWidth - display - right
         }

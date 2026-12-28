@@ -4,16 +4,52 @@ import AudioToolbox
 private final class MonoDownmixKernel {
     // Read on the render thread; a torn read only delays the switch a buffer.
     var isMono = false
+    /// The fader. Set from the main thread; read once per render cycle.
+    var gain: Float = 1
+    /// Hands the signal before the fader to the channel meter.
+    var isMetered = false
+    let capture = ChannelMeterCapture.input
+    // Render thread only.
+    private var currentGain: Float = 1
+    private var rampTarget: Float = 1
+    private var rampStep: Float = 0
+    private var rampFrames = 256
     private(set) var capacity = 0
     private(set) var left = UnsafeMutablePointer<Float>.allocate(capacity: 1)
     private(set) var right = UnsafeMutablePointer<Float>.allocate(capacity: 1)
 
-    func allocate(frames: Int) {
+    func allocate(frames: Int, sampleRate: Double) {
+        currentGain = gain
+        rampTarget = gain
+        rampFrames = max(1, Int(sampleRate * 0.005))
         guard frames > capacity else { return }
         release()
         capacity = frames
         left = .allocate(capacity: frames)
         right = .allocate(capacity: frames)
+    }
+
+    /// Moves to a new fader position over 5 ms, so it never clicks.
+    func applyGain(_ left: UnsafeMutablePointer<Float>, _ right: UnsafeMutablePointer<Float>, frames: Int) {
+        let target = gain
+        if target != rampTarget {
+            rampTarget = target
+            rampStep = (target - currentGain) / Float(rampFrames)
+        }
+        var frame = 0
+        while currentGain != target, frame < frames {
+            let next = currentGain + rampStep
+            currentGain = rampStep == 0 || (rampStep > 0 ? next >= target : next <= target) ? target : next
+            left[frame] *= currentGain
+            right[frame] *= currentGain
+            frame += 1
+        }
+        guard target != 1 else { return }
+        while frame < frames {
+            left[frame] *= target
+            right[frame] *= target
+            frame += 1
+        }
     }
 
     private func release() {
@@ -26,10 +62,12 @@ private final class MonoDownmixKernel {
     }
 }
 
-/// Head of every track's chain. For a mono track it sums L and R at half gain
-/// into both sides, so stereo clips play as mono without touching their
+/// Head of every channel's chain. For a mono track it sums L and R at half
+/// gain into both sides, so stereo clips play as mono without touching their
 /// files; a mono clip (already L = R) passes unchanged. Stereo tracks pass
-/// through as is.
+/// through as is. Then comes the channel's fader: it is here, not in the
+/// mixer before this unit, so the channel meter can take the signal just
+/// before it. In front of the master fader it only takes that signal.
 final class MonoDownmixAudioUnit: AUAudioUnit {
     static let componentDescription = AudioComponentDescription(
         componentType: kAudioUnitType_Effect,
@@ -78,6 +116,16 @@ final class MonoDownmixAudioUnit: AUAudioUnit {
         set { kernel.isMono = newValue }
     }
 
+    var gain: Float {
+        get { kernel.gain }
+        set { kernel.gain = newValue }
+    }
+
+    var isMetered: Bool {
+        get { kernel.isMetered }
+        set { kernel.isMetered = newValue }
+    }
+
     override var inputBusses: AUAudioUnitBusArray { inputBusArray }
     override var outputBusses: AUAudioUnitBusArray { outputBusArray }
 
@@ -87,7 +135,7 @@ final class MonoDownmixAudioUnit: AUAudioUnit {
               outputBusArray[0].format.channelCount == 2 else {
             throw NSError(domain: NSOSStatusErrorDomain, code: Int(kAudioUnitErr_FormatNotSupported))
         }
-        kernel.allocate(frames: Int(maximumFramesToRender))
+        kernel.allocate(frames: Int(maximumFramesToRender), sampleRate: outputBusArray[0].format.sampleRate)
     }
 
     override var internalRenderBlock: AUInternalRenderBlock {
@@ -110,16 +158,19 @@ final class MonoDownmixAudioUnit: AUAudioUnit {
             let status = pullInputBlock(&pullFlags, timestamp, frameCount, 0, outputData)
             guard status == noErr else { return status }
 
-            guard kernel.isMono,
-                  let leftData = output[0].mData,
+            guard let leftData = output[0].mData,
                   let rightData = output[1].mData else { return noErr }
             let left = leftData.assumingMemoryBound(to: Float.self)
             let right = rightData.assumingMemoryBound(to: Float.self)
-            for frame in 0..<frames {
-                let mono = 0.5 * (left[frame] + right[frame])
-                left[frame] = mono
-                right[frame] = mono
+            if kernel.isMono {
+                for frame in 0..<frames {
+                    let mono = 0.5 * (left[frame] + right[frame])
+                    left[frame] = mono
+                    right[frame] = mono
+                }
             }
+            if kernel.isMetered { kernel.capture.write(left: left, right: right, frames: frames) }
+            kernel.applyGain(left, right, frames: frames)
             return noErr
         }
     }

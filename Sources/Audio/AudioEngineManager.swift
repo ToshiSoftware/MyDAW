@@ -3,6 +3,7 @@ import AVFoundation
 import AppKit
 import Combine
 import CoreAudioKit
+import SwiftUI
 
 public enum MyDAWNotificationCenter {
     public static let shared = Foundation.NotificationCenter()
@@ -99,6 +100,8 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
         }
     }
     let tunerHost = TunerHost()
+    /// The channel meter window (the mixer's meter buttons).
+    let channelMeter = ChannelMeterHost()
     /// The tuner's input, rendered from the input tap (TunerHost).
     private nonisolated let tunerFeed: TunerFeed
     @Published public var metronomeTimingOffsetMs: Double = 0.0 {
@@ -241,6 +244,8 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
     private var trackPluginNodes: [UUID: [AVAudioNode]] = [:]
     private var trackPluginLatencies: [UUID: Double] = [:]
     private var fxInputNodes: [UUID: AVAudioMixerNode] = [:]
+    /// The FX channel's fader, right after its input mixer.
+    private var fxFaderNodes: [UUID: AVAudioUnitEffect] = [:]
     // Last stage of each FX chain; feeds the main mixer and carries the meter tap.
     private var fxOutputNodes: [UUID: AVAudioMixerNode] = [:]
     private var fxPluginNodes: [UUID: [AVAudioNode]] = [:]
@@ -309,6 +314,8 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
     private weak var mainApplicationWindow: NSWindow?
     private let masterChannelID = UUID()
     private var masterOutputNode: AVAudioMixerNode?
+    /// Takes the mix before the master fader for the channel meter.
+    private var masterInputNode: AVAudioUnitEffect?
     // Final stage before the device: after master volume and master plug-ins,
     // so the MASTER meter shows what is actually output.
     private var masterMeterNode: AVAudioMixerNode?
@@ -620,6 +627,7 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
         super.init()
         // Before any plug-in is allocated: MyFX units take its blocks then.
         HostMusicalContext.shared.beatsPerMinute = bpm
+        channelMeter.engine = self
         tunerHost.onClose = { [weak self] in self?.isTunerVisible = false }
         adoptInheritedOriginalDeviceSettings()
         if inputDeviceID != 0 || outputDeviceID != 0 {
@@ -795,8 +803,18 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
                 masterAutomationNode = automationNode
                 updateMasterVolumeAutomation()
             }
+            let inputNode: AVAudioUnitEffect
+            if let existing = masterInputNode {
+                inputNode = existing
+                engineDisconnectInput(inputNode)
+                engineDisconnectOutput(inputNode)
+            } else {
+                inputNode = makeFaderNode()
+                masterInputNode = inputNode
+            }
             engineDisconnectOutput(mixer)
-            engineConnect(mixer, to: masterNode, format: masterFormat)
+            connectReformatting(mixer, to: inputNode, format: masterFormat)
+            connectReformatting(inputNode, to: masterNode, format: masterFormat)
             if masterPluginNodes.isEmpty {
                 connectReformatting(masterNode, to: automationNode, format: masterFormat)
             } else {
@@ -2233,9 +2251,7 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
                 }
                 downmixNode = existing
             } else {
-                _ = MonoDownmixAudioUnit.registration
-                downmixNode = AVAudioUnitEffect(audioComponentDescription: MonoDownmixAudioUnit.componentDescription)
-                engineAttach(downmixNode)
+                downmixNode = makeFaderNode()
                 trackDownmixNodes[track.id] = downmixNode
                 engineConnect(outputNode, to: downmixNode, format: format)
             }
@@ -2338,7 +2354,7 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
             }
 
             let effectiveVolume = effectiveTrackVolume(for: track, audible: audible)
-            setMixerVolume(outputNode, effectiveVolume)
+            setFader(downmixNode, effectiveVolume)
             setTrackPan(track.id, track.pan)
 
             trackRenderers[track.id]?.setPlan(TrackPlaybackPlan.make(for: track))
@@ -2641,7 +2657,7 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
         applyInstrumentMainMutes(audible)
         for track in tracks {
             let level = effectiveTrackVolume(for: track, audible: audible)
-            trackOutputNodes[track.id].map { setMixerVolume($0, level) }
+            trackDownmixNodes[track.id].map { setFader($0, level) }
             setTrackDryAudible(track.id, audible.dryTracks.contains(track.id))
             setTrackPan(track.id, track.pan)
             trackRenderers[track.id]?.setMuted(recordingMutedTrackIDs.contains(track.id))
@@ -2652,7 +2668,7 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
         }
 
         for channel in fxChannels {
-            fxInputNodes[channel.id].map { setMixerVolume($0, channel.volume) }
+            fxFaderNodes[channel.id].map { setFader($0, channel.volume) }
             fxPanNodes[channel.id]?.pan = channel.pan
             setFXAudible(channel.id, audible.fxChannels.contains(channel.id))
         }
@@ -2669,6 +2685,17 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
     /// other clips, also while playing.
     public func updatePlayedClips(of track: AudioTrack) {
         trackRenderers[track.id]?.setPlan(TrackPlaybackPlan.make(for: track))
+    }
+
+    private func makeFaderNode() -> AVAudioUnitEffect {
+        _ = MonoDownmixAudioUnit.registration
+        let node = AVAudioUnitEffect(audioComponentDescription: MonoDownmixAudioUnit.componentDescription)
+        engineAttach(node)
+        return node
+    }
+
+    private func setFader(_ node: AVAudioUnitEffect, _ gain: Float) {
+        (node.auAudioUnit as? MonoDownmixAudioUnit)?.gain = gain
     }
 
     private func sendLevel(of track: AudioTrack, to fxChannelID: UUID) -> Float {
@@ -3487,6 +3514,7 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
     /// cuts its reverb or delay tail at once.
     private func setFXAudible(_ channelID: UUID, _ isAudible: Bool) {
         fxOutputNodes[channelID].map { setMixerVolume($0, isAudible ? 1.0 : 0.0) }
+        (fxReturnDelayNodes[channelID]?.auAudioUnit as? DelayCompensationAudioUnit)?.isMeteredSilent = !isAudible
     }
 
     // Fan-out to main mixer + sends happens only from a per-track mixer, so
@@ -3498,6 +3526,33 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
         trackRenderers[trackID]?.node.pan = 0
         trackOutputNodes[trackID]?.pan = 0
         trackPanNodes[trackID]?.pan = pan
+    }
+
+    // MARK: - Channel meter
+
+    /// The name and color of a channel, nil when it is gone.
+    func channelMeterInfo(_ target: ChannelMeterTarget) -> (name: String, color: Color)? {
+        switch target {
+        case .track(let id):
+            return syncedTracks.first { $0.id == id }.map { ($0.name, $0.color) }
+        case .fx(let id):
+            return syncedFXChannels.first { $0.id == id }.map { ($0.name, $0.color) }
+        case .master:
+            return ("MASTER", .white)
+        }
+    }
+
+    /// The units that hand a channel's two points to the channel meter:
+    /// before its fader, and what it sends on.
+    func channelMeterUnits(_ target: ChannelMeterTarget) -> (input: AUAudioUnit?, output: AUAudioUnit?) {
+        switch target {
+        case .track(let id):
+            return (trackDownmixNodes[id]?.auAudioUnit, trackDryDelayNodes[id]?.auAudioUnit)
+        case .fx(let id):
+            return (fxFaderNodes[id]?.auAudioUnit, fxReturnDelayNodes[id]?.auAudioUnit)
+        case .master:
+            return (masterInputNode?.auAudioUnit, masterAutomationNode?.auAudioUnit)
+        }
     }
 
     // MARK: - Volume automation
@@ -3734,6 +3789,10 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
             engineDisconnectOutput(node)
             engineDetach(node)
             fxInputNodes.removeValue(forKey: id)
+            if let fader = fxFaderNodes.removeValue(forKey: id) {
+                engineDisconnectOutput(fader)
+                engineDetach(fader)
+            }
             if let output = fxOutputNodes.removeValue(forKey: id) {
                 output.removeTap(onBus: 0)
                 engineDisconnectInput(output)
@@ -3775,7 +3834,19 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
                 fxInputNodes[channel.id] = input
             }
 
-            setMixerVolume(input, channel.volume)
+            let fader: AVAudioUnitEffect
+            if let existing = fxFaderNodes[channel.id] {
+                // Follow a sample-rate change, as the rest of the chain does.
+                if existing.inputFormat(forBus: 0) != format && !isPlaying && !isRecording {
+                    connectReformatting(input, to: existing, format: format)
+                }
+                fader = existing
+            } else {
+                fader = makeFaderNode()
+                fxFaderNodes[channel.id] = fader
+                engineConnect(input, to: fader, format: format)
+            }
+            setFader(fader, channel.volume)
             let fxOutput = fxOutputNode(for: channel.id, format: format)
             fxPanNodes[channel.id]?.pan = channel.pan
             let plugins = channel.plugins.filter { isChainPlugin($0) }
@@ -3811,7 +3882,7 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
                 }
                 fxPluginNodes[channel.id] = reusableNodes
                 reconnectPluginChain(
-                    from: input,
+                    from: fader,
                     through: reusableNodes,
                     to: fxPanNodes[channel.id] ?? fxOutput,
                     format: format
@@ -3832,14 +3903,14 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
             }
             fxPluginNodes[channel.id] = []
 
-            engineDisconnectOutput(input)
+            engineDisconnectOutput(fader)
             if plugins.isEmpty {
-                connectFXOutput(channelID: channel.id, from: input, format: format)
+                connectFXOutput(channelID: channel.id, from: fader, format: format)
             }
             installFXAudioUnits(
                 plugins,
                 channelID: channel.id,
-                previousNode: input,
+                previousNode: fader,
                 format: format,
                 index: 0,
                 generation: generation

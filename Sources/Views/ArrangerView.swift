@@ -1034,24 +1034,14 @@ public struct ArrangerView: View {
                 )
             }
 
-            HStack(spacing: 8) {
-                Image(systemName: "arrow.left.and.right")
-                    .font(.system(size: 9, weight: .bold))
-                    .foregroundColor(.white.opacity(0.5))
-                TimelineScrollSlider(
-                    scroll: projectState.timelineScroll,
-                    projectState: projectState,
-                    range: 0.0...max(
-                        0.0,
-                        Double(timelineWidth / projectState.pixelsPerSecond)
-                            - Double(max(1.0, (viewport.size.width - ArrangerLayout.headerColumnWidth) / projectState.pixelsPerSecond))
-                    ),
-                    tint: .cyan
-                )
-            }
+            TimelineScrollBar(
+                scroll: projectState.timelineScroll,
+                projectState: projectState,
+                duration: Double(timelineWidth / projectState.pixelsPerSecond),
+                visibleDuration: Double(max(1.0, (viewport.size.width - ArrangerLayout.headerColumnWidth) / projectState.pixelsPerSecond))
+            )
             .padding(.leading, ArrangerLayout.headerColumnWidth)
-            .padding(.trailing, 10)
-            .frame(height: 20)
+            .frame(height: PanelScrollBar.height)
             .background(Color(red: 0.12, green: 0.13, blue: 0.15))
 
                 }
@@ -1756,115 +1746,131 @@ private struct TimelineScrollOffset: ViewModifier {
     }
 }
 
-/// The horizontal scroll knob, observing only the scroll position.
-private struct TimelineScrollSlider: View {
+/// The tracks' horizontal scroll bar, observing only the scroll position.
+private struct TimelineScrollBar: View {
     @ObservedObject var scroll: TimelineScrollPosition
     let projectState: ProjectState
-    let range: ClosedRange<Double>
-    let tint: Color
+    let duration: Double
+    let visibleDuration: Double
 
     var body: some View {
-        KnobOnlySlider(
-            value: Binding(
-                get: { scroll.time },
-                set: { projectState.timelineScrollTime = $0 }
-            ),
-            range: range,
-            tint: tint
-        )
+        ScrollThumbBar(offset: scroll.time, maximum: max(0, duration - visibleDuration), page: visibleDuration) {
+            projectState.timelineScrollTime = $0
+        }
     }
 }
 
 /// Horizontal scroll of a view that scrolls itself (the mixer's strips, the
 /// piano roll), for a `PanelScrollBar`: offset 0...maximum in the view's own
-/// units, and how to scroll it.
+/// units, how much of it shows (`page`), and how to scroll it.
 final class PanelScrollPosition: ObservableObject {
     @Published private(set) var offset: Double = 0
     @Published private(set) var maximum: Double = 0
+    @Published private(set) var page: Double = 1
     var scroll: (Double) -> Void = { _ in }
 
     /// Published on the next turn of the main queue: the views report from
     /// inside layout and drawing, where SwiftUI must not be changed.
-    func report(offset: Double, maximum: Double) {
+    func report(offset: Double, maximum: Double, page: Double) {
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             let maximum = max(0, maximum)
             let offset = min(max(0, offset), maximum)
             if abs(self.maximum - maximum) >= 0.5 { self.maximum = maximum }
             if abs(self.offset - offset) >= 0.5 { self.offset = offset }
+            if abs(self.page - page) >= 0.5 { self.page = page }
         }
     }
 }
 
-/// The arranger's horizontal scroll bar (an arrow and a knob that moves
-/// only when dragged) for the mixer and the piano roll.
+/// The horizontal scroll bar of the mixer and the piano roll, the same as
+/// the arranger's.
 struct PanelScrollBar: View {
-    static let height: CGFloat = 20
+    static let height: CGFloat = 16
     @ObservedObject var position: PanelScrollPosition
-    /// Where the arrow starts.
-    var leading: CGFloat = 10
+    var leading: CGFloat = 0
 
     var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "arrow.left.and.right")
-                .font(.system(size: 9, weight: .bold))
-                .foregroundColor(.white.opacity(0.5))
-            KnobOnlySlider(
-                value: Binding(get: { position.offset }, set: { position.scroll($0) }),
-                range: 0.0...position.maximum,
-                tint: .cyan
-            )
+        ScrollThumbBar(offset: position.offset, maximum: position.maximum, page: position.page) {
+            position.scroll($0)
         }
         .padding(.leading, leading)
-        .padding(.trailing, 10)
         .frame(height: Self.height)
         .background(Color(red: 0.12, green: 0.13, blue: 0.15))
     }
 }
 
-private struct KnobOnlySlider: View {
-    @Binding var value: Double
-    let range: ClosedRange<Double>
-    let tint: Color
-    @State private var dragStartValue: Double?
+/// A scroll bar as macOS draws them: the thumb's place and length show the
+/// visible part of the whole. Drag the thumb; a click beside it moves one
+/// view, or to that spot if System Settings says so.
+///
+/// Not an `NSScroller`: that one tracks the mouse in a run loop mode of its
+/// own, in which the playhead and the meters stand still.
+private struct ScrollThumbBar: View {
+    let offset: Double
+    let maximum: Double
+    /// How much shows, in the units of `offset`.
+    let page: Double
+    let onScroll: (Double) -> Void
+    /// The offset at the start of a drag of the thumb.
+    @State private var dragStart: Double?
+    @State private var isPressed = false
+    @State private var isHovered = false
 
-    private static let knobSize: CGFloat = 14
+    private static let shortestThumb: CGFloat = 30
+    private static let margin: CGFloat = 3
 
     var body: some View {
         GeometryReader { geometry in
-            let travel = max(1, geometry.size.width - Self.knobSize)
-            let span = range.upperBound - range.lowerBound
-            let fraction = span > 0 ? (min(max(value, range.lowerBound), range.upperBound) - range.lowerBound) / span : 0
-            let knobX = CGFloat(fraction) * travel
+            let width = max(1, geometry.size.width - Self.margin * 2)
+            let thumb = min(width, max(Self.shortestThumb, width * CGFloat(page / max(1e-9, page + maximum))))
+            let travel = width - thumb
+            let thumbX = Self.margin + (maximum > 0 ? travel * CGFloat(min(1, max(0, offset / maximum))) : 0)
             ZStack(alignment: .leading) {
-                Capsule()
-                    .fill(Color.white.opacity(0.18))
-                    .frame(height: 4)
-                    .padding(.horizontal, Self.knobSize / 2)
-                Capsule()
-                    .fill(tint)
-                    .frame(width: knobX, height: 4)
-                    .padding(.leading, Self.knobSize / 2)
-                Circle()
-                    .fill(Color(white: 0.92))
-                    .overlay(Circle().stroke(Color.black.opacity(0.25), lineWidth: 0.5))
-                    .shadow(color: .black.opacity(0.35), radius: 1, y: 0.5)
-                    .frame(width: Self.knobSize, height: Self.knobSize)
-                    .offset(x: knobX)
-                    .gesture(
-                        DragGesture(minimumDistance: 0, coordinateSpace: .global)
-                            .onChanged { drag in
-                                let start = dragStartValue ?? value
-                                if dragStartValue == nil { dragStartValue = start }
-                                let delta = Double(drag.translation.width / travel) * span
-                                value = min(max(start + delta, range.lowerBound), range.upperBound)
-                            }
-                            .onEnded { _ in dragStartValue = nil }
-                    )
+                Color.white.opacity(0.05)
+                // Nothing to scroll: only the empty track, as in macOS.
+                if maximum > 0 {
+                    Capsule()
+                        .fill(Color.white.opacity(dragStart != nil ? 0.62 : (isHovered ? 0.5 : 0.36)))
+                        .frame(width: thumb, height: 9)
+                        .offset(x: thumbX)
+                }
             }
-            .frame(height: geometry.size.height)
+            .contentShape(Rectangle())
+            .onHover { isHovered = $0 }
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { drag in
+                        guard maximum > 0 else { return }
+                        if !isPressed {
+                            isPressed = true
+                            press(at: drag.startLocation.x, thumbX: thumbX, thumb: thumb, travel: travel)
+                        }
+                        guard let dragStart, travel > 0 else { return }
+                        scroll(to: dragStart + Double(drag.translation.width / travel) * maximum)
+                    }
+                    .onEnded { _ in
+                        isPressed = false
+                        dragStart = nil
+                    }
+            )
         }
-        .frame(height: Self.knobSize)
+    }
+
+    private func press(at x: CGFloat, thumbX: CGFloat, thumb: CGFloat, travel: CGFloat) {
+        if x >= thumbX, x <= thumbX + thumb {
+            dragStart = min(maximum, max(0, offset))
+        } else if UserDefaults.standard.bool(forKey: "AppleScrollerPagingBehavior"), travel > 0 {
+            let spot = min(maximum, max(0, Double((x - Self.margin - thumb / 2) / travel) * maximum))
+            dragStart = spot
+            onScroll(spot)
+        } else {
+            scroll(to: offset + (x < thumbX ? -page : page) * 0.9)
+        }
+    }
+
+    private func scroll(to target: Double) {
+        onScroll(min(maximum, max(0, target)))
     }
 }
 

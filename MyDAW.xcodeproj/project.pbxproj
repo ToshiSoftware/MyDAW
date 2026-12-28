@@ -68,9 +68,13 @@
 		DAWB00260000000000000001 /* StereoPeak.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00260000000000000001 /* StereoPeak.swift */; };
 		DAWB00950000000000000001 /* RecentProjects.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00950000000000000001 /* RecentProjects.swift */; };
 		DAWB00270000000000000001 /* MixerControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00270000000000000001 /* MixerControls.swift */; };
+		DAWB0CE30000000000000001 /* ChannelMeterView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF0CE30000000000000001 /* ChannelMeterView.swift */; };
 		DAWB00280000000000000001 /* VST3AudioUnit.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00280000000000000001 /* VST3AudioUnit.swift */; };
 		DAWB00290000000000000001 /* InputMonitorAudioUnit.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00290000000000000001 /* InputMonitorAudioUnit.swift */; };
 		DAWB00AA0000000000000001 /* TunerHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00AA0000000000000001 /* TunerHost.swift */; };
+		DAWB0CE20000000000000001 /* ChannelMeterHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF0CE20000000000000001 /* ChannelMeterHost.swift */; };
+		DAWB0CE10000000000000001 /* ChannelMeterAnalyzer.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF0CE10000000000000001 /* ChannelMeterAnalyzer.swift */; };
+		DAWB0CE00000000000000001 /* ChannelMeterCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF0CE00000000000000001 /* ChannelMeterCapture.swift */; };
 		DAWB00930000000000000001 /* MonoDownmixAudioUnit.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00930000000000000001 /* MonoDownmixAudioUnit.swift */; };
 		DAWB0F010000000000000001 /* PluginSwitchAudioUnit.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF0F010000000000000001 /* PluginSwitchAudioUnit.swift */; };
 		DAWB0F020000000000000001 /* ObjCExceptionCatcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF0F020000000000000001 /* ObjCExceptionCatcher.swift */; };
@@ -171,9 +175,13 @@
 		DAWF00260000000000000001 /* StereoPeak.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StereoPeak.swift; sourceTree = "<group>"; };
 		DAWF00950000000000000001 /* RecentProjects.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecentProjects.swift; sourceTree = "<group>"; };
 		DAWF00270000000000000001 /* MixerControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MixerControls.swift; sourceTree = "<group>"; };
+		DAWF0CE30000000000000001 /* ChannelMeterView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChannelMeterView.swift; sourceTree = "<group>"; };
 		DAWF00280000000000000001 /* VST3AudioUnit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VST3AudioUnit.swift; sourceTree = "<group>"; };
 		DAWF00290000000000000001 /* InputMonitorAudioUnit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InputMonitorAudioUnit.swift; sourceTree = "<group>"; };
 		DAWF00AA0000000000000001 /* TunerHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TunerHost.swift; sourceTree = "<group>"; };
+		DAWF0CE20000000000000001 /* ChannelMeterHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChannelMeterHost.swift; sourceTree = "<group>"; };
+		DAWF0CE10000000000000001 /* ChannelMeterAnalyzer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChannelMeterAnalyzer.swift; sourceTree = "<group>"; };
+		DAWF0CE00000000000000001 /* ChannelMeterCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChannelMeterCapture.swift; sourceTree = "<group>"; };
 		DAWF00930000000000000001 /* MonoDownmixAudioUnit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MonoDownmixAudioUnit.swift; sourceTree = "<group>"; };
 		DAWF0F010000000000000001 /* PluginSwitchAudioUnit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PluginSwitchAudioUnit.swift; sourceTree = "<group>"; };
 		DAWF0F020000000000000001 /* ObjCExceptionCatcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ObjCExceptionCatcher.swift; sourceTree = "<group>"; };
@@ -299,6 +307,9 @@
 				DAWF00240000000000000001 /* GenericAUParameterView.swift */,
 				DAWF00290000000000000001 /* InputMonitorAudioUnit.swift */,
 				DAWF00AA0000000000000001 /* TunerHost.swift */,
+				DAWF0CE20000000000000001 /* ChannelMeterHost.swift */,
+				DAWF0CE10000000000000001 /* ChannelMeterAnalyzer.swift */,
+				DAWF0CE00000000000000001 /* ChannelMeterCapture.swift */,
 				DAWF00AC0000000000000001 /* InstrumentHost.swift */,
 				DAWF00B10000000000000001 /* EditorArrowKeys.swift */,
 				DAWF00930000000000000001 /* MonoDownmixAudioUnit.swift */,
@@ -325,6 +336,7 @@
 				DAWF00100000000000000001 /* ArrangerView.swift */,
 				DAWF00080000000000000001 /* MainDAWView.swift */,
 				DAWF00270000000000000001 /* MixerControls.swift */,
+				DAWF0CE30000000000000001 /* ChannelMeterView.swift */,
 				DAWF00210000000000000001 /* MixerView.swift */,
 				DAWF00B00000000000000001 /* PianoRollView.swift */,
 				DAWF10030000000000000001 /* ChordTrackView.swift */,
@@ -564,9 +576,13 @@
 				DAWB00260000000000000001 /* StereoPeak.swift in Sources */,
 				DAWB00950000000000000001 /* RecentProjects.swift in Sources */,
 				DAWB00270000000000000001 /* MixerControls.swift in Sources */,
+				DAWB0CE30000000000000001 /* ChannelMeterView.swift in Sources */,
 				DAWB00280000000000000001 /* VST3AudioUnit.swift in Sources */,
 				DAWB00290000000000000001 /* InputMonitorAudioUnit.swift in Sources */,
 				DAWB00AA0000000000000001 /* TunerHost.swift in Sources */,
+				DAWB0CE20000000000000001 /* ChannelMeterHost.swift in Sources */,
+				DAWB0CE10000000000000001 /* ChannelMeterAnalyzer.swift in Sources */,
+				DAWB0CE00000000000000001 /* ChannelMeterCapture.swift in Sources */,
 				DAWB0D010000000000000001 /* ClaudeLocator.swift in Sources */,
 				DAWB0D020000000000000001 /* ClaudeProcess.swift in Sources */,
 				DAWB0D030000000000000001 /* ChatCenter.swift in Sources */,

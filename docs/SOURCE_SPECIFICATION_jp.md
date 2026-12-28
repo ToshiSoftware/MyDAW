@@ -1,6 +1,6 @@
 # MyDAW ソースコード仕様書（v5.2）
 
-> 対象バージョン: **5.2**（2026-12-27 時点）／ 英語版: [SOURCE_SPECIFICATION_en.md](SOURCE_SPECIFICATION_en.md)
+> 対象バージョン: **5.3**（2026-12-28 時点）／ 英語版: [SOURCE_SPECIFICATION_en.md](SOURCE_SPECIFICATION_en.md)
 > システム全体の構成・信号経路・設計判断: [PROJECT_ANALYSIS_jp.md](PROJECT_ANALYSIS_jp.md)
 
 本書は `Sources/` と `VST3Host/` の各ファイル（MyPlugIn からコピーした `Sources/BuiltIn` の内蔵エフェクトは 3 章で概要のみ）について、責務、型、主要なプロパティとメソッドの契約、スレッド上の前提、副作用を記載します。private なメソッドは、処理の流れを理解するのに必要なものだけを掲載します。
@@ -153,7 +153,7 @@ L/R のピーク値。`init(buffer:)` は PCM バッファから各チャンネ�
 
 `ProjectState: ObservableObject`（@MainActor）は UI とエンジンの間の Facade です。
 
-- **公開状態**: `rows`（トラックとフォルダの行。並びの唯一の正。v2.1）、`tracks`（`rows` のトラックだけ。`rows` の `didSet` で更新）、`mixerScrollRequests`（「ミキサーに表示」の行 ID を送る `PassthroughSubject`）、`fxChannels`、`masterPlugins`、`selectedTrackId`、`pixelsPerSecond` と `trackHeightScale`（値は別オブジェクト `timelineGeometry`（`TimelineGeometry`）が持つ。操作のたびに ProjectState 全体を通知するとミキサーを含む全画面が再描画されるため。タイムラインの部品（`ArrangerView`、ルーラーの各部品、`WaveformLaneView`、`AudioClipView`、`TrackHeaderView`、`TransportBarView`）だけが環境オブジェクトとして監視する）。`pixelsPerSecond`（5〜800、`minimumPixelsPerSecond`／`maximumPixelsPerSecond`。スライダーは対数）、`timelineScrollTime`（値は別オブジェクト `timelineScroll`（`TimelineScrollPosition`）が持つ。スクロールのたびに ProjectState 全体を通知すると全トラックのヘッダとレーンが再描画されるため。ルーラーのずらし（`TimelineScrollOffset`）とスクロールつまみ（`TimelineScrollSlider`）だけが監視し、トラック側は、値が変わった直後に `TimelineScrollPosition.onChange`（ArrangerView が登録する `followScrollTime`）が同期的にスクロールするので、ルーラーと同じフレームで動く）、`punchRange`、`showsBeats`、`snapToGrid`（UserDefaults 保存）、`autoScrollEnabled`（UserDefaults `MyDAW.autoScroll`）、`waveformVerticalScale`（1〜256、`maximumWaveformVerticalScale`。スライダーは対数。はみ出す波形は `WaveformCanvas` がレーン内に収める）、`trackHeightScale`（`TrackHeaderView.minimumRowHeight` 56pt ÷ 170 ≒ 0.33 〜 3。スライダーと ⌥＋ホイールは `setTrackHeightScale` 経由で、全トラックの `trackHeight` を標準値に戻してから倍率を設定）、`timeSelection`（範囲選択）、`marqueeRect`（枠選択中の矩形）、`clipboard`、書き出しダイアログ状態、起動ログ、`pluginManager`、`audioEngine`、`deviceManager`。
+- **公開状態**: `rows`（トラックとフォルダの行。並びの唯一の正。v2.1）、`tracks`（`rows` のトラックだけ。`rows` の `didSet` で更新）、`mixerScrollRequests`（「ミキサーに表示」の行 ID を送る `PassthroughSubject`）、`fxChannels`、`masterPlugins`、`selectedTrackId`、`pixelsPerSecond` と `trackHeightScale`（値は別オブジェクト `timelineGeometry`（`TimelineGeometry`）が持つ。操作のたびに ProjectState 全体を通知するとミキサーを含む全画面が再描画されるため。タイムラインの部品（`ArrangerView`、ルーラーの各部品、`WaveformLaneView`、`AudioClipView`、`TrackHeaderView`、`TransportBarView`）だけが環境オブジェクトとして監視する）。`pixelsPerSecond`（5〜800、`minimumPixelsPerSecond`／`maximumPixelsPerSecond`。スライダーは対数）、`timelineScrollTime`（値は別オブジェクト `timelineScroll`（`TimelineScrollPosition`）が持つ。スクロールのたびに ProjectState 全体を通知すると全トラックのヘッダとレーンが再描画されるため。ルーラーのずらし（`TimelineScrollOffset`）と横スクロールバー（`TimelineScrollBar`）だけが監視し、トラック側は、値が変わった直後に `TimelineScrollPosition.onChange`（ArrangerView が登録する `followScrollTime`）が同期的にスクロールするので、ルーラーと同じフレームで動く）、`punchRange`、`showsBeats`、`snapToGrid`（UserDefaults 保存）、`autoScrollEnabled`（UserDefaults `MyDAW.autoScroll`）、`waveformVerticalScale`（1〜256、`maximumWaveformVerticalScale`。スライダーは対数。はみ出す波形は `WaveformCanvas` がレーン内に収める）、`trackHeightScale`（`TrackHeaderView.minimumRowHeight` 56pt ÷ 170 ≒ 0.33 〜 3。スライダーと ⌥＋ホイールは `setTrackHeightScale` 経由で、全トラックの `trackHeight` を標準値に戻してから倍率を設定）、`timeSelection`（範囲選択）、`marqueeRect`（枠選択中の矩形）、`clipboard`、書き出しダイアログ状態、起動ログ、`pluginManager`、`audioEngine`、`deviceManager`。
 - **初期化**: デバイスとバッファサイズをエンジンへ適用、ピーク通知を購読、既定トラック 2 本を作成、プラグイン検出を開始。
 - **トラック**: `addTrack`（カレントの下。位置は `newTrackPlace()`、追加は `insertNewTrack(name:mode:isArmed:at:)`。フォルダ内ならフォルダの色、閉じたフォルダなら開く）、`deleteTrack`（UI からは確認ダイアログ付きの `confirmDeleteTrack` 経由）、並べ替えとフォルダは `ProjectState+Folders.swift`、`toggleRecordArm`、`toggleInputMonitoring`、`toggleMute`／`toggleSolo`（フォルダで有効になっている間は何もしない）、`setInputRouting(for:channelMode:inputChannelIndex:)`（変更後に即エンジン同期）。
 - **クリップ**: `selectClip`（そのクリップだけを選択し、範囲選択を解除）、`moveClip`（トラック間移動）、`deleteSelectedClip`（範囲選択があれば範囲内を削除、なければ選択クリップすべてを削除）、`splitSelectedClip`／`splitClip`、ドラッグプレビュー（`ClipDragPreview`：移動中のクリップ ID の集合、縦の移動量、移動先までのトラック数。`beginClipDragPreview()`／`updateClipDragPreview(verticalOffset:trackDelta:)`／`endClipDragPreview()`。移動先がないクリップがあるときトラック数は 0）。選択・範囲・クリップボード・まとめて移動は `ProjectState+Editing.swift`。
@@ -300,7 +300,7 @@ SMF（Format 0/1、拍単位の分解能）を読み、960 PPQ に直す。`trac
 
 - `VolumeAutomationPoint`（`time`、`level`）と `VolumeAutomationScale`（レベル 1 = +12 dB、0 = -∞。+12〜-60 dB は dB で直線、その下は無音へ）。線は最初の点の前と最後の点の後で平ら。点がなければ 0 dB。
 - `VolumeAutomationOwner`: 線を持つもの。`AudioTrack` と `MasterVolumeAutomation`（`AudioEngineManager.masterAutomation`）。編集関数と `VolumeAutomationOverlay`、`VolumeAutomationReadout` はこれに対してジェネリック。
-- `VolumeAutomationAudioUnit`（'vaut'）: フェーダーとは別のゲイン。64 フレームごとに線を読み、間はランプ。停止中は再生位置の値を保つ。曲線が nil なら素通し。
+- `VolumeAutomationAudioUnit`（'vaut'）: フェーダーとは別のゲイン。64 フレームごとに線を読み、間はランプ。停止中は再生位置の値を保つ。曲線が nil なら素通し。マスターのユニットは、チャンネルメーターの OUT も取り込む（V5.3）。
 - トラックではインサートの後、PAN の前（`trackAutomationNodes`）。インストゥルメントの出力チャンネルは親トラックの線に従う（出力が親のフェーダーを通るときを除く）。読む位置は、その点より後に残るレイテンシー分だけ再生位置より先。
 - MASTER では `masterOutputNode` → プラグイン → `masterAutomationNode` → `masterMeterNode`。メーターのタップ（書き出し）に含まれ、クリックと入力モニターも通る。読む位置はマスタープラグインのレイテンシー分だけ再生位置より後。レーンは `ArrangerView` の `MasterAutomationLane`（トラックのスクロール領域の外に固定、[A] が ON の間だけ）。
 - 点の複数選択（`AutomationSelection`、V5.2）は 1 本の線（1 つのトラックか MASTER）の中だけ。`addingAutomationPoints(_:of:to:)` が、選択中の点と別の線の点を加えない。枠と時間の範囲では、ドラッグを始めた側から見て最初に点のあるトラックの点を選ぶ。時間の範囲があるとき、⇧＋クリックは点の上ならその点だけを外す／加え（範囲は残る）、範囲の中の点のない所なら範囲だけを外す（点は残る。`WaveformLaneView.releaseTimeSelection`、`LaneMenuMonitor` の `press` がジェスチャーより先に受け、使ったクリックは先へ流さない。重ねたチャットに隠れた所は `ChatOverlayHost.covers` で除く）。
@@ -317,8 +317,10 @@ AVAudioEngine のグラフ、再生、録音、メトロノーム、メーター
 | 辞書 | 役割 |
 | --- | --- |
 | `trackRenderers` | トラック 1 つにつき 1 つの `TrackRenderer`（`AVAudioSourceNode`）。トラック出力ミキサーのバス 0 につなぐ。サンプルレートが変わると作り直す |
-| `trackOutputNodes` | トラック出力ミキサー（フェーダー音量・ソロ・ミュート）。ミュート・ソロは `audibility(tracks:fxChannels:)` で決まります（トラックの `effectiveMuted`／`effectiveSoloed`＝フォルダの M／S を含む）。トラックをソロにすると送り先の FX も聞こえます。FX をソロにするとその FX のリターンだけが聞こえます（送り元トラックはセンドへは送り続け、splitter → mainMixer の接続音量だけを `setTrackDryAudible` で 0 にします） |
-| `trackDownmixNodes` | 各トラックのチェーン先頭（インサートの前）にある `MonoDownmixAudioUnit` |
+| `trackOutputNodes` | トラック出力ミキサー（音量は固定。V5.3 でフェーダー音量・ソロ・ミュートは `trackDownmixNodes` の `gain` へ移した）。ミュート・ソロは `audibility(tracks:fxChannels:)` で決まります（トラックの `effectiveMuted`／`effectiveSoloed`＝フォルダの M／S を含む）。トラックをソロにすると送り先の FX も聞こえます。FX をソロにするとその FX のリターンだけが聞こえます（送り元トラックはセンドへは送り続け、splitter → mainMixer の接続音量だけを `setTrackDryAudible` で 0 にします） |
+| `trackDownmixNodes` | 各トラックのチェーン先頭（インサートの前）にある `MonoDownmixAudioUnit`。`gain` がフェーダー音量・ソロ・ミュート（5 ms で変化） |
+| `fxFaderNodes`／`masterInputNode` | FX の入力ミキサーの直後でフェーダー音量を掛ける `MonoDownmixAudioUnit` ／ マスター音量の前の素通しの `MonoDownmixAudioUnit`（チャンネルメーターの IN。V5.3） |
+| `channelMeter` | `ChannelMeterHost`。`channelMeterUnits(_:)` が、チャンネルの IN と OUT を取り込むユニットを返す（V5.3） |
 | `trackDryDelayNodes`／`fxReturnDelayNodes` | 各トラックのドライ経路（分岐 → mainMixer。遅延 D。FX ソロ時のドライ消音も担当）と各 FX のリターン（PAN → 出力。遅延 D − 自分の遅延）にある `DelayCompensationAudioUnit`。`updateLatencyCompensation()` が設定 |
 | `trackPluginNodes` | インサート（AU／`VST3AudioUnit`） |
 | `pluginSwitches`／`pluginEnabledStates` | チェーンの各プラグイン（トラック・FX・マスター共通。キーはプラグインノードの `ObjectIdentifier`）を挟む `PluginSwitchAudioUnit` の取り込み・切り替えユニットの組と、そのプラグインの ON／OFF |
@@ -327,7 +329,7 @@ AVAudioEngine のグラフ、再生、録音、メトロノーム、メーター
 | `trackMeters` | トラックごとの `RenderPeakMeter`。ドライ経路の `DelayCompensationAudioUnit` が描画のたびに入力（＝分岐の出力。ポストインサート・ポストフェーダー・ポストパン、ドライ消音の前）のピークを記録し、30 Hz タイマーが `take()` で読む。以前は分岐ミキサーのタップだったが、FX へのプラグイン挿入（他社のリバーブ）の後に全トラックのタップが呼ばれなくなり、付け直しても戻らないことがあったため、タップを使わない |
 | `sendGainNodes` | Send ごとのゲインミキサー |
 | `inputMonitorNodes` | `InputMonitorAudioUnit`（I 有効時） |
-| `fxInputNodes`／`fxPluginNodes`／`fxPanNodes`／`fxOutputNodes` | FX チャンネルの入力（フェーダー音量）・インサート・PAN・出力（メーター。ミュート時とソロで外れたときは音量 0） |
+| `fxInputNodes`／`fxPluginNodes`／`fxPanNodes`／`fxOutputNodes` | FX チャンネルの入力・インサート・PAN・出力（メーター。ミュート時とソロで外れたときは音量 0） |
 | `masterOutputNode`／`masterPluginNodes`／`masterMeterNode` | マスターボリューム・POST プラグイン・最終メーター |
 
 #### 主な公開メソッド
@@ -433,7 +435,7 @@ VST3 インスタンスを AVAudioEngine グラフへ組み込むアプリ内 AU
 - **`PluginManager`**: `availableInstruments`（`kAudioUnitType_MusicDevice`）をエフェクトとは別に検出する。VST3 の除外判定には音源の AU 名も使う。
 
 ### `DelayCompensationAudioUnit.swift`（v1.8 新規）
-`StereoDelayLine`（レンダースレッド用のリングバッファ。保持できない遅延は素通し）と、`delayFrames`・`isMuted`（約 5 ms のランプ）・`meter` を持つアプリ内 AUv3（`aufx`/`dlcp`/`MyDW`）。`RenderPeakMeter` はトラックのドライ経路で入力のピークと描画回数を記録する（レンダースレッドは `os_unfair_lock_trylock` が取れたときだけ渡し、取れなければ次の回へ持ち越すので待たない）。最大 1 秒まで。自身のレイテンシーは 0 と報告します。`VST3AudioUnit` も `StereoDelayLine` を使い、バイパス時の出力をプラグインのレイテンシー分だけ遅らせます。
+`StereoDelayLine`（レンダースレッド用のリングバッファ。保持できない遅延は素通し）と、`delayFrames`・`isMuted`（約 5 ms のランプ）・`meter` を持つアプリ内 AUv3（`aufx`/`dlcp`/`MyDW`）。`RenderPeakMeter` はトラックのドライ経路で入力のピークと描画回数を記録する（レンダースレッドは `os_unfair_lock_trylock` が取れたときだけ渡し、取れなければ次の回へ持ち越すので待たない）。最大 1 秒まで。自身のレイテンシーは 0 と報告します。V5.3 からは、入力をチャンネルメーターの OUT として取り込みます。FX は後段のミキサーでミュートするため、`isMeteredSilent` のときは無音として取り込みます。`VST3AudioUnit` も `StereoDelayLine` を使い、バイパス時の出力をプラグインのレイテンシー分だけ遅らせます。
 
 `AudioEngineManager.updateLatencyCompensation()` は各チェーンの `auAudioUnit.latency` を合計し（OFF のプラグインも含む。OFF の間は `PluginSwitchAudioUnit` が素通し音を同じだけ遅らせる）、D = FX チャンネルの遅延の最大値を求めて遅延ノードに設定し、全プラグインに `kAudioUnitProperty_Latency` のリスナーを付け、再生中に値が変わったら各レンダラーの `anchorFrame` を合わせ直します（`updateRendererAnchors`）。`transportPreRoll` P = D ＋ トラックのインサートの遅延の最大値。トランスポートの開始時刻はエンジンの計算済み区間の先（`lastRenderTime` から IO バッファ 2 つ分・最低 50 ms）に P を足した時刻で、各トラックのレンダラーは自分の先読み（自分の遅延 ＋ D）だけ早く音を出すので、開始位置以降の音は欠けません。録音は、開始時刻が決まった後・レンダラーの開始前に呼ばれる `beforePlayersStart` で、テイクのファイル作成と入力の取り込みを始めます。`exportMasterMix` はエンジンの処理開始を待ってから、同じ方法でトランスポートを始め、`ExportWindow` で「開始位置の音が聞こえるホストタイム（＋マスタープラグインの遅延）」から `end − start` 秒分のフレームだけをタップから切り出します。範囲を取り込みきれなかったときはエラーにします。
 
@@ -450,7 +452,7 @@ AVAudioEngine は、接続できないノードやフォーマットを渡され
 `AudioEngineManager` のグラフ操作はすべてこれを通す: `engineConnect`（3 種類）、`engineDisconnectOutput`／`engineDisconnectInput`、`engineAttach`／`engineDetach`、`engineOutputPoints`（例外時は空）、`installTapGuarded`。失敗は `guardedEngineCall` が `print` と `noteGraphEvent` に記録し、処理は続ける。
 
 ### `MonoDownmixAudioUnit.swift`
-各トラックの出力ミキサーの直後に置くアプリ内 AUv3（`aufx`/`mndx`/`MyDW`）。`isMono`（トラックがモノラル）のときは `(L + R) / 2` を L/R 両方に書き、それ以外はそのまま通します。モノラルのクリップは `TrackRenderer` が L = R に展開して届けるので、どちらの場合も変化しません。
+各トラックの出力ミキサーの直後に置くアプリ内 AUv3（`aufx`/`mndx`/`MyDW`）。`isMono`（トラックがモノラル）のときは `(L + R) / 2` を L/R 両方に書き、それ以外はそのまま通します。モノラルのクリップは `TrackRenderer` が L = R に展開して届けるので、どちらの場合も変化しません。V5.3 からは `gain`（フェーダー音量。5 ms で滑らかに変わる）も掛けます。FX のフェーダーと、マスター音量の前（素通し）にも同じユニットを使います。チャンネルメーターの IN は、`gain` を掛ける直前の信号を取り込みます。
 
 ### `VST3NativeInstance.swift`
 C++ ブリッジのハンドルを保持する Swift ラッパー（`@unchecked Sendable`）。
@@ -458,6 +460,12 @@ C++ ブリッジのハンドルを保持する Swift ラッパー（`@unchecked 
 - **`processStereo(...)`**（RT）: `maxFrames` 単位に分割して処理。
 - **`captureState()`／`restoreState(_:)`**、**`attachEditor(to:)`**（`resizeView` コールバック登録）、**`currentEditorSize()`**、**`removeEditor()`**、`latencySamples`。
 - **deinit**: エディタを外して `MyDAWVST3Destroy`。
+
+### `ChannelMeterCapture.swift`、`ChannelMeterAnalyzer.swift`、`ChannelMeterHost.swift`、`ChannelMeterView.swift`（V5.3 新規）
+- `ChannelMeterCapture`: 描画スレッドが書き、計算のキューが読むステレオのリングバッファ。
+- `ChannelLevelDetector`: PEAK・VU（0 VU = −18 dBFS の正弦波）・RMS・ラウドネス（M／S／I）を同時に測る。`ChannelSpectrum`: 1/24 オクターブ幅の帯域のスペクトラムとピークカーブ。`ChannelMeterAnalyzer` が両方を専用のキューで動かす。
+- `ChannelMeterHost`: ウインドウ（780 × 430）、対象のチャンネル、位置と設定の保存。
+- `ChannelMeterView`: AppKit の描画。動かない部分と動く部分（`LevelsView`）を分ける。
 
 ### `AudioLoadMonitor.swift`（v1.8 新規）
 ステータスバー用のオーディオ処理負荷と音飛びの検出（`@MainActor`。`AudioEngineManager.loadMonitor` が保持し、`init` で `start(engine:)`、`shutdown` で `stop()`）。
@@ -518,9 +526,9 @@ AU のパラメータツリーからスライダー一覧を生成する汎用 U
 
 ### `TransportBarView.swift`
 - ボタン（左から）: 設定、Undo、Redo、Rewind、Play／Pause（Space）、Record（armed トラックを録音。R キー）、P（パンチ有効化）、ロールバック（↺ と小節数。`recordRollbackEnabled` を切り替え。パンチ ON の間は薄く表示、再生中は無効。ツールチップは `rollbackHelp`）、メトロノーム（再生・録音中も切り替え可。右クリック（`RightClickCatcher`：ローカルイベントモニター）でクリックの音量の縦フェーダー `ClickVolumeFader` をポップオーバーで開き、`metronomeVolume` を再生中も即時変更）、チューナー（v3.1。音叉。`isTunerVisible` を切り替え。開くとき、選択中のトラックが録音待機ならその入力をチューナーの入力にする）、保存、開く、スナップ、自動スクロール（`ProjectState.autoScrollEnabled`。UserDefaults `MyDAW.autoScroll` に保存）。ツールチップは標準 `.help`。 P は `isRecordPass` の間は無効で、パンチが ON ならその間、パンチ範囲のバーと同じく、範囲外では `Blinking` で点滅し、範囲内の録音中（`isPunchRecording`）は点灯する（v3.1）。
-- 表示: TIME（時間／小節・拍）、TEMPO（BPM 入力 20〜400）、FORMAT（24-bit WAV とサンプルレート）。幅は中身に合わせる。
-- 幅が足りないとき（`TransportBarLayout`。`GeometryReader` で幅を受け取る）: 右側の 3 本のスライダーを 40 まで縮め、それでも足りなければ波形、トラックの高さ、時間軸ズームのスライダー、FORMAT、METER、拡大・縮小ボタン、ルーラー切替、AI ランプ、TEMPO の順に隠す（`Part` の並び順）。左のボタン、TIME、チャットボタンはいつも残る。バーの高さは 62 で固定。Windows 版と同じ規則（TEMPO を隠すのは Mac 版だけ）。
-- 右側: 時間軸ズーム、トラック高さ倍率、波形縦倍率、ルーラー切替（v2.1 でマスター音量のスライダーは削除。マスター音量はミキサーの MASTER フェーダーで操作）。
+- 表示: TIME（時間／小節・拍。V5.3 からクリックで `showsBeats` を切り替え、ルーラーも変わる。専用のボタンは廃止）、TEMPO（BPM 入力 20〜400）、FORMAT（24-bit WAV とサンプルレート）。幅は中身に合わせる。
+- 幅が足りないとき（`TransportBarLayout`。`GeometryReader` で幅を受け取る）: 右側の 3 本のスライダーを 40 まで縮め、それでも足りなければ波形、トラックの高さ、時間軸ズームのスライダー、FORMAT、METER、拡大・縮小ボタン、AI ランプ、TEMPO の順に隠す（`Part` の並び順）。左のボタン、TIME、チャットボタンはいつも残る。バーの高さは 62 で固定。Windows 版と同じ規則（TEMPO を隠すのは Mac 版だけ）。
+- 右側: 時間軸ズーム、トラック高さ倍率、波形縦倍率（v2.1 でマスター音量のスライダーは削除。マスター音量はミキサーの MASTER フェーダーで操作）。
 - **`BufferSettingsView`**（歯車、見出し「Settings」。`projectState` も受け取る）: `Divider` で区切った大項目ごとに `sectionHeader` と説明文（`note`）— 環境（言語、`AppLanguage`）、オーディオ（録音フォルダ、入力／出力デバイス、サンプルレート 44.1〜96 kHz、バッファサイズ）、補正（録音遅延（オプション）、クリックタイミング）、その他（クリックの音量、録音時のロールバックの小節数。`commitRollbackBars` が Return か適用で 1〜16 に収める）。言語・デバイス・サンプルレートの変更が適用されると `onAudioDevicesChanged` で再起動の確認を呼ぶ。
 
 ### `ArrangerView.swift`
@@ -533,7 +541,7 @@ AU のパラメータツリーからスライダー一覧を生成する汎用 U
 - **横スクロール**: `timelineScrollTime` の変更は `setTrackScrollOffset` でトラックの `NSClipView` を直接スクロールし（`followScrollTime`。クリップビューがすでにその位置なら何もしない。ズーム後は同じ時刻でもスクロール量が変わるので、時刻でなく pt で比べる）、次のメインキューで新しいレイアウトの後にもう一度合わせ直す（`scrollTo` は古いレイアウトで位置を決めることがあるため）。ズーム後は内容の幅が数回のレイアウトの後に広がり、それまでスクロールが手前で止められるので、`ScrollOffsetObserver` は内容（documentView）の大きさの変化も監視し、届いていない位置へ広がるたびにスクロールし直す。0.5 秒たっても届かなければ、`timelineScrollTime` をトラックの実際の位置に合わせる。`ScrollOffsetObserver` はユーザーのスクロールを `timelineScrollTime` へ戻し、毎回の位置を `TimelineScrollPosition.trackOffset` に知らせる。
 - **ルーラーの位置**: ルーラーはトラックの実際のスクロール量でずらす（`TimelineScrollOffset` が `trackOffset` を使う。なければ `time × pixelsPerSecond`）。ズームでトラックが一瞬止められても、ボールと再生位置の線は一致する。
 - **タイムラインの長さと幅**: `songLength()` ＝ 60 秒、最後のクリップの終わり＋5 秒、終了フラグ＋5 秒のうち最大。ルーラーのクリックや再生しっぱなしでは延びない。`timelineWidth(viewportWidth:)` ＝ 表示幅と、（曲の長さ・`parkedPlayheadTime`・`playheadExtentTime` の最大）× 拡大率の大きいほう。`playheadExtentTime` は再生・録音中だけ再生位置の 1 画面＋30 秒先まで上げ（自動スクロールに 1 画面先の内容が要る）、停止で 0 に戻す。`parkedPlayheadTime` は、停止中に曲の終わりより先にある再生位置を残す（それ以外は 0。クロックから更新するので、先頭へ戻すと幅も戻る）。`pastSongShade` が曲の終わりより先のルーラーとレーンを暗くする（黒 28%、操作は受けない）。
-- **`KnobOnlySlider`**: 下部の横スクロールバー。つまみ（●）のドラッグでだけ動き、つまみ以外のクリックは無視。
+- **`ScrollThumbBar`**（V5.3）: 横スクロールバー。つまみの位置と長さが見えている範囲を示す。ドラッグで動き、つまみの横のクリックで 0.9 画面分動く。`TimelineScrollBar`（トラック）と `PanelScrollBar`（ミキサー、ピアノロール）が使う。`NSScroller` は、操作中の実行ループが再生位置とメーターのタイマーを止めるため使わない。
 - **`ArrangerWheelMonitor`**: アレンジャー全体（ルーラー含む）でのスクロールホイールとピンチをローカルイベントモニターで受ける。ルーラー上のホイールとピンチはポインター位置を基準に時間方向ズーム、⌥＋ホイールはトラック高さ（ポインター位置を中心）、⌥⇧＋ホイールは波形縦倍率（shift による横スクロール変換にも対応）。処理したイベントはスクロールビューへ渡さない。
 
 ### `TrackHeaderView.swift`
@@ -566,6 +574,7 @@ AU のパラメータツリーからスライダー一覧を生成する汎用 U
 - **`TrackStripView`**: `audioEngine` も監視し、インサートが使用不可になった時点で赤く表示する。INSERT（＋メニュー、緑丸で ON/OFF、名前クリックで GUI、ドラッグで並べ替え（別のストリップへドラッグでコピー）、× で削除）、SEND（FX ごとのレベルバーと dB 値）、PAN、M／S（フォルダで有効な間はグレーで点灯し無効）、フェーダー値、目盛り・フェーダー・ステレオメーター、名前（クリックで選択。カレントトラックは `StripFooter` の `isCurrent` で白地に黒文字）。
 - **まとめて操作（`ProjectState+MixerGroup.swift`）**: チャンネルの操作部以外のクリックは `clickMixerChannel`（修飾キーなしでカレントにして `mixerGroupTrackIDs` を空に、⇧／⌘ で追加・解除）。`selectedTrackId` が変わると `mixerGroupTrackIDs` は空になる。対象（`isMixerTarget`: カレント＋追加分）は背景が明るく、名前の反転はカレントのみ。フェーダー・パン・センドは `setMixerVolume`／`setMixerPan`／`setMixerSend` を通り、最初の変更で `MixerGroupEdit` に全対象の開始値を記録し、操作したチャンネルの開始値からの変化（dB。-∞ は -96 dB として扱う。パンは値の差）をほかの対象の開始値に加える（上下限で止まっても、戻せば相対差が戻る）。-∞ のほかの対象は、操作したチャンネルも -∞ から始めたときだけ動かす。ドラッグ終了・⌥クリック・数値入力の後に `endMixerGroupEdit`。M／S は `toggleMixerMute`／`toggleMixerSolo` で、ほかの対象を同じ状態にする（フォルダで保持中のものを除く）。インサートは対象外。フェーダー・パン・センドバーは `DragGesture(minimumDistance: 0)`、数値ラベルは空のシングルタップを持ち、クリックがチャンネルの選択に届かないようにしている。
 - **`FXStripView`**: INSERT、（SEND 区画は空欄。位置合わせのためだけに残す）、PAN、「FX」表示、フェーダー、名前（ダブルクリックで改名）。右クリックメニューは「FX を追加」「（FX 名）を削除」（削除は `confirmRemoveFXChannel` で確認ダイアログを経由）（ストリップ上ではミキサー全体のメニューより優先されるため、FX を追加も併記）。
+- **`ChannelMeterButton`**（V5.3）: 各ストリップのメーターボタン。`ChannelMeterHost` のウインドウを開く・切り替える・閉じる。
 - **`MasterStripView`**: POST プラグイン、フェーダー、ステレオメーター。
 - **`MixerLevelMeter`**: トラックヘッダー用の横型メーター（一般的な DAW と同様のスケール）。
 

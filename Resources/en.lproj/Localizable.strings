@@ -30,8 +30,7 @@
 "Scanning VST3 plug-ins..." = "Scanning VST3 plug-ins...";
 "VST3: %lld found (%lld hidden because an AU version exists)" = "VST3: %lld found (%lld hidden because an AU version exists)";
 "Plug-in scan complete: %lld found" = "Plug-in scan complete: %lld found";
-"Show Time Ruler" = "Show Time Ruler";
-"Show Bars and Beats Ruler" = "Show Bars and Beats Ruler";
+"Switch Between Beats and Time" = "Switch Between Beats and Time";
 "Rewind to Song Start (on or before it: to 00:00.000)" = "Rewind to Song Start (on or before it: to 00:00.000)";
 "Start / Pause (Spacebar)" = "Start / Pause (Spacebar)";
 "Record Armed Tracks (R)" = "Record Armed Tracks (R)";
@@ -540,3 +539,9 @@
 "Copy to Track" = "Copy to Track";
 "Copy the Selected Range to the Track" = "Copy the Selected Range to the Track";
 "The range could not be copied to the track." = "The range could not be copied to the track.";
+"Channel Meter" = "Channel Meter";
+"Click to reset the maximum" = "Click to reset the maximum";
+"Show what comes into the channel, before its fader and plug-ins" = "Show what comes into the channel, before its fader and plug-ins";
+"Show the channel's final output" = "Show the channel's final output";
+"The peak curve falls after 3 seconds" = "The peak curve falls after 3 seconds";
+"The peak curve stays until the graph is clicked" = "The peak curve stays until the graph is clicked";

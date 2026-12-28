@@ -1,6 +1,6 @@
 # MyDAW Project Analysis (v5.2)
 
-> Version covered: **5.2** (as of 2026-12-27; the MIDI plan and history in [MIDI_PLAN_en.md](MIDI_PLAN_en.md); external control in [AI_CONTROL_PLAN_en.md](AI_CONTROL_PLAN_en.md), the chat in [AI_CHAT_PLAN_en.md](AI_CHAT_PLAN_en.md))
+> Version covered: **5.3** (as of 2026-12-28; the MIDI plan and history in [MIDI_PLAN_en.md](MIDI_PLAN_en.md); external control in [AI_CONTROL_PLAN_en.md](AI_CONTROL_PLAN_en.md), the chat in [AI_CHAT_PLAN_en.md](AI_CHAT_PLAN_en.md))
 > Japanese edition: [PROJECT_ANALYSIS_jp.md](PROJECT_ANALYSIS_jp.md)
 > Type- and function-level details: [SOURCE_SPECIFICATION_en.md](SOURCE_SPECIFICATION_en.md)
 
@@ -19,7 +19,7 @@ MyDAW is a multitrack audio recording, editing and mixing DAW for Apple Silicon 
 | Audio stack | AVAudioEngine, Core Audio HAL, AUAudioUnit (v3 subclasses) |
 | Recording format | 24-bit Linear PCM WAV, 44.1 / 48 / 88.2 / 96 kHz, mono / stereo |
 | Plug-ins | Audio Unit instruments (V4.0), Audio Unit effects, VST3 effects (VST3s that also exist as an AU are hidden), nine built-in effects from MyPlugIn (five in v3.0, MyDeEsser in v3.1, MyExpander, MyOverDrive and MyAmbient in v5.2) |
-| Code size | ~27,200 lines of Swift for the app, ~11,000 lines of Swift for the built-in effects (`Sources/BuiltIn`) / ~900 lines of C++ (`VST3Host/`) |
+| Code size | ~44,900 lines of Swift for the app, ~16,200 lines of Swift for the built-in effects (`Sources/BuiltIn`) / ~900 lines of C++ (`VST3Host/`) |
 | Build | `./scripts/build.sh` (builds the VST3 bridge with CMake and links it with `swiftc`) |
 
 ### 1.1 Main features
@@ -88,7 +88,7 @@ MyDAW/
 │   │   ├── TunerHost.swift           Tuner window and input (MyTuner rendered from the input tap)
 │   │   ├── VST3AudioUnit.swift       In-app AUv3 wrapping a VST3
 │   │   ├── InputMonitorAudioUnit.swift In-app AUv3 that picks input channels
-│   │   ├── MonoDownmixAudioUnit.swift In-app AUv3 that downmixes mono tracks
+│   │   ├── MonoDownmixAudioUnit.swift In-app AUv3 that downmixes mono tracks and applies the fader
 │   │   ├── PluginSwitchAudioUnit.swift Plug-in on/off (a capture and an output in-app AUv3)
 │   │   ├── ObjCExceptionCatcher.swift Catches AVAudioEngine's ObjC exceptions (native side VST3Host/ObjCExceptionCatcher.mm)
 │   │   ├── TrackRenderer.swift Track playback (AVAudioSourceNode + read-ahead thread)
@@ -168,7 +168,7 @@ flowchart TD
 
 - **UI → ProjectState**: views call `ProjectState` methods; `ProjectState` updates the model and pushes changes to the engine (`AudioEngineManager.syncTracks` etc.).
 - **ProjectState**: owns track/FX/master configuration, undo/redo, save/load, import and export. Editing operations (selection, range selection, clipboard) live in the `ProjectState+Editing.swift` extension.
-- **AudioEngineManager**: the central class (~4,300 lines) for the AVAudioEngine node graph, playback scheduling, recording, meters and plug-in creation.
+- **AudioEngineManager**: the central class (~6,400 lines) for the AVAudioEngine node graph, playback scheduling, recording, meters and plug-in creation.
 - **ClipLayering**: overlap and fade-curve maths extracted as pure functions so playback and drawing (waveform amplitude) use exactly the same calculation.
 
 ### 3.2 Audio signal paths
@@ -180,10 +180,10 @@ TrackRenderer (AVAudioSourceNode, one per track; clip audio read ahead)
  + InputMonitorAudioUnit (only when R and I are on)
       │
       ▼
-Track output mixer (fader volume)
+Track output mixer
       │
       ▼
-MonoDownmixAudioUnit (L+R)/2 on mono tracks, pass-through on stereo
+MonoDownmixAudioUnit (L+R)/2 on mono tracks, pass-through on stereo; then fader volume, mute and solo (the channel meter's IN is right before the fader)
       │
       ▼
 Inserts (AU / VST3AudioUnit, in insert order; each plug-in sits
@@ -205,14 +205,18 @@ Plug-in on/off: in every chain (track, FX, master) each plug-in sits between the
 #### FX channel
 
 ```
-FX input mixer (FX volume) → inserts → pan mixer → DelayCompensationAudioUnit (return: D − own latency) → FX output mixer (★ meter; mute / solo) → mainMixer
+FX input mixer → MonoDownmixAudioUnit (FX volume; IN right before it) → inserts → pan mixer → DelayCompensationAudioUnit (return: D − own latency) → FX output mixer (★ meter; mute / solo) → mainMixer
 ```
 
 #### Master
 
 ```
-mainMixer → master volume mixer → master plug-ins (POST) → meter mixer (★ meter) → output device
+mainMixer → MonoDownmixAudioUnit (pass-through; the channel meter's IN) → master volume mixer → master plug-ins (POST) → meter mixer (★ meter) → output device
 ```
+
+#### Channel meter (V5.3)
+
+The IN | spectrum | OUT window opened by the mixer's meter buttons. IN is right before the fader and OUT is what the channel sends on. For the channel on show only, the units copy both points into a `ChannelMeterCapture` (ring buffer) while they render: no taps, and nothing is rewired. `ChannelMeterAnalyzer` measures on its own queue and `ChannelMeterView` (AppKit) draws at 30 Hz. Design and measurements: [CHANNEL_METER_PLAN_en.md](CHANNEL_METER_PLAN_en.md).
 
 #### Input (recording)
 
@@ -372,7 +376,7 @@ VST3s are inserted into the AVAudioEngine graph as in-app AUv3 units.
 
 ### 4.9 Mixer changes
 
-- Fader, pan and send changes go through `updateMixerLevels` / `setSend` straight to the mixer nodes.
+- Fader, pan and send changes go through `updateMixerLevels` / `setSend` straight to the nodes. Track and FX faders are `MonoDownmixAudioUnit.gain` (smoothed over 5 ms).
 - After a volume change the mixer is `reset()` so its volume ramp completes immediately (a stopped input does not advance the ramp and would otherwise leak the old level on its next note).
 - Solo and mute are implemented through the track output mixer volume, using `AudioTrack.effectiveMuted` / `effectiveSoloed` (the track's own M/S OR its folder's).
 - The strips are laid out from `rows` (closed folders hide nothing), with a `FolderEdgeLine` where each folder starts and an `FXEdgeLine` before the first FX channel. Clicking a line opens the colour palette; the FX line's colour is set on every FX channel (and new FX channels take it). A header's "Show in Mixer" sends the row ID through `ProjectState.mixerScrollRequests`, and the mixer scrolls there with a `ScrollViewReader` (unfolding first if folded).
@@ -583,7 +587,7 @@ AUv3 app-extension instruments always run out of process (`.loadInProcess` has n
 4. Run import conversion and Reverse in the background with progress.
 
 ### Medium priority
-1. Split `AudioEngineManager` (~4,300 lines) into graph building, playback scheduling, recording and metering types.
+1. Split `AudioEngineManager` (~6,400 lines) into graph building, playback scheduling, recording and metering types.
 2. More robust saving (atomic writes, autosave, tracking unsaved changes).
 3. Integration with the system clipboard; undo for track reordering and vertical auto-scroll while dragging a track.
 4. Unify conversion of shaped pieces to remove joins in mismatched-rate audio.

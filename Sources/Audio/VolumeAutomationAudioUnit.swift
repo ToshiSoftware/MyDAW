@@ -27,6 +27,10 @@ private final class VolumeAutomationKernel {
     private(set) var right = UnsafeMutablePointer<Float>.allocate(capacity: 1)
     var sampleRate = 48_000.0
 
+    /// Hands the output to the channel meter (the master's unit).
+    var isMetered = false
+    let capture = ChannelMeterCapture.output
+
     // Render thread only.
     private var renderAnchorGeneration = -1
     private var renderAnchorSample = 0.0
@@ -229,6 +233,11 @@ final class VolumeAutomationAudioUnit: AUAudioUnit {
         maximumFramesToRender = 4096
     }
 
+    var isMetered: Bool {
+        get { kernel.isMetered }
+        set { kernel.isMetered = newValue }
+    }
+
     func setCurve(_ points: [VolumeAutomationPoint]?) { kernel.setCurve(points) }
     func setHeldTime(_ time: Double) { kernel.setHeldTime(time) }
     func start(anchorHost: UInt64, anchorFrame: Int64) { kernel.start(anchorHost: anchorHost, anchorFrame: anchorFrame) }
@@ -269,6 +278,7 @@ final class VolumeAutomationAudioUnit: AUAudioUnit {
                   let left = output[0].mData?.assumingMemoryBound(to: Float.self),
                   let right = output[1].mData?.assumingMemoryBound(to: Float.self) else { return status }
             kernel.process(left, right, frames: frames, timestamp: timestamp)
+            if kernel.isMetered { kernel.capture.write(left: left, right: right, frames: frames) }
             return noErr
         }
     }

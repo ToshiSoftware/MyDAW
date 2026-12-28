@@ -474,13 +474,16 @@ private enum LaneMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
 
+        // The numbers shown on the clips.
+        let numbers = ClipLayering.layerNumbers(ClipLayering.spans(for: track.clips))
+        let number = numbers[clipId].map { "[\($0)] " } ?? ""
         if isMulti {
             menu.addItem(ClosureMenuItem(String(localized: "\(count) Clips"), symbol: "square.stack", enabled: false) {})
         } else if clip.isFileMissing {
-            menu.addItem(ClosureMenuItem(clip.fileURL.lastPathComponent, symbol: "doc", enabled: false) {})
+            menu.addItem(ClosureMenuItem(number + clip.fileURL.lastPathComponent, symbol: "doc", enabled: false) {})
         } else {
             let fileURL = clip.fileURL
-            let item = ClosureMenuItem(fileDescription(fileURL), symbol: "doc", enabled: true) {
+            let item = ClosureMenuItem(number + fileDescription(fileURL), symbol: "doc", enabled: true) {
                 NSWorkspace.shared.activateFileViewerSelecting([fileURL])
             }
             item.toolTip = String(localized: "Show in Finder")
@@ -555,7 +558,6 @@ private enum LaneMenu {
             ) {
                 projectState.bringMenuTargetsToTop(trackId: trackId, clipId: clipId)
             })
-            let numbers = ClipLayering.layerNumbers(ClipLayering.spans(for: track.clips))
             addHiddenClipItems(
                 to: menu,
                 projectState.hiddenClips(under: clipId, on: track).map {

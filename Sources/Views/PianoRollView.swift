@@ -618,7 +618,7 @@ final class PianoRollCanvas: NSView {
     }
 
     private func updateScroller() {
-        controller.scrollPosition.report(offset: scrollTick, maximum: scrollableTicks - visibleTicks)
+        controller.scrollPosition.report(offset: scrollTick, maximum: scrollableTicks - visibleTicks, page: visibleTicks)
     }
 
     private func scrollFromBar(to tick: Double) {

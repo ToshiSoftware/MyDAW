@@ -20,8 +20,7 @@
 19,起動時のプラグイン検出ログ,Scanning VST3 plug-ins...,VST3 プラグインを検出しています...,Scanning VST3 plug-ins...,VST3 プラグインを検出しています...,,Sources/Audio/PluginManager.swift
 20,起動時のプラグイン検出ログ,VST3: %lld found (%lld hidden because an AU version exists),VST3: %lld 件（AU 版があるため非表示: %lld 件）,VST3: %lld found (%lld hidden because an AU version exists),VST3: %lld 件（AU 版があるため非表示: %lld 件）,%lld・%u は数値、%@ は文字列が入ります。数と順番は変えないでください,Sources/Audio/PluginManager.swift
 21,起動時のプラグイン検出ログ,Plug-in scan complete: %lld found,プラグインの検出が完了しました: %lld 件,Plug-in scan complete: %lld found,プラグインの検出が完了しました: %lld 件,%lld・%u は数値、%@ は文字列が入ります。数と順番は変えないでください,Sources/Audio/PluginManager.swift
-22,トランスポートバー／設定ダイアログ,Show Time Ruler,ルーラーを時間表示にする,Show Time Ruler,ルーラーを時間表示にする,,Sources/Views/TransportBarView.swift
-23,トランスポートバー／設定ダイアログ,Show Bars and Beats Ruler,ルーラーを小節・拍表示にする,Show Bars and Beats Ruler,ルーラーを小節・拍表示にする,,Sources/Views/TransportBarView.swift
+22,トランスポートバー（ツールチップ）,Switch Between Beats and Time,拍/時間の切り替え,Switch Between Beats and Time,拍/時間の切り替え,V5.3,Sources/Views/TransportBarView.swift
 24,トランスポートバー／設定ダイアログ,Rewind to Song Start (on or before it: to 00:00.000),開始フラグへ戻る（フラグ上かそれより前なら 00:00.000 へ）,Rewind to Song Start (on or before it: to 00:00.000),開始フラグへ戻る（フラグ上かそれより前なら 00:00.000 へ）,,Sources/Views/TransportBarView.swift
 25,トランスポートバー／設定ダイアログ,Start / Pause (Spacebar),再生／一時停止（Space）,Start / Pause (Spacebar),再生／一時停止（Space）,,Sources/Views/TransportBarView.swift
 26,トランスポートバー／設定ダイアログ,Record Armed Tracks (R),録音モードのトラックに録音（R）,Record Armed Tracks (R),録音モードのトラックに録音（R）,,Sources/Views/TransportBarView.swift
@@ -527,3 +526,9 @@ Your version: %@","最新のバージョン: %@
 535,テイクの範囲・右クリックメニュー,Copy to Track,トラックへコピー,Copy to Track,トラックへコピー,V5.2,Sources/Views/WaveformLaneView.swift
 536,テイクヘッダ（ツールチップ）,Copy the Selected Range to the Track,選択範囲をトラックへコピー,Copy the Selected Range to the Track,選択範囲をトラックへコピー,V5.2,Sources/Views/TakeHeaderView.swift
 537,テイク・エラー表示,The range could not be copied to the track.,選択範囲をトラックへコピーできませんでした。,The range could not be copied to the track.,選択範囲をトラックへコピーできませんでした。,V5.2,Sources/Models/ProjectState+Takes.swift
+538,チャンネルメーター,Channel Meter,チャンネルメーター,Channel Meter,チャンネルメーター,V5.3,Sources/Views/ChannelMeterView.swift
+539,チャンネルメーター,Click to reset the maximum,クリックで最大値をリセット,Click to reset the maximum,クリックで最大値をリセット,V5.3,Sources/Views/ChannelMeterView.swift
+540,チャンネルメーター,"Show what comes into the channel, before its fader and plug-ins",チャンネルに入る音を表示（フェーダーとプラグインの前）,"Show what comes into the channel, before its fader and plug-ins",チャンネルに入る音を表示（フェーダーとプラグインの前）,V5.3,Sources/Views/ChannelMeterView.swift
+541,チャンネルメーター,Show the channel's final output,チャンネルの最終出力を表示,Show the channel's final output,チャンネルの最終出力を表示,V5.3,Sources/Views/ChannelMeterView.swift
+542,チャンネルメーター,The peak curve falls after 3 seconds,ピークカーブを 3 秒保持,The peak curve falls after 3 seconds,ピークカーブを 3 秒保持,V5.3,Sources/Views/ChannelMeterView.swift
+543,チャンネルメーター,The peak curve stays until the graph is clicked,グラフをクリックするまでピークカーブを保持,The peak curve stays until the graph is clicked,グラフをクリックするまでピークカーブを保持,V5.3,Sources/Views/ChannelMeterView.swift

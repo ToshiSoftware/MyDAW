@@ -44,38 +44,6 @@ enum AudioAnalysis {
         }
     }
 
-    /// Two biquads per channel: the K-weighting high shelf and high pass.
-    private struct Biquad {
-        var b0, b1, b2, a1, a2: Double
-        var z1 = 0.0, z2 = 0.0
-
-        mutating func process(_ x: Double) -> Double {
-            let y = b0 * x + z1
-            z1 = b1 * x - a1 * y + z2
-            z2 = b2 * x - a2 * y
-            return y
-        }
-
-        static func shelf(sampleRate: Double) -> Biquad {
-            let f0 = 1681.974450955533, gain = 3.999843853973347, q = 0.7071752369554196
-            let k = tan(.pi * f0 / sampleRate)
-            let vh = pow(10.0, gain / 20.0)
-            let vb = pow(vh, 0.4996667741545416)
-            let a0 = 1.0 + k / q + k * k
-            return Biquad(b0: (vh + vb * k / q + k * k) / a0, b1: 2.0 * (k * k - vh) / a0,
-                          b2: (vh - vb * k / q + k * k) / a0, a1: 2.0 * (k * k - 1.0) / a0,
-                          a2: (1.0 - k / q + k * k) / a0)
-        }
-
-        static func highPass(sampleRate: Double) -> Biquad {
-            let f0 = 38.13547087602444, q = 0.5003270373238773
-            let k = tan(.pi * f0 / sampleRate)
-            let a0 = 1.0 + k / q + k * k
-            return Biquad(b0: 1.0 / a0, b1: -2.0 / a0, b2: 1.0 / a0,
-                          a1: 2.0 * (k * k - 1.0) / a0, a2: (1.0 - k / q + k * k) / a0)
-        }
-    }
-
     /// Reads `url` from `start` for `duration` seconds (all when nil). Runs
     /// off the main thread.
     static func analyze(url: URL, start: Double = 0, duration: Double? = nil) async throws -> Result {
@@ -100,8 +68,8 @@ enum AudioAnalysis {
         let total = duration.map { min(available, AVAudioFramePosition($0 * sampleRate)) } ?? available
         file.framePosition = startFrame
 
-        var shelves = (0..<channels).map { _ in Biquad.shelf(sampleRate: sampleRate) }
-        var passes = (0..<channels).map { _ in Biquad.highPass(sampleRate: sampleRate) }
+        var shelves = (0..<channels).map { _ in KWeightingBiquad.shelf(sampleRate: sampleRate) }
+        var passes = (0..<channels).map { _ in KWeightingBiquad.highPass(sampleRate: sampleRate) }
         // Mean square of the K-weighted signal per 100 ms step (channels
         // summed with weight 1; surround weights are not needed here).
         let stepFrames = max(1, Int(sampleRate / 10))
@@ -217,5 +185,37 @@ enum AudioAnalysis {
             loudnessRangeLU: range,
             silences: silences
         )
+    }
+}
+
+/// The K-weighting of BS.1770: a high shelf, then a high pass, per channel.
+struct KWeightingBiquad {
+    var b0, b1, b2, a1, a2: Double
+    var z1 = 0.0, z2 = 0.0
+
+    mutating func process(_ x: Double) -> Double {
+        let y = b0 * x + z1
+        z1 = b1 * x - a1 * y + z2
+        z2 = b2 * x - a2 * y
+        return y
+    }
+
+    static func shelf(sampleRate: Double) -> KWeightingBiquad {
+        let f0 = 1681.974450955533, gain = 3.999843853973347, q = 0.7071752369554196
+        let k = tan(.pi * f0 / sampleRate)
+        let vh = pow(10.0, gain / 20.0)
+        let vb = pow(vh, 0.4996667741545416)
+        let a0 = 1.0 + k / q + k * k
+        return KWeightingBiquad(b0: (vh + vb * k / q + k * k) / a0, b1: 2.0 * (k * k - vh) / a0,
+                      b2: (vh - vb * k / q + k * k) / a0, a1: 2.0 * (k * k - 1.0) / a0,
+                      a2: (1.0 - k / q + k * k) / a0)
+    }
+
+    static func highPass(sampleRate: Double) -> KWeightingBiquad {
+        let f0 = 38.13547087602444, q = 0.5003270373238773
+        let k = tan(.pi * f0 / sampleRate)
+        let a0 = 1.0 + k / q + k * k
+        return KWeightingBiquad(b0: 1.0 / a0, b1: -2.0 / a0, b2: 1.0 / a0,
+                      a1: 2.0 * (k * k - 1.0) / a0, a2: (1.0 - k / q + k * k) / a0)
     }
 }

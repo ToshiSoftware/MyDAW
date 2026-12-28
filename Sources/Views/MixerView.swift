@@ -308,7 +308,8 @@ private struct StripsScrollFinder: NSViewRepresentable {
             guard let scrollView, let document = scrollView.documentView else { return }
             let clipView = scrollView.contentView
             position?.report(offset: Double(clipView.bounds.minX),
-                             maximum: Double(document.frame.width - clipView.bounds.width))
+                             maximum: Double(document.frame.width - clipView.bounds.width),
+                             page: Double(clipView.bounds.width))
         }
 
         private func scroll(to offset: Double) {
@@ -989,6 +990,7 @@ private struct TrackStripView: View {
                     Button("S") { projectState.toggleMixerSolo(for: track) }
                         .buttonStyle(MixerButtonStyle(active: track.isSoloed, held: track.isSoloedByFolder, color: .yellow))
                         .disabled(track.isSoloedByFolder)
+                    ChannelMeterButton(host: projectState.audioEngine.channelMeter, target: .track(track.id))
                 }
                 .frame(height: 20)
                 TrackFaderColumn(
@@ -1080,6 +1082,7 @@ private struct FXStripView: View {
                         .buttonStyle(MixerButtonStyle(active: channel.isMuted, color: .cyan))
                     Button("S") { projectState.toggleSolo(for: channel) }
                         .buttonStyle(MixerButtonStyle(active: channel.isSoloed, color: .yellow))
+                    ChannelMeterButton(host: projectState.audioEngine.channelMeter, target: .fx(channel.id))
                 }
                 .frame(height: 20)
                 FaderColumn(gain: $channel.volume, meter: channel.meter, tint: channel.color, onChange: applyLevels)
@@ -1153,10 +1156,14 @@ private struct MasterStripView: View {
             Color.clear
         } controls: {
             VStack(spacing: 4) {
-                Text("STEREO OUT")
-                    .font(.system(size: 8, weight: .bold))
-                    .foregroundColor(.white.opacity(0.45))
-                    .frame(height: 30)
+                HStack(spacing: 4) {
+                    Text("STEREO OUT")
+                        .font(.system(size: 8, weight: .bold))
+                        .foregroundColor(.white.opacity(0.45))
+                        .fixedSize()
+                    ChannelMeterButton(host: audioEngine.channelMeter, target: .master)
+                }
+                .frame(height: 30)
                 HStack(spacing: 2) {
                     MasterAutomationToggle(automation: audioEngine.masterAutomation, projectState: projectState)
                     VolumeAutomationReadout(clock: audioEngine.transportClock, owner: audioEngine.masterAutomation)
