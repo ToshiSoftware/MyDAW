@@ -1678,7 +1678,8 @@ public final class ProjectState: ObservableObject {
 
     public func updateClipDragPreview(verticalOffset: CGFloat, trackDelta: Int) {
         guard var preview = clipDragPreview else { return }
-        preview.verticalOffset = verticalOffset
+        // Clips in a group folder are not lifted out of their lanes.
+        preview.verticalOffset = isSelectionFixedToLanes ? 0 : verticalOffset
         preview.trackDelta = canMoveSelectedClips(trackDelta: trackDelta) ? trackDelta : 0
         clipDragPreview = preview
     }

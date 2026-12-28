@@ -14,8 +14,6 @@ struct ClipboardGroupPlace {
     let folderID: UUID
     /// The audio track (for a clip in a take, the take's).
     let trackID: UUID
-    /// Its place among the group's audio tracks.
-    let trackIndex: Int
     /// Nil: on the track itself.
     let takeNumber: Int?
 }
@@ -436,37 +434,32 @@ extension ProjectState {
     func groupPlace(of track: AudioTrack) -> ClipboardGroupPlace? {
         guard let folder = groupFolder(of: track) else { return nil }
         let owner = parentTrack(ofTake: track) ?? track
-        guard let index = audioTracks(in: folder).firstIndex(where: { $0 === owner }) else { return nil }
         return ClipboardGroupPlace(
-            folderID: folder.id, trackID: owner.id, trackIndex: index,
-            takeNumber: track.kind == .take ? track.takeNumber : nil)
+            folderID: folder.id, trackID: owner.id, takeNumber: track.kind == .take ? track.takeNumber : nil)
     }
 
-    /// Where the clips copied from a group land when pasted on a row of a
-    /// group, by the clips' index on the clipboard: on their own tracks, from
-    /// that row down (the track itself, then its takes). In another group,
-    /// clips of several tracks go to its tracks in order. Clips not listed go
-    /// where they would outside a group.
+    /// Whether a copied clip belongs to a group (still on) other than the one
+    /// `base` is in: clips of a group are pasted inside it only.
+    func isPasteBlocked(_ place: ClipboardGroupPlace?, on base: AudioTrack) -> Bool {
+        guard let place, folder(withID: place.folderID)?.isGroup == true else { return false }
+        return groupFolder(of: base)?.id != place.folderID
+    }
+
+    /// Where the clips copied from a group land when pasted on a row of the
+    /// same group, by the clips' index on the clipboard: on their own tracks,
+    /// from that row down (the track itself, then its takes). Clips not
+    /// listed go where they would outside a group.
     func groupPasteLanes(for places: [ClipboardGroupPlace?], base: AudioTrack) -> [Int: AudioTrack] {
         guard let folder = groupFolder(of: base) else { return [:] }
         let groupTracks = audioTracks(in: folder)
         let rows: [Int?] = [nil] + groupTakeNumbers(of: folder).map { $0 }
         func row(_ takeNumber: Int?) -> Int { rows.firstIndex(of: takeNumber) ?? 0 }
-        let copied = places.compactMap { $0 }
-        guard let topRow = copied.map({ row($0.takeNumber) }).min() else { return [:] }
-        let severalTracks = Set(copied.map(\.trackID)).count > 1
+        let own = places.map { $0?.folderID == folder.id ? $0 : nil }
+        guard let topRow = own.compactMap({ $0 }).map({ row($0.takeNumber) }).min() else { return [:] }
         let baseRow = row(base.kind == .take ? base.takeNumber : nil)
         var lanes: [Int: AudioTrack] = [:]
-        for (index, place) in places.enumerated() {
-            guard let place else { continue }
-            let owner: AudioTrack
-            if let own = groupTracks.first(where: { $0.id == place.trackID }) {
-                owner = own
-            } else if severalTracks, groupTracks.indices.contains(place.trackIndex) {
-                owner = groupTracks[place.trackIndex]
-            } else {
-                continue
-            }
+        for (index, place) in own.enumerated() {
+            guard let place, let owner = groupTracks.first(where: { $0.id == place.trackID }) else { continue }
             let number = rows[min(rows.count - 1, baseRow + row(place.takeNumber) - topRow)]
             lanes[index] = number.flatMap { number in takes(of: owner).first { $0.takeNumber == number } } ?? owner
         }

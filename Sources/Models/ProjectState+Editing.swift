@@ -484,7 +484,7 @@ extension ProjectState {
     /// Pastes at the playhead, with the copied block's top track landing on
     /// the selected track. Tracks below the last one are folded onto it. Clips
     /// copied from a group folder go back to their own tracks in it, in the
-    /// selected row (see `groupPasteLanes`).
+    /// selected row (see `groupPasteLanes`), and are not pasted elsewhere.
     public func paste() {
         guard !audioEngine.isRecording, canPaste else { return }
         if clipboard.isEmpty && midiClipboard.isEmpty {
@@ -494,10 +494,15 @@ extension ProjectState {
         let lanes = visibleTracks
         let baseIndex = pasteBaseIndex(in: lanes)
         let pasteTime = audioEngine.currentTime
+        let blocked = clipboard.map { isPasteBlocked($0.groupPlace, on: lanes[baseIndex]) }
+        if !blocked.isEmpty, blocked.allSatisfy({ $0 }), midiClipboard.isEmpty {
+            NSSound.beep()
+            return
+        }
         beginClipEdit()
         clearSelection()
         let groupLanes = groupPasteLanes(for: clipboard.map(\.groupPlace), base: lanes[baseIndex])
-        for (index, item) in clipboard.enumerated() {
+        for (index, item) in clipboard.enumerated() where !blocked[index] {
             let track = groupLanes[index] ?? lanes[min(lanes.count - 1, baseIndex + item.trackOffset)]
             // Audio clips land only on audio tracks.
             guard track.kind.holdsAudioClips else { continue }
@@ -967,18 +972,19 @@ extension ProjectState {
         }
     }
 
-    /// True when every selected clip has a track `trackDelta` tracks away. A
-    /// clip in a group folder stays on its track and that track's takes.
+    /// Whether a drag of the selected clips stays in their lanes: clips in a
+    /// group folder move in time only.
+    var isSelectionFixedToLanes: Bool {
+        tracks.contains { !$0.selectedClipIDs.isEmpty && groupFolder(of: $0) != nil }
+    }
+
+    /// True when every selected clip has a track `trackDelta` tracks away.
     func canMoveSelectedClips(trackDelta: Int) -> Bool {
+        guard trackDelta == 0 || !isSelectionFixedToLanes else { return false }
         let lanes = visibleTracks
         return lanes.indices.allSatisfy { index in
-            let lane = lanes[index]
-            guard !lane.selectedClipIDs.isEmpty else { return true }
-            guard lanes.indices.contains(index + trackDelta) else { return false }
-            let destination = lanes[index + trackDelta]
-            guard destination.kind.holdsAudioClips else { return false }
-            return groupFolder(of: lane) == nil
-                || (parentTrack(ofTake: lane) ?? lane) === (parentTrack(ofTake: destination) ?? destination)
+            lanes[index].selectedClipIDs.isEmpty
+                || (lanes.indices.contains(index + trackDelta) && lanes[index + trackDelta].kind.holdsAudioClips)
         }
     }
 

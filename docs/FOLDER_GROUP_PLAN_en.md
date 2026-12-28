@@ -47,8 +47,8 @@ Groups tracks recorded together with several microphones, such as drums, in a fo
 | Gain | all change by the same number of dB (differences are kept); a clip at -∞ stays there unless the operated clip started at -∞ too |
 | Normalize | all change by the same number of dB, bringing the loudest clip to 0 dBFS (the microphone balance is kept) |
 | Strip Silence | only parts silent on every track are removed, and all are cut at the same places |
-| Move | all move by the same time; up and down only between a track and its own takes, not to another track |
-| Paste | within the same group, each clip returns to its own track, in the current row (track or take); in another group they go to its tracks in order |
+| Move | in time only, all by the same amount; not up or down (also when copying by ⌥-drag) |
+| Paste | within the same group, each clip returns to its own track, in the current row (track or take); not outside the group or in another group |
 
 ### 1.5 Takes
 
@@ -123,3 +123,5 @@ The Windows version is ported once the Mac version is settled.
 - 2026-12-28: stage 2 implemented (build 5.3.20261228.1750). Selection, ranges, fades, curves, gain, trim, moving, splitting, mute, layer order, duplicating, pasting, Normalize, Reverse, Strip Silence and Undo checked with a test program; mouse operation in the UI has not been checked. A take's range selection is widened to all tracks in stage 4; external control's `clip.*` and `range.*` follow in stage 5.
 - 2026-12-28: filling unaligned clips with silence added (build 5.3.20261228.1804). Checked with a test program: the sound is the same before and after, Undo, and nothing changes when a file is missing.
 - 2026-12-28: stage 2 confirmed by the user. Committed (Update7 for V5.3).
+- 2026-12-28: at the user's request, clips of a group are moved and copied inside it only: drags go sideways only, and they are not pasted outside the group.
+- 2026-12-28: that change confirmed by the user. Committed (Update8 for V5.3).
