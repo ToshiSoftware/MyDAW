@@ -4,8 +4,8 @@ import SwiftUI
 import MyPlugInCore
 #endif
 
-// MyDelay's editor: the shared MyFX frame (meters, MyDAW mixer look) with a
-// mode menu in the header, the SYNC row, and the faders that mode uses
+// MyDelay's editor, 300 x 540: the shared MyFX frame (meters, MyDAW mixer look)
+// with a mode menu in the header, the echo pattern, the SYNC row, and the faders that mode uses
 // (with SYNC on, TIME steps through note lengths). Type names start
 // with "Delay" because MyDAW compiles this file into its own module.
 
@@ -49,15 +49,19 @@ struct DelayEditorView: View {
     @ObservedObject var model: MyFXEditorModel
     let tempo: MyFXTempo
 
+    static let height: CGFloat = 540
+
     private var mode: DelayMode {
         DelayMode(rawValue: Int(model.value(DelayParameter.mode.address))) ?? .stereo
     }
 
     var body: some View {
-        MyFXEditorView(model: model, title: "MyDelay") {
+        MyFXEditorView(model: model, title: "MyDelay", minimumHeight: Self.height) {
             MyFXMenuPicker(options: DelayMode.allCases.map(\.displayName), selection: mode.rawValue) { index in
                 model.setOnce(DelayParameter.mode.address, Float(index))
             }
+        } picture: {
+            pattern
         } faders: {
             VStack(spacing: 12) {
                 MyFXTempoSyncRow(model: model, tempo: tempo, syncAddress: DelayParameter.sync.address,
@@ -70,6 +74,37 @@ struct DelayEditorView: View {
                 }
             }
         }
+    }
+
+    private func value(_ parameter: DelayParameter) -> Float {
+        model.value(parameter.address)
+    }
+
+    private var pattern: some View {
+        MyFXStrip {
+            Group {
+                if value(.sync) >= 0.5 {
+                    // The tempo arrives with the audio, so poll it.
+                    TimelineView(.periodic(from: .now, by: 0.25)) { _ in graph }
+                } else {
+                    graph
+                }
+            }
+            .frame(height: 104)
+            .clipShape(RoundedRectangle(cornerRadius: 2))
+            .padding(3)
+            .help("The echoes of a short sound on the left and right outputs; white is the dry sound")
+        }
+    }
+
+    private var graph: some View {
+        DelayPatternGraph(
+            mode: mode,
+            time: DelayKernel.time(value, tempo: tempo),
+            feedback: Double(value(.feedback)) / 100,
+            width: Double(value(.width)) / 100,
+            mix: Double(value(.mix)) / 100
+        )
     }
 
     private func fader(_ parameter: DelayParameter) -> MyFXFaderColumn {

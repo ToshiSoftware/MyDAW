@@ -168,11 +168,16 @@ public final class DelayKernel: MyFXKernel {
     /// TIME in seconds: the TIME fader, or with SYNC the note length at
     /// the host's tempo (within TIME's range).
     public var effectiveTime: Double {
-        guard target(.sync) >= 0.5 else { return Double(target(.time)) }
-        let length = MyFXNoteLength(rawValue: Int(target(.syncNote))) ?? .quarter
-        let type = MyFXNoteType(rawValue: Int(target(.syncType))) ?? .normal
+        Self.time(target, tempo: hostTempo)
+    }
+
+    /// The same from any source of parameter values (the editor's graph).
+    static func time(_ value: (DelayParameter) -> Float, tempo: MyFXTempo) -> Double {
+        guard value(.sync) >= 0.5 else { return Double(value(.time)) }
+        let length = MyFXNoteLength(rawValue: Int(value(.syncNote))) ?? .quarter
+        let type = MyFXNoteType(rawValue: Int(value(.syncType))) ?? .normal
         let range = DelayParameter.time.range
-        return min(max(hostTempo.seconds(length, type), Double(range.lowerBound)), Double(range.upperBound))
+        return min(max(tempo.seconds(length, type), Double(range.lowerBound)), Double(range.upperBound))
     }
 
     /// Until the echoes fall 60 dB (capped at 60 s past the longest delay).

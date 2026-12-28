@@ -20,6 +20,8 @@ public final class MyDelayAudioUnit: MyFXAudioUnit, @unchecked Sendable {
     }
 
     public override class var displayName: String { "MyDelay" }
+    /// Taller than the usual 424: the echo pattern.
+    public override class var editorSize: NSSize { NSSize(width: 300, height: DelayEditorView.height) }
 
     public required init(componentDescription: AudioComponentDescription,
                          options: AudioComponentInstantiationOptions = []) throws {

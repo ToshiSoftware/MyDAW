@@ -20,6 +20,7 @@ public final class MyReverbAudioUnit: MyFXAudioUnit, @unchecked Sendable {
     }
 
     public override class var displayName: String { "MyReverb" }
+    public override class var editorSize: NSSize { NSSize(width: 300, height: ReverbEditorView.height) }
     public override class var version: UInt32 { 0x0002_0000 }
 
     public required init(componentDescription: AudioComponentDescription,

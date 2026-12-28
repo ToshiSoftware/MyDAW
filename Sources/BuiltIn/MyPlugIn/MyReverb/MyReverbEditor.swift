@@ -4,8 +4,8 @@ import SwiftUI
 import MyPlugInCore
 #endif
 
-// MyReverb's editor: the shared MyFX frame (meters, MyDAW mixer look) with
-// one fader per parameter. Type names start with "Reverb" because MyDAW
+// MyReverb's editor, 300 x 609: the shared MyFX frame (meters, MyDAW mixer
+// look) with its pictures and one fader per parameter. Type names start with "Reverb" because MyDAW
 // compiles this file into its own module next to its mixer views.
 
 // MARK: - Scales
@@ -58,20 +58,72 @@ enum ReverbFaderTaper {
     }
 }
 
-/// Six faders, one per parameter, MIX last.
+/// The pictures and six faders, one per parameter, MIX last.
 struct ReverbEditorView: View {
     @ObservedObject var model: MyFXEditorModel
 
+    /// Fader travel when a drag in a picture began.
+    @State private var dragStart = 0.0
+
+    static let height: CGFloat = 609
     static let faderOrder: [ReverbParameter] = [.hpf, .lpf, .rt, .preDelay, .width, .mix]
 
     var body: some View {
-        MyFXEditorView(model: model, title: "MyReverb") {
+        MyFXEditorView(model: model, title: "MyReverb", minimumHeight: Self.height) {
             MyFXSubtitle("PLATE REVERB")
+        } picture: {
+            pictures
         } faders: {
             ForEach(Self.faderOrder, id: \.self) { parameter in
                 fader(parameter)
             }
         }
+    }
+
+    private func value(_ parameter: ReverbParameter) -> Float {
+        model.value(parameter.address)
+    }
+
+    /// The decay graph; under it the filters and the width.
+    private var pictures: some View {
+        MyFXStrip {
+            VStack(spacing: 3) {
+                ReverbDecayGraph(
+                    reverbTime: Double(value(.rt)),
+                    preDelay: Double(value(.preDelay)),
+                    mix: Double(value(.mix)) / 100,
+                    edits: edits
+                )
+                .frame(height: 104)
+                .clipShape(RoundedRectangle(cornerRadius: 2))
+                .help("The dry sound, the pre-delay and the reverb's fall by 60 dB; drag sideways for PD (left) or RT (right)")
+                HStack(spacing: 3) {
+                    ReverbFilterGraph(highPass: Double(value(.hpf)), lowPass: Double(value(.lpf)), edits: edits)
+                        .clipShape(RoundedRectangle(cornerRadius: 2))
+                        .help("What HPF and LPF leave of the reverb; drag sideways for HPF (left) or LPF (right)")
+                    ReverbWidthPicture(width: Double(value(.width)) / 100, edits: edits)
+                        .frame(width: 110)
+                        .clipShape(RoundedRectangle(cornerRadius: 2))
+                        .help("How far the reverb spreads between the speakers; drag sideways for WIDTH")
+                }
+                .frame(height: 66)
+            }
+            .padding(3)
+        }
+    }
+
+    private var edits: ReverbPictureEdits {
+        ReverbPictureEdits(
+            begin: { parameter in
+                dragStart = ReverbFaderTaper.fraction(for: parameter, value: value(parameter))
+                model.set(parameter.address, value(parameter), event: .touch)
+            },
+            change: { parameter, travel in
+                model.set(parameter.address, ReverbFaderTaper.value(for: parameter, fraction: dragStart + travel))
+            },
+            end: { parameter in model.set(parameter.address, value(parameter), event: .release) },
+            reset: { parameter in model.setOnce(parameter.address, parameter.defaultValue) }
+        )
     }
 
     private func fader(_ parameter: ReverbParameter) -> MyFXFaderColumn {

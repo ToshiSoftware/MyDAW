@@ -201,21 +201,27 @@ public final class MyFXEditorModel: ObservableObject {
 
 // MARK: - Editor frame
 
-/// Header, channel name, IN/OUT meters and a fader row, sized 300 x 424
-/// or larger.
-public struct MyFXEditorView<Accessory: View, Faders: View>: View {
+/// Header, channel name, IN/OUT meters, optionally a picture, and a fader
+/// row, sized 300 x 424 or larger.
+public struct MyFXEditorView<Accessory: View, Picture: View, Faders: View>: View {
     @ObservedObject var model: MyFXEditorModel
     let title: String
+    let minimumHeight: CGFloat
     let accessory: Accessory
+    let picture: Picture
     let faders: Faders
 
-    /// `accessory` sits at the right of the header (a subtitle or a menu).
-    public init(model: MyFXEditorModel, title: String,
+    /// `accessory` sits at the right of the header (a subtitle or a menu),
+    /// `picture` between the meters and the faders.
+    public init(model: MyFXEditorModel, title: String, minimumHeight: CGFloat = 424,
                 @ViewBuilder accessory: () -> Accessory,
+                @ViewBuilder picture: () -> Picture,
                 @ViewBuilder faders: () -> Faders) {
         self.model = model
         self.title = title
+        self.minimumHeight = minimumHeight
         self.accessory = accessory()
+        self.picture = picture()
         self.faders = faders()
     }
 
@@ -242,6 +248,7 @@ public struct MyFXEditorView<Accessory: View, Faders: View>: View {
                 }
                 .padding(8)
             }
+            picture
             MyFXStrip {
                 HStack(spacing: 0) { faders }
                     .padding(.horizontal, 2)
@@ -251,8 +258,16 @@ public struct MyFXEditorView<Accessory: View, Faders: View>: View {
         }
         .padding(.horizontal, 8)
         .padding(.bottom, 8)
-        .frame(minWidth: 300, maxWidth: .infinity, minHeight: 424, maxHeight: .infinity)
+        .frame(minWidth: 300, maxWidth: .infinity, minHeight: minimumHeight, maxHeight: .infinity)
         .background(MyFXPalette.background)
+    }
+}
+
+extension MyFXEditorView where Picture == EmptyView {
+    public init(model: MyFXEditorModel, title: String,
+                @ViewBuilder accessory: () -> Accessory,
+                @ViewBuilder faders: () -> Faders) {
+        self.init(model: model, title: title, accessory: accessory, picture: { EmptyView() }, faders: faders)
     }
 }
 
