@@ -125,12 +125,14 @@ extension ProjectState {
 
     // MARK: Copying to the track
 
-    /// Whether the selected range lies in `take` and has anything to hear.
+    /// Whether the selected range lies in `take` (in a group folder also in
+    /// those with its number) and has anything to hear.
     public func canCopyToTrack(from take: AudioTrack) -> Bool {
         guard !audioEngine.isRecording, take.kind == .take,
-              let selection = timeSelection, selection.trackIDs == [take.id],
-              selection.end - selection.start >= 0.02 else { return false }
-        return Self.hasSound(in: take, from: selection.start, to: selection.end)
+              let selection = timeSelection, selection.end - selection.start >= 0.02 else { return false }
+        let lanes = groupLanes(of: take)
+        guard Set(selection.trackIDs) == Set(lanes.map(\.id)) else { return false }
+        return lanes.contains { Self.hasSound(in: $0, from: selection.start, to: selection.end) }
     }
 
     /// Whether the range has an unmuted clip.
@@ -153,22 +155,39 @@ extension ProjectState {
         }
     }
 
-    /// The copy itself, one undo step (also used by external control).
-    /// Returns the new clip, nil when the take has no track.
+    /// The copy itself, one undo step (also used by external control). In a
+    /// group folder each take with the same number is copied to its own track;
+    /// one without sound there gives a silent clip, so that nothing older is
+    /// heard. If one cannot be copied, none is.
+    /// Returns the new clip of `take`, nil when it has no track.
     @discardableResult
     func copyToTrack(from take: AudioTrack, start: Double, end: Double) throws -> AudioClip? {
-        guard let parent = parentTrack(ofTake: take) else { return nil }
-        let clip = try Self.makeClip(
-            from: take, start: start, end: end,
-            rate: audioEngine.hardwareSampleRate,
-            directory: audioEngine.recordingsDirectory,
-            name: recordingName(for: take)
-        )
+        var copies: [(take: AudioTrack, parent: AudioTrack, clip: AudioClip)] = []
+        do {
+            for take in groupLanes(of: take) {
+                guard let parent = parentTrack(ofTake: take) else { continue }
+                copies.append((take, parent, try Self.makeClip(
+                    from: take, start: start, end: end,
+                    rate: audioEngine.hardwareSampleRate,
+                    directory: audioEngine.recordingsDirectory,
+                    name: recordingName(for: take)
+                )))
+            }
+        } catch {
+            // Only files made here: an unedited range plays from the take's.
+            for copy in copies where !copy.take.clips.contains(where: { $0.fileURL == copy.clip.fileURL }) {
+                try? FileManager.default.removeItem(at: copy.clip.fileURL)
+            }
+            throw error
+        }
+        guard !copies.isEmpty else { return nil }
         beginClipEdit()
-        parent.restoreClip(clip)
+        for copy in copies {
+            copy.parent.restoreClip(copy.clip)
+        }
         endClipEdit()
         audioEngine.syncAfterClipEdit(tracks, fxChannels: fxChannels)
-        return clip
+        return copies.first { $0.take === take }?.clip
     }
 
     /// A clip that moves from `source` to `destination` shows the take it

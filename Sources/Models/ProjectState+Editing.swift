@@ -230,13 +230,14 @@ extension ProjectState {
         let end = max(anchor.time, current)
         let lanes = visibleTracks
         guard lanes.indices.contains(anchor.trackIndex), lanes.indices.contains(index) else { return }
-        // A range stays within one take, and one over tracks leaves out the
-        // takes between them.
+        // A range stays within one take (number), and one over tracks leaves
+        // out the takes between them.
         let anchorLane = lanes[anchor.trackIndex]
         let trackRange = min(anchor.trackIndex, index)...max(anchor.trackIndex, index)
         let selected = anchorLane.kind == .take ? [anchorLane] : lanes[trackRange].filter { $0.kind != .take }
-        // In a group folder the range covers every audio track of it.
-        let covered = anchorLane.kind == .take ? [anchorLane.id] : Set(selected.flatMap(groupLanes(of:)).map(\.id))
+        // In a group folder the range covers every audio track of it, or the
+        // take with the same number on each.
+        let covered = Set(selected.flatMap(groupLanes(of:)).map(\.id))
         timeSelection = end - start >= 0.01
             ? TimeSelection(start: start, end: end, trackIDs: tracks.map(\.id).filter(covered.contains))
             : nil
