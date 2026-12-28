@@ -20,6 +20,7 @@ Released: 2026-12-28
 - The horizontal scroll bars of the track view, the mixer and the piano roll now show the position and size of the part in view.
 - Click the time display in the transport bar to switch between beats and time (its separate button is gone).
 - The right-click menu of an audio clip shows the clip's layer number before the file name.
+- Fixed launching MyDAW or opening a project sometimes taking about two minutes before the window appeared.
 
 ## Changes in 5.2
 

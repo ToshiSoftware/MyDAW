@@ -343,12 +343,18 @@ public final class AudioLoadMonitor: ObservableObject {
         mElement: kAudioObjectPropertyElementMain
     )
 
+    /// Never the main queue: Core Audio calls the listener synchronously from
+    /// its I/O thread. An overload reported while the main thread waits for
+    /// that thread (engine stop and start do) would block both until a
+    /// 15-second timeout, at every stop and start.
+    private static let overloadQueue = DispatchQueue(label: "MyDAW.device-overload")
+
     private func addOverloadListener(_ deviceID: AudioDeviceID) {
-        let listener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
+        let listener: AudioObjectPropertyListenerBlock = { @Sendable [weak self] _, _ in
             Task { @MainActor [weak self] in self?.deviceReportedOverload() }
         }
         var address = Self.overloadAddress
-        if AudioObjectAddPropertyListenerBlock(deviceID, &address, DispatchQueue.main, listener) == noErr {
+        if AudioObjectAddPropertyListenerBlock(deviceID, &address, Self.overloadQueue, listener) == noErr {
             overloadListeners[deviceID] = listener
         }
     }
@@ -356,6 +362,6 @@ public final class AudioLoadMonitor: ObservableObject {
     private func removeOverloadListener(_ deviceID: AudioDeviceID) {
         guard let listener = overloadListeners.removeValue(forKey: deviceID) else { return }
         var address = Self.overloadAddress
-        AudioObjectRemovePropertyListenerBlock(deviceID, &address, DispatchQueue.main, listener)
+        AudioObjectRemovePropertyListenerBlock(deviceID, &address, Self.overloadQueue, listener)
     }
 }
