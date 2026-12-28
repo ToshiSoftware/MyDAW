@@ -143,6 +143,8 @@ public final class ProjectState: ObservableObject {
     }
     /// The mixer control being dragged on several channels at once.
     var mixerGroupEdit: MixerGroupEdit?
+    /// The drag of a clip handle in progress (see ProjectState+FolderGroup).
+    var clipHandleEdit: ClipHandleEdit?
     @Published public var clipDragPreview: ClipDragPreview?
     /// Time range selected across one or more adjacent tracks. Exclusive with
     /// clip selection: making one clears the other.
@@ -688,6 +690,7 @@ public final class ProjectState: ObservableObject {
     /// Belongs to the edit's undo step.
     private func addSeamFades(since snapshot: ClipEditSnapshot) {
         let current = makeClipEditSnapshot()
+        var found: [(track: AudioTrack, clip: AudioClip, seam: ClipSeam)] = []
         for track in tracks {
             let before = snapshot.clipsByTrack[track.id] ?? []
             let after = current.clipsByTrack[track.id] ?? []
@@ -695,17 +698,24 @@ public final class ProjectState: ObservableObject {
             let seams = ClipLayering.seamsNeedingFade(
                 before: before.map(\.seamSource), after: after.map(\.seamSource))
             for seam in seams {
-                guard let clip = track.clips.first(where: { $0.id == seam.clipID }) else { continue }
-                let other = seam.atStart ? clip.fadeOutDuration : clip.fadeInDuration
-                let length = min(ClipLayering.seamFadeDuration, clip.duration - other)
-                guard length > 0 else { continue }
-                if seam.atStart {
-                    clip.setFadeInDuration(length)
-                    if seam.isContinuous, clip.fadeInCurve == .auto { clip.fadeInCurve = .linear }
-                } else {
-                    clip.setFadeOutDuration(length)
-                    if seam.isContinuous, clip.fadeOutCurve == .auto { clip.fadeOutCurve = .linear }
-                }
+                if let clip = track.clips.first(where: { $0.id == seam.clipID }) { found.append((track, clip, seam)) }
+            }
+        }
+        for (track, clip, seam) in found {
+            let other = seam.atStart ? clip.fadeOutDuration : clip.fadeInDuration
+            let length = min(ClipLayering.seamFadeDuration, clip.duration - other)
+            guard length > 0 else { continue }
+            // Clips that go together in a group fade alike.
+            let together = Set(groupClips(of: clip, on: track).map(\.clip.id))
+            let isLinear = found.allSatisfy {
+                $0.seam.isContinuous || $0.seam.atStart != seam.atStart || !together.contains($0.clip.id)
+            }
+            if seam.atStart {
+                clip.setFadeInDuration(length)
+                if isLinear, clip.fadeInCurve == .auto { clip.fadeInCurve = .linear }
+            } else {
+                clip.setFadeOutDuration(length)
+                if isLinear, clip.fadeOutCurve == .auto { clip.fadeOutCurve = .linear }
             }
         }
     }
@@ -1646,8 +1656,10 @@ public final class ProjectState: ObservableObject {
     }
 
     public func selectClip(trackId: UUID, clipId: UUID) {
+        // In a group folder, the clips that go with it too.
+        let selected = tracks.first { $0.id == trackId }.map { groupClipIDs(of: clipId, on: $0) } ?? [:]
         for track in tracks {
-            track.selectedClipId = track.id == trackId ? clipId : nil
+            track.selectedClipIDs = selected[track.id].map { [$0] } ?? []
             track.selectedMIDIClipIDs = []
         }
         timeSelection = nil

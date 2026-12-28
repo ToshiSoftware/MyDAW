@@ -1,6 +1,6 @@
 # Group folders: development plan
 
-Written: 2026-12-28. Target version: V5.4. Status: approved 2026-12-28, stage 1 implemented
+Written: 2026-12-28. Target version: V5.4. Status: approved 2026-12-28, implemented up to stage 2
 
 Groups tracks recorded together with several microphones, such as drums, in a folder, so that takes, recording and editing are done on all of them at once. Related: `TAKES_PLAN_en.md`
 
@@ -33,19 +33,22 @@ Groups tracks recorded together with several microphones, such as drums, in a fo
 - A clip's partners are the clips on the group's other tracks, in the same row (the track itself, or the take with the same number), whose start and end times are the same (within 1 ms). Clips recorded together always are.
 - Selecting a clip shows its partners selected too, so what will change is visible beforehand.
 - A clip without partners (a file imported to one track, for example) is edited alone. Operations on a time range, or on several clips at the playhead, are applied to each track by time.
-- If clips are not aligned when the group is turned on, MyDAW says so (the group can still be made).
+- If clips do not start or end together when the group is turned on, MyDAW asks and then fills them with silence to make clips of the same length (decided by the user 2026-12-28).
+  - Clips that overlap in time form one set, which becomes as long as from its earliest start to its latest end. Several clips on one track become one. A track with no sound there gets a silent clip. A track without any clip stays empty.
+  - Sets that already match are left alone. New files are named `Align_track name_…`; the originals are not changed. One Undo brings the clips back (the group stays on).
+  - A single clip that is extended keeps its gain and mute as settings; its fades become part of the audio. When several are joined, gains, fades and overlaps become part of the audio and muted clips are left out.
 
 ### 1.4 How values are matched
 
 | Operation | Method |
 |---|---|
 | Fade length and curve | all get the same value |
-| Trim | all edges go to the same time; all stop where the first one reaches the end of its audio |
+| Trim | all edges move by the same time (original differences within 1 ms stay, so the phase does not change); all stop where the first one reaches the end of its audio |
 | Gain | all change by the same number of dB (differences are kept); a clip at -∞ stays there unless the operated clip started at -∞ too |
 | Normalize | all change by the same number of dB, bringing the loudest clip to 0 dBFS (the microphone balance is kept) |
 | Strip Silence | only parts silent on every track are removed, and all are cut at the same places |
 | Move | all move by the same time; up and down only between a track and its own takes, not to another track |
-| Paste | within the same group, each clip returns to its own track, in the current row (track or take) |
+| Paste | within the same group, each clip returns to its own track, in the current row (track or take); in another group they go to its tracks in order |
 
 ### 1.5 Takes
 
@@ -93,7 +96,7 @@ Groups tracks recorded together with several microphones, such as drums, in a fo
 | Stage | Content | To check | Status |
 |---|---|---|---|
 | 1 | Duplicating without takes, [G] button, condition, saving, moving tracks in and out | messages, reopening, saving in 5.3 | done |
-| 2 | Shared clip and range editing (no takes) | fades, trim, gain, move, paste, one Undo step, no change outside groups | not started |
+| 2 | Shared clip and range editing (no takes) | fades, trim, gain, move, paste, one Undo step, no change outside groups | done |
 | 3 | Take mode, add, delete, show / hide, R and S, recording | recording 8 tracks, punch-in, S during playback, equal clip lengths | not started |
 | 4 | Copy to Track | phase between microphones (no difference before and after), silent tracks, Undo | not started |
 | 5 | AI commands, manual, release notes, analysis documents, version 5.4 | shared operations from the AI | not started |
@@ -116,4 +119,7 @@ The Windows version is ported once the Mac version is settled.
 
 - 2026-12-28: design written. The user decided all four points of section 5 as proposed.
 - 2026-12-28: stage 1 implemented (build 5.3.20261228.1726). Model behaviour, saving and reopening, and reading and writing in 5.3 checked with a test program; the UI has not been checked. Until stages 2 and 3 are done, edits and take operations in a group are not shared yet. External control's `track.move` answers with an error saying why a track cannot go in.
-- 2026-12-28: stage 1 confirmed by the user.
+- 2026-12-28: stage 1 confirmed by the user. Committed (Update6 for V5.3).
+- 2026-12-28: stage 2 implemented (build 5.3.20261228.1750). Selection, ranges, fades, curves, gain, trim, moving, splitting, mute, layer order, duplicating, pasting, Normalize, Reverse, Strip Silence and Undo checked with a test program; mouse operation in the UI has not been checked. A take's range selection is widened to all tracks in stage 4; external control's `clip.*` and `range.*` follow in stage 5.
+- 2026-12-28: filling unaligned clips with silence added (build 5.3.20261228.1804). Checked with a test program: the sound is the same before and after, Undo, and nothing changes when a file is missing.
+- 2026-12-28: stage 2 confirmed by the user. Committed (Update7 for V5.3).

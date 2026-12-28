@@ -554,9 +554,9 @@
 "The tracks and their takes stay, but tracks with takes cannot be put in a group again." = "トラックとテイクはそのまま残りますが、テイクを含むトラックは再びグループにできません。";
 "“%@” cannot become a group." = "「%@」はグループにできません。";
 "These tracks have takes:\n%@\n\nA group is made from tracks without takes. “Duplicate Track Without Takes” in a track's right-click menu, or “Duplicate Folder Without Takes” in the folder's, makes such copies." = "次のトラックにテイクがあります。\n%@\n\nグループにできるのは、テイクを含まないトラックだけです。トラックの右クリックメニューの「テイクを除いてトラックを複製」か、フォルダの右クリックメニューの「テイクを除いてフォルダを複製」で、テイクを含まないコピーを作れます。";
-"The clips in “%@” are not aligned." = "「%@」の中のクリップの位置がそろっていません。";
-"Only clips that start and end at the same time on the tracks are edited together. The others are edited on their own." = "まとめて編集されるのは、開始と終了の時刻が同じクリップだけです。ほかのクリップは 1 つずつ編集します。";
-"Make Group" = "グループにする";
+"The clips in “%@” do not start and end together." = "「%@」の中に、開始または終了がそろっていないクリップがあります。";
+"They are filled with silence up to the length of the longest clip, so that every track has clips of the same length. The new clips are made as new files; the recordings are not changed. Undo brings the original clips back." = "最も長いクリップに合わせて無音で埋め、全トラックに同じ長さのクリップを作ります。クリップは新しいファイルとして作り、元の録音ファイルは変更しません。取り消しで元のクリップに戻せます。";
+"Align and Make Group" = "そろえてグループにする";
 "“%@” cannot be put in the group." = "「%@」はグループに入れられません。";
 "The track has takes. “Duplicate Track Without Takes” in its right-click menu makes a copy that can be put in." = "このトラックにはテイクがあります。右クリックメニューの「テイクを除いてトラックを複製」で作ったコピーなら入れられます。";
 "Stop playback or recording first." = "先に再生または録音を停止してください。";
@@ -565,3 +565,4 @@
 "Put “%@” in the group “%@”?" = "「%1$@」をグループ「%2$@」に入れますか？";
 "The track gets the same takes as the group's other tracks, empty. Its clips stay on the track. Take mode cannot be turned off again." = "グループのほかのトラックと同じ番号の、空のテイクが付きます。クリップはトラックに残ります。テイクモードは OFF に戻せません。";
 "Put In" = "グループに入れる";
+"The clips could not be aligned, so the group was not made." = "クリップをそろえられなかったため、グループにしませんでした。";

@@ -166,7 +166,8 @@ extension ProjectState {
     /// clip plays from the same file; anything else (gain, fades, overlaps,
     /// gaps) is written to a new file in `directory`.
     static func makeClip(
-        from take: AudioTrack, start: Double, end: Double, rate: Double, directory: URL, name: String
+        from take: AudioTrack, start: Double, end: Double, rate: Double, directory: URL, name: String,
+        prefix: String = "Copy_"
     ) throws -> AudioClip {
         // Playback leaves missing files out; a copy without them would not
         // be what the take holds.
@@ -189,7 +190,7 @@ extension ProjectState {
         } else {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             fileURL = RecordingFileName.nextURL(
-                in: directory, stem: "Copy_" + RecordingFileName.cleanTrackName(name))
+                in: directory, stem: prefix + RecordingFileName.cleanTrackName(name))
             do {
                 try plan.write(from: start, to: end, rate: rate, destination: fileURL)
             } catch {

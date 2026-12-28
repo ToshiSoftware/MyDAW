@@ -1039,9 +1039,8 @@ private struct AudioClipView: View {
     @State private var isRangeDragging = false
     /// The selection was already changed at mouse-down, so mouse-up leaves it.
     @State private var handledOnPress = false
-    @State private var resizeStartTime: Double?
-    @State private var resizeSourceStartTime: Double?
-    @State private var resizeDuration: Double?
+    /// A trim edge is being dragged.
+    @State private var isTrimming = false
     @State private var gainStartDB: Double?
     @State private var fadeInStartDuration: Double?
     @State private var fadeOutStartDuration: Double?
@@ -1552,64 +1551,42 @@ private struct AudioClipView: View {
         DragGesture(minimumDistance: 0)
             .onChanged { value in
                 if curveDragStartMidpoint == nil {
-                    projectState.beginClipEdit()
+                    projectState.beginClipHandleEdit(clip, on: track)
                     curveDragStartMidpoint = resolved.midpointGain
                     curveDragIsFadeIn = atStart
-                    projectState.selectClip(trackId: track.id, clipId: clip.id)
                 }
                 let start = curveDragStartMidpoint ?? resolved.midpointGain
                 let curve = FadeCurve.withMidpoint(start - Double(value.translation.height / max(20.0, height)))
-                if atStart {
-                    clip.fadeInCurve = curve
-                } else {
-                    clip.fadeOutCurve = curve
-                }
+                projectState.clipHandleEdit?.setCurve(atStart: atStart, curve)
             }
             .onEnded { _ in
                 curveDragStartMidpoint = nil
-                projectState.endClipEdit()
-                projectState.audioEngine.syncAfterClipEdit(
-                    projectState.tracks,
-                    fxChannels: projectState.fxChannels
-                )
+                projectState.endClipHandleEdit()
             }
     }
 
     private func resetCurve(atStart: Bool) {
-        projectState.beginClipEdit()
-        if atStart {
-            clip.fadeInCurve = .auto
-        } else {
-            clip.fadeOutCurve = .auto
-        }
-        projectState.endClipEdit()
-        projectState.audioEngine.syncAfterClipEdit(
-            projectState.tracks,
-            fxChannels: projectState.fxChannels
-        )
+        projectState.beginClipHandleEdit(clip, on: track)
+        projectState.clipHandleEdit?.setCurve(atStart: atStart, .auto)
+        projectState.endClipHandleEdit()
     }
 
     private var gainGesture: some Gesture {
         DragGesture(minimumDistance: 0)
             .onChanged { value in
                 if gainStartDB == nil {
-                    projectState.beginClipEdit()
+                    projectState.beginClipHandleEdit(clip, on: track)
                     gainStartDB = clip.gainDB
-                    projectState.selectClip(trackId: track.id, clipId: clip.id)
                 }
                 let sensitivity = 24.0 / 80.0
                 // From -∞ the drag starts at the lowest finite gain.
                 let start = gainStartDB ?? clip.gainDB
                 let base = start.isFinite ? start : AudioClip.silenceGainDB
-                clip.setGainDB(base - Double(value.translation.height) * sensitivity)
+                projectState.clipHandleEdit?.setGain(base - Double(value.translation.height) * sensitivity)
             }
             .onEnded { _ in
                 gainStartDB = nil
-                projectState.endClipEdit()
-                projectState.audioEngine.syncAfterClipEdit(
-                    projectState.tracks,
-                    fxChannels: projectState.fxChannels
-                )
+                projectState.endClipHandleEdit()
             }
     }
 
@@ -1617,24 +1594,19 @@ private struct AudioClipView: View {
         DragGesture(minimumDistance: 0, coordinateSpace: .named("timeline"))
             .onChanged { value in
                 if fadeInStartDuration == nil {
-                    projectState.beginClipEdit()
+                    projectState.beginClipHandleEdit(clip, on: track)
                     fadeInStartDuration = clip.fadeInDuration
-                    projectState.selectClip(trackId: track.id, clipId: clip.id)
                 }
                 let initial = fadeInStartDuration ?? clip.fadeInDuration
                 let duration = min(
                     clip.duration,
                     max(0.0, initial + Double(value.translation.width / projectState.pixelsPerSecond))
                 )
-                clip.setFadeInDuration(duration)
+                projectState.clipHandleEdit?.setFade(atStart: true, duration)
             }
             .onEnded { _ in
                 fadeInStartDuration = nil
-                projectState.endClipEdit()
-                projectState.audioEngine.syncAfterClipEdit(
-                    projectState.tracks,
-                    fxChannels: projectState.fxChannels
-                )
+                projectState.endClipHandleEdit()
             }
     }
 
@@ -1642,24 +1614,19 @@ private struct AudioClipView: View {
         DragGesture(minimumDistance: 0, coordinateSpace: .named("timeline"))
             .onChanged { value in
                 if fadeOutStartDuration == nil {
-                    projectState.beginClipEdit()
+                    projectState.beginClipHandleEdit(clip, on: track)
                     fadeOutStartDuration = clip.fadeOutDuration
-                    projectState.selectClip(trackId: track.id, clipId: clip.id)
                 }
                 let initial = fadeOutStartDuration ?? clip.fadeOutDuration
                 let duration = min(
                     clip.duration,
                     max(0.0, initial - Double(value.translation.width / projectState.pixelsPerSecond))
                 )
-                clip.setFadeOutDuration(duration)
+                projectState.clipHandleEdit?.setFade(atStart: false, duration)
             }
             .onEnded { _ in
                 fadeOutStartDuration = nil
-                projectState.endClipEdit()
-                projectState.audioEngine.syncAfterClipEdit(
-                    projectState.tracks,
-                    fxChannels: projectState.fxChannels
-                )
+                projectState.endClipHandleEdit()
             }
     }
 
@@ -1667,38 +1634,18 @@ private struct AudioClipView: View {
         DragGesture(coordinateSpace: .named("timeline"))
             .onChanged { value in
                 HandleCursor.resizeRight.nsCursor.set()
-                if resizeStartTime == nil {
-                    projectState.beginClipEdit()
-                    resizeStartTime = clip.startTime
-                    resizeSourceStartTime = clip.sourceStartTime
-                    resizeDuration = clip.duration
-                    projectState.selectClip(trackId: track.id, clipId: clip.id)
+                if !isTrimming {
+                    projectState.beginClipHandleEdit(clip, on: track)
+                    isTrimming = true
                 }
-                let pps = projectState.pixelsPerSecond
-                let initialStart = resizeStartTime ?? clip.startTime
-                let initialSource = resizeSourceStartTime ?? clip.sourceStartTime
-                let initialDuration = resizeDuration ?? clip.duration
-                let rawStartTime = max(0.0, Double(value.location.x / pps))
-                let snappedStartTime = projectState.snappedTimelineTime(rawStartTime)
-                let snappedDelta = min(
-                    initialDuration - 0.02,
-                    max(-initialSource, snappedStartTime - initialStart)
-                )
-                // From the clamped delta: past the file's first sample (or
-                // the minimum length) the edge stops instead of the clip moving.
-                clip.setTrim(
-                    startTime: initialStart + snappedDelta,
-                    sourceStartTime: initialSource + snappedDelta,
-                    duration: initialDuration - snappedDelta
-                )
+                // Past the file's first sample (or the minimum length) the
+                // edge stops instead of the clip moving.
+                let time = max(0.0, Double(value.location.x / projectState.pixelsPerSecond))
+                projectState.clipHandleEdit?.trimStart(to: projectState.snappedTimelineTime(time))
             }
             .onEnded { _ in
                 resetResizeState()
-                projectState.endClipEdit()
-                projectState.audioEngine.syncAfterClipEdit(
-                    projectState.tracks,
-                    fxChannels: projectState.fxChannels
-                )
+                projectState.endClipHandleEdit()
             }
     }
 
@@ -1706,32 +1653,16 @@ private struct AudioClipView: View {
         DragGesture(coordinateSpace: .named("timeline"))
             .onChanged { value in
                 HandleCursor.resizeLeft.nsCursor.set()
-                if resizeStartTime == nil {
-                    projectState.beginClipEdit()
-                    resizeStartTime = clip.startTime
-                    resizeSourceStartTime = clip.sourceStartTime
-                    resizeDuration = clip.duration
-                    projectState.selectClip(trackId: track.id, clipId: clip.id)
+                if !isTrimming {
+                    projectState.beginClipHandleEdit(clip, on: track)
+                    isTrimming = true
                 }
-                let initialSource = resizeSourceStartTime ?? clip.sourceStartTime
-                let maxDuration = max(0.02, clip.originalDuration - initialSource)
-                let initialStart = resizeStartTime ?? clip.startTime
-                let rawEndTime = max(0.0, Double(value.location.x / projectState.pixelsPerSecond))
-                let snappedEndTime = projectState.snappedTimelineTime(rawEndTime)
-                let newDuration = min(maxDuration, max(0.02, snappedEndTime - initialStart))
-                clip.setTrim(
-                    startTime: initialStart,
-                    sourceStartTime: initialSource,
-                    duration: newDuration
-                )
+                let time = max(0.0, Double(value.location.x / projectState.pixelsPerSecond))
+                projectState.clipHandleEdit?.trimEnd(to: projectState.snappedTimelineTime(time))
             }
             .onEnded { _ in
                 resetResizeState()
-                projectState.endClipEdit()
-                projectState.audioEngine.syncAfterClipEdit(
-                    projectState.tracks,
-                    fxChannels: projectState.fxChannels
-                )
+                projectState.endClipHandleEdit()
             }
     }
 
@@ -1752,9 +1683,7 @@ private struct AudioClipView: View {
     }
 
     private func resetResizeState() {
-        resizeStartTime = nil
-        resizeSourceStartTime = nil
-        resizeDuration = nil
+        isTrimming = false
         gainStartDB = nil
         fadeInStartDuration = nil
         fadeOutStartDuration = nil

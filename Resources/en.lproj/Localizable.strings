@@ -554,9 +554,9 @@
 "The tracks and their takes stay, but tracks with takes cannot be put in a group again." = "The tracks and their takes stay, but tracks with takes cannot be put in a group again.";
 "“%@” cannot become a group." = "“%@” cannot become a group.";
 "These tracks have takes:\n%@\n\nA group is made from tracks without takes. “Duplicate Track Without Takes” in a track's right-click menu, or “Duplicate Folder Without Takes” in the folder's, makes such copies." = "These tracks have takes:\n%@\n\nA group is made from tracks without takes. “Duplicate Track Without Takes” in a track's right-click menu, or “Duplicate Folder Without Takes” in the folder's, makes such copies.";
-"The clips in “%@” are not aligned." = "The clips in “%@” are not aligned.";
-"Only clips that start and end at the same time on the tracks are edited together. The others are edited on their own." = "Only clips that start and end at the same time on the tracks are edited together. The others are edited on their own.";
-"Make Group" = "Make Group";
+"The clips in “%@” do not start and end together." = "The clips in “%@” do not start and end together.";
+"They are filled with silence up to the length of the longest clip, so that every track has clips of the same length. The new clips are made as new files; the recordings are not changed. Undo brings the original clips back." = "They are filled with silence up to the length of the longest clip, so that every track has clips of the same length. The new clips are made as new files; the recordings are not changed. Undo brings the original clips back.";
+"Align and Make Group" = "Align and Make Group";
 "“%@” cannot be put in the group." = "“%@” cannot be put in the group.";
 "The track has takes. “Duplicate Track Without Takes” in its right-click menu makes a copy that can be put in." = "The track has takes. “Duplicate Track Without Takes” in its right-click menu makes a copy that can be put in.";
 "Stop playback or recording first." = "Stop playback or recording first.";
@@ -565,3 +565,4 @@
 "Put “%@” in the group “%@”?" = "Put “%@” in the group “%@”?";
 "The track gets the same takes as the group's other tracks, empty. Its clips stay on the track. Take mode cannot be turned off again." = "The track gets the same takes as the group's other tracks, empty. Its clips stay on the track. Take mode cannot be turned off again.";
 "Put In" = "Put In";
+"The clips could not be aligned, so the group was not made." = "The clips could not be aligned, so the group was not made.";

@@ -92,6 +92,19 @@ enum ClipAudioProcessing {
         return runs
     }
 
+    /// The parts two lists of ranges, each in order, have in common.
+    static func commonRanges(_ first: [Range<Double>], _ second: [Range<Double>]) -> [Range<Double>] {
+        var result: [Range<Double>] = []
+        var i = 0, j = 0
+        while i < first.count, j < second.count {
+            let lower = max(first[i].lowerBound, second[j].lowerBound)
+            let upper = min(first[i].upperBound, second[j].upperBound)
+            if upper > lower { result.append(lower..<upper) }
+            if first[i].upperBound < second[j].upperBound { i += 1 } else { j += 1 }
+        }
+        return result
+    }
+
     /// Writes the range reversed to a new 32-bit float WAV at `destination`.
     static func writeReversed(
         from url: URL,

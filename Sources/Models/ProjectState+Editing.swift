@@ -22,6 +22,8 @@ public struct ClipboardClip {
     let fadeInCurve: FadeCurve
     let fadeOutCurve: FadeCurve
     let sourceTakeNumber: Int?
+    /// Nil when it was not in a group folder.
+    let groupPlace: ClipboardGroupPlace?
     var timeOffset: Double
     var trackOffset: Int
 }
@@ -43,15 +45,21 @@ extension ProjectState {
             : !visibleTracks.isEmpty
     }
 
-    /// Adds the clip to the selection, or removes it if already selected.
+    /// Adds the clip (in a group folder with the clips that go with it) to the
+    /// selection, or removes it if already selected.
     public func toggleClipSelection(trackId: UUID, clipId: UUID) {
         guard let track = tracks.first(where: { $0.id == trackId }) else { return }
         timeSelection = nil
         clearAutomationSelection()
-        if track.selectedClipIDs.contains(clipId) {
-            track.selectedClipIDs.remove(clipId)
-        } else {
-            track.selectedClipIDs.insert(clipId)
+        let isSelected = track.selectedClipIDs.contains(clipId)
+        let together = groupClipIDs(of: clipId, on: track)
+        for track in tracks {
+            guard let id = together[track.id] else { continue }
+            if isSelected {
+                track.selectedClipIDs.remove(id)
+            } else {
+                track.selectedClipIDs.insert(id)
+            }
         }
         selectedTrackId = trackId
     }
@@ -149,7 +157,8 @@ extension ProjectState {
         marqueeRect = CGRect(origin: point, size: .zero)
     }
 
-    /// Selects every clip the rectangle between the two points touches, and
+    /// Selects every clip the rectangle between the two points touches (in a
+    /// group folder with the clips that go with it), and
     /// the automation dots in it, of one track only: the first one with dots,
     /// seen from where the drag began.
     public func updateMarquee(from start: CGPoint, to current: CGPoint) {
@@ -164,19 +173,24 @@ extension ProjectState {
         let endTime = Double(rect.maxX / pixelsPerSecond)
         var dots = automationSelection.marqueeBase
         let lanes: [AudioTrack] = current.y < start.y ? visibleTracks.reversed() : visibleTracks
+        var selectedByTrack = marqueeBaseSelection
         for track in lanes {
             let top = trackTopY(for: track.id)
             let bottom = top + TrackHeaderView.rowHeight(for: track, scale: trackHeightScale)
             dots = addingAutomationPoints(
                 automationPoints(of: track, in: rect.offsetBy(dx: 0, dy: -top), rowHeight: bottom - top),
                 of: track, to: dots)
-            var selected = marqueeBaseSelection[track.id] ?? []
             if rect.minY < bottom && rect.maxY > top {
                 for clip in track.clips
                     where clip.startTime < endTime && clip.startTime + clip.duration > startTime {
-                    selected.insert(clip.id)
+                    for (trackID, clipID) in groupClipIDs(of: clip.id, on: track) {
+                        selectedByTrack[trackID, default: []].insert(clipID)
+                    }
                 }
             }
+        }
+        for track in lanes {
+            let selected = selectedByTrack[track.id] ?? []
             if track.selectedClipIDs != selected {
                 track.selectedClipIDs = selected
             }
@@ -221,8 +235,10 @@ extension ProjectState {
         let anchorLane = lanes[anchor.trackIndex]
         let trackRange = min(anchor.trackIndex, index)...max(anchor.trackIndex, index)
         let selected = anchorLane.kind == .take ? [anchorLane] : lanes[trackRange].filter { $0.kind != .take }
+        // In a group folder the range covers every audio track of it.
+        let covered = anchorLane.kind == .take ? [anchorLane.id] : Set(selected.flatMap(groupLanes(of:)).map(\.id))
         timeSelection = end - start >= 0.01
-            ? TimeSelection(start: start, end: end, trackIDs: selected.map(\.id))
+            ? TimeSelection(start: start, end: end, trackIDs: tracks.map(\.id).filter(covered.contains))
             : nil
         // The dots in the range too: the way to select dots lying over clips.
         // Of one track only: the first one with dots, seen from where the
@@ -426,6 +442,7 @@ extension ProjectState {
                 fadeOutCurve: item.clip.fadeOutCurve,
                 sourceTakeNumber: lanes[item.trackIndex].kind == .take
                     ? lanes[item.trackIndex].takeNumber : item.clip.sourceTakeNumber,
+                groupPlace: groupPlace(of: lanes[item.trackIndex]),
                 timeOffset: item.clip.startTime - origin,
                 trackOffset: item.trackIndex - topIndex
             )
@@ -465,7 +482,9 @@ extension ProjectState {
     }
 
     /// Pastes at the playhead, with the copied block's top track landing on
-    /// the selected track. Tracks below the last one are folded onto it.
+    /// the selected track. Tracks below the last one are folded onto it. Clips
+    /// copied from a group folder go back to their own tracks in it, in the
+    /// selected row (see `groupPasteLanes`).
     public func paste() {
         guard !audioEngine.isRecording, canPaste else { return }
         if clipboard.isEmpty && midiClipboard.isEmpty {
@@ -477,8 +496,9 @@ extension ProjectState {
         let pasteTime = audioEngine.currentTime
         beginClipEdit()
         clearSelection()
-        for item in clipboard {
-            let track = lanes[min(lanes.count - 1, baseIndex + item.trackOffset)]
+        let groupLanes = groupPasteLanes(for: clipboard.map(\.groupPlace), base: lanes[baseIndex])
+        for (index, item) in clipboard.enumerated() {
+            let track = groupLanes[index] ?? lanes[min(lanes.count - 1, baseIndex + item.trackOffset)]
             // Audio clips land only on audio tracks.
             guard track.kind.holdsAudioClips else { continue }
             let startTime = pasteTime + item.timeOffset
@@ -607,9 +627,11 @@ extension ProjectState {
     /// more are selected (both halves are after a split).
     private func raisedOrders(trackId: UUID, clipId: UUID) -> [(track: AudioTrack, ids: [UUID])] {
         let targets = Set(menuTargets(trackId: trackId, clipId: clipId).map(\.clip.id))
+        // In a group folder the clips that go with the clicked one do the same.
+        let clicked = tracks.first { $0.id == trackId }.map { groupClipIDs(of: clipId, on: $0) } ?? [:]
         return tracks.compactMap { track in
             let ids = track.clips.map(\.id)
-            let raised = ClipLayering.raising(targets, primary: clipId, in: ids)
+            let raised = ClipLayering.raising(targets, primary: clicked[track.id] ?? clipId, in: ids)
             return raised == ids ? nil : (track, raised)
         }
     }
@@ -660,27 +682,54 @@ extension ProjectState {
     }
 
     /// Sets each clip's gain so its loudest sample reaches 0 dBFS (within the
-    /// ±24 dB clip gain range). The audio file is not changed.
+    /// clip gain range). The audio file is not changed. Clips that go together
+    /// in a group folder change by the same number of dB, the loudest of them
+    /// reaching 0 dBFS.
     public func normalizeClips(trackId: UUID, clipId: UUID) {
-        editMenuTargets(trackId: trackId, clipId: clipId) { clip in
+        guard !audioEngine.isRecording else { return }
+        selectForMenu(trackId: trackId, clipId: clipId)
+        let sets = groupedClips(menuTargets(trackId: trackId, clipId: clipId))
+        beginClipEdit()
+        for set in sets {
+            let clips = set.map(\.clip).filter { !$0.isFileMissing }
             do {
-                try normalizeGain(of: clip)
+                try normalizeGain(of: clips)
             } catch {
-                print("Failed to normalize \(clip.fileURL.lastPathComponent): \(error)")
+                print("Failed to normalize \(clips.map(\.fileURL.lastPathComponent)): \(error)")
             }
         }
+        endClipEdit()
+        audioEngine.syncAfterClipEdit(tracks, fxChannels: fxChannels)
     }
 
     /// Normalize for one clip (also used by external control).
     func normalizeGain(of clip: AudioClip) throws {
-        // Measure the whole recording, including parts hidden by trimming.
-        let peak = try ClipAudioProcessing.peakAmplitude(
-            of: clip.fileURL,
-            sourceStartTime: 0.0,
-            duration: max(clip.originalDuration, clip.sourceStartTime + clip.duration)
-        )
-        guard peak > 0 else { return }
-        clip.setGainDB(-20.0 * log10(Double(peak)))
+        try normalizeGain(of: [clip])
+    }
+
+    /// Normalize for clips that keep their balance. One at -∞ stays there,
+    /// unless they all are: then they count as 0 dB, as a clip alone does.
+    func normalizeGain(of clips: [AudioClip]) throws {
+        let peaks = try clips.map { clip in
+            // Measure the whole recording, including parts hidden by trimming.
+            Double(try ClipAudioProcessing.peakAmplitude(
+                of: clip.fileURL,
+                sourceStartTime: 0.0,
+                duration: max(clip.originalDuration, clip.sourceStartTime + clip.duration)
+            ))
+        }
+        let areAllSilenced = clips.allSatisfy { !$0.gainDB.isFinite }
+        let members = zip(clips, peaks).compactMap { clip, peak -> (clip: AudioClip, gainDB: Double, peak: Double)? in
+            if clip.gainDB.isFinite { return (clip, clip.gainDB, peak) }
+            return areAllSilenced ? (clip, 0, peak) : nil
+        }
+        guard let toFullScale = members.filter({ $0.peak > 0 }).map({ -20.0 * log10($0.peak) - $0.gainDB }).min(),
+              let highest = members.map(\.gainDB).max() else { return }
+        // The highest gain stops them all, or the balance would change.
+        let change = min(toFullScale, AudioClip.maximumGainDB - highest)
+        for member in members {
+            member.clip.setGainDB(member.gainDB + change)
+        }
     }
 
     /// Replaces each clip's audio with a reversed copy written next to the
@@ -729,28 +778,57 @@ extension ProjectState {
     /// in the parts of a stem the other DAW never recorded) of at least the
     /// chosen length: each clip is split around them, the silent pieces are
     /// dropped and the new edges get a short fade. The audio files are not
-    /// changed.
+    /// changed. Clips that go together in a group folder are cut alike, where
+    /// all of them are silent.
     public func stripSilenceClips(trackId: UUID, clipId: UUID) {
         guard !audioEngine.isRecording else { return }
         selectForMenu(trackId: trackId, clipId: clipId)
         let targets = menuTargets(trackId: trackId, clipId: clipId).filter { !$0.clip.isFileMissing }
         guard !targets.isEmpty, let settings = askStripSilenceSettings() else { return }
         beginClipEdit()
-        for (track, clip) in targets {
-            let silences: [Range<Double>]
+        for set in groupedClips(targets) {
+            stripSilence(set, settings)
+        }
+        endClipEdit()
+        audioEngine.syncAfterClipEdit(tracks, fxChannels: fxChannels)
+    }
+
+    typealias StripSilenceSettings = (thresholdDB: Double, minimumDuration: Double, fadeDuration: Double)
+
+    /// Strip Silence for one clip, or for clips of a group that go together.
+    func stripSilence(_ set: [(track: AudioTrack, clip: AudioClip)], _ settings: StripSilenceSettings) {
+        guard let length = set.first?.clip.duration else { return }
+        var common: [Range<Double>]?
+        for (_, clip) in set where !clip.isFileMissing {
             do {
-                silences = try ClipAudioProcessing.silenceRanges(
+                let found = try ClipAudioProcessing.silenceRanges(
                     of: clip.fileURL,
                     sourceStartTime: clip.sourceStartTime,
                     duration: clip.duration,
                     thresholdDB: settings.thresholdDB,
                     minimumDuration: settings.minimumDuration
                 )
+                guard set.count > 1 else {
+                    common = found
+                    break
+                }
+                // Ends that differ by less than the tolerance are one place.
+                let silences = found.map { range in
+                    range.upperBound >= clip.duration - Self.groupClipTolerance
+                        ? range.lowerBound..<max(range.lowerBound, length) : range
+                }
+                common = common.map { ClipAudioProcessing.commonRanges($0, silences) } ?? silences
             } catch {
                 print("Failed to strip silence from \(clip.fileURL.lastPathComponent): \(error)")
-                continue
+                return
             }
-            guard !silences.isEmpty else { continue }
+        }
+        // What two clips have in common may be shorter than the minimum.
+        let silences = (common ?? []).filter {
+            set.count == 1 || $0.upperBound - $0.lowerBound >= settings.minimumDuration - 1e-6
+        }
+        guard !silences.isEmpty else { return }
+        for (track, clip) in set {
             // The fades lie outside the detected sound, reaching into the
             // silence. Each silence is at least the minimum length, so at most
             // half of it on each side keeps neighbouring pieces apart.
@@ -764,10 +842,10 @@ extension ProjectState {
                 if silence.lowerBound > soundStart { soundRanges.append((soundStart, silence.lowerBound)) }
                 soundStart = silence.upperBound
             }
-            if soundStart < clip.duration { soundRanges.append((soundStart, clip.duration)) }
+            if soundStart < length { soundRanges.append((soundStart, length)) }
             let keptRanges = soundRanges.map { range in
                 (start: range.start > 0 ? clip.startTime + max(0, range.start - fade) : clip.startTime,
-                 end: range.end < clip.duration ? min(clipEnd, clip.startTime + range.end + fade) : clipEnd)
+                 end: range.end < length ? min(clipEnd, clip.startTime + range.end + fade) : clipEnd)
             }
             let pieces = keptRanges.compactMap { range -> AudioClip? in
                 guard let piece = clip.piece(from: range.start, to: range.end) else { return nil }
@@ -780,8 +858,6 @@ extension ProjectState {
             track.replaceClip(id: clip.id, with: pieces)
             track.selectedClipIDs.formUnion(pieces.map(\.id))
         }
-        endClipEdit()
-        audioEngine.syncAfterClipEdit(tracks, fxChannels: fxChannels)
     }
 
     private static let stripSilenceThresholdKey = "MyDAW.stripSilenceThresholdDB"
@@ -891,12 +967,18 @@ extension ProjectState {
         }
     }
 
-    /// True when every selected clip has a track `trackDelta` tracks away.
+    /// True when every selected clip has a track `trackDelta` tracks away. A
+    /// clip in a group folder stays on its track and that track's takes.
     func canMoveSelectedClips(trackDelta: Int) -> Bool {
         let lanes = visibleTracks
         return lanes.indices.allSatisfy { index in
-            lanes[index].selectedClipIDs.isEmpty
-                || (lanes.indices.contains(index + trackDelta) && lanes[index + trackDelta].kind.holdsAudioClips)
+            let lane = lanes[index]
+            guard !lane.selectedClipIDs.isEmpty else { return true }
+            guard lanes.indices.contains(index + trackDelta) else { return false }
+            let destination = lanes[index + trackDelta]
+            guard destination.kind.holdsAudioClips else { return false }
+            return groupFolder(of: lane) == nil
+                || (parentTrack(ofTake: lane) ?? lane) === (parentTrack(ofTake: destination) ?? destination)
         }
     }
 
