@@ -119,7 +119,6 @@
 "Input Monitoring (Off)" = "Input Monitoring (Off)";
 "R" = "R";
 "I" = "I";
-"In %lld" = "In %lld";
 "Resize track height" = "Resize track height";
 "Custom…" = "Custom…";
 "Default Audio Interface" = "Default Audio Interface";
@@ -607,3 +606,6 @@
 "Recordings not used by any clip (in the Recordings folder; they can be imported):" = "Recordings not used by any clip (in the Recordings folder; they can be imported):";
 "and %lld more" = "and %lld more";
 "Show Crash Report in Finder" = "Show Crash Report in Finder";
+"Recording could not start: the audio device does not have the inputs set for these tracks. Choose their inputs again.\n\n%@" = "Recording could not start: the audio device does not have the inputs set for these tracks. Choose their inputs again.\n\n%@";
+"Input channel" = "Input channel";
+"The audio device does not have this input. Choose another one to record." = "The audio device does not have this input. Choose another one to record.";

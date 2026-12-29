@@ -96,6 +96,7 @@ enum StateSerializer {
         if track.kind == .audio {
             entry["channels"] = track.channelMode == .mono ? "mono" : "stereo"
             entry["input"] = track.inputChannelIndex + 1
+            if !state.audioEngine.hasInput(for: track) { entry["inputMissing"] = true }
             entry["recordArmed"] = track.isRecordArmed
             entry["inputMonitor"] = track.isInputMonitoring
             entry["clips"] = track.clips.count

@@ -75,7 +75,7 @@
 75,トラックヘッダー,Input Monitoring (Off),インプットモニター（オフ）,Input Monitoring (Off),インプットモニター（オフ）,,Sources/Views/TrackHeaderView.swift
 76,トラックヘッダー,R,R,R,R,記号・略語（通常は変更不要）,Sources/Views/TrackHeaderView.swift
 77,トラックヘッダー,I,I,I,I,記号・略語（通常は変更不要）,Sources/Views/TrackHeaderView.swift
-78,トラックヘッダー,In %lld,入力 %lld,In %lld,入力 %lld,%lld・%u は数値、%@ は文字列が入ります。数と順番は変えないでください,Sources/Views/TrackHeaderView.swift
+78,トラックヘッダー,In %lld,入力 %lld,In %lld,入力 %lld,V5.5 で使わなくなりました,Sources/Views/TrackHeaderView.swift
 79,トラックヘッダー,Resize track height,トラックの高さを変更,Resize track height,トラックの高さを変更,,Sources/Views/TrackHeaderView.swift
 80,トラックヘッダー,Custom…,カスタム…,Custom…,カスタム…,,Sources/Views/TrackHeaderView.swift
 81,入力チャンネル・機器の名前,Default Audio Interface,既定のオーディオインターフェース,Default Audio Interface,既定のオーディオインターフェース,,Sources/Audio/AudioDeviceManager.swift
@@ -588,3 +588,6 @@ Your version: %@","最新のバージョン: %@
 597,異常終了の報告,Recordings not used by any clip (in the Recordings folder; they can be imported):,どのクリップにも使われていない録音ファイル（Recordings フォルダにあり、読み込めます）：,Recordings not used by any clip (in the Recordings folder; they can be imported):,どのクリップにも使われていない録音ファイル（Recordings フォルダにあり、読み込めます）：,V5.5,Sources/Models/SessionRecord.swift
 598,異常終了の報告,and %lld more,ほか %lld 個,and %lld more,ほか %lld 個,V5.5,Sources/Models/SessionRecord.swift
 599,異常終了の報告,Show Crash Report in Finder,クラッシュレポートを Finder で表示,Show Crash Report in Finder,クラッシュレポートを Finder で表示,V5.5,Sources/Models/SessionRecord.swift
+600,録音できないときのメッセージ,Recording could not start: the audio device does not have the inputs set for these tracks. Choose their inputs again.\n\n%@,録音を始められませんでした。次のトラックに設定されている入力が、オーディオ機器にありません。入力を選び直してください。\n\n%@,Recording could not start: the audio device does not have the inputs set for these tracks. Choose their inputs again.\n\n%@,録音を始められませんでした。次のトラックに設定されている入力が、オーディオ機器にありません。入力を選び直してください。\n\n%@,V5.5,Sources/Models/ProjectState.swift
+601,トラックヘッダの入力チャンネルの説明,Input channel,入力チャンネル,Input channel,入力チャンネル,V5.5,Sources/Views/TrackHeaderView.swift
+602,トラックヘッダの入力チャンネルの説明（機器にない入力）,The audio device does not have this input. Choose another one to record.,オーディオ機器にこの入力がありません。録音するには、入力を選び直してください。,The audio device does not have this input. Choose another one to record.,オーディオ機器にこの入力がありません。録音するには、入力を選び直してください。,V5.5,Sources/Views/TrackHeaderView.swift

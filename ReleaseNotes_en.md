@@ -13,6 +13,8 @@ Release dates before 4.0 are estimated from the development records.
 - Opening a file in the `autosave` folder opens the original project as it was at that time, to go back to an earlier state.
 - After MyDAW ended abnormally, the Mac's input and output devices and sample rate stayed changed. Launching MyDAW again and quitting it now puts them back.
 - The settings window is now wide instead of tall, so that all of it fits on small screens.
+- With an audio device that has more than 8 inputs, the input meters of tracks set to input 9 or higher did not move while armed for recording. They do now.
+- When the audio device did not have the input a track was set to (a project made with a larger interface, for example), MyDAW recorded input 1 without saying so. Such an input is now shown in red with a warning mark, and recording does not start but tells you which tracks need another input. The setting is kept, so it works again with the original device.
 
 ## Changes in 5.4 (Latest)
 

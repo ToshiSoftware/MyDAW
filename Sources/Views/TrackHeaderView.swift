@@ -306,30 +306,8 @@ public struct TrackHeaderView: View {
                     if track.kind == .instrument {
                         InstrumentSelector(track: track, projectState: projectState)
                     } else {
-                    // Input Channel Selector Menu
-                    let channelOptions = projectState.deviceManager.channels(for: track.channelMode)
-                    Menu {
-                        ForEach(channelOptions) { opt in
-                            Button(opt.name) {
-                                projectState.setInputRouting(for: track, inputChannelIndex: opt.channelOffset)
-                            }
-                        }
-                    } label: {
-                        let selectedName = channelOptions.first(where: { $0.channelOffset == track.inputChannelIndex })?.name ?? String(localized: "In \(track.inputChannelIndex + 1)")
-                        HStack(spacing: 2) {
-                            Image(systemName: "mic.fill")
-                                .font(.system(size: 8))
-                            Text(selectedName)
-                                .font(.system(size: 9, weight: .medium))
-                        }
-                        .foregroundColor(track.isRecordArmed ? .orange : .white.opacity(0.7))
-                        .padding(.horizontal, 4)
-                        .padding(.vertical, 2)
-                        .background(Color.white.opacity(0.08))
-                        .cornerRadius(3)
-                    }
-                    .menuStyle(BorderlessButtonMenuStyle())
-                    .disabled(isRecordLocked && track.isRecordArmed)
+                    InputChannelSelector(track: track, projectState: projectState)
+                        .disabled(isRecordLocked && track.isRecordArmed)
                     }
                 }
 
@@ -396,6 +374,60 @@ public struct TrackHeaderView: View {
 }
 
 
+
+/// The input channel menu of an audio track. An input the audio device does
+/// not have is shown in red with a warning mark.
+private struct InputChannelSelector: View {
+    @ObservedObject var track: AudioTrack
+    @ObservedObject var projectState: ProjectState
+
+    var body: some View {
+        if projectState.audioEngine.hasInput(for: track) {
+            Menu {
+                choices
+            } label: {
+                HStack(spacing: 2) {
+                    Image(systemName: "mic.fill")
+                        .font(.system(size: 8))
+                    Text(projectState.inputName(for: track))
+                        .font(.system(size: 9, weight: .medium))
+                }
+            }
+            .menuStyle(BorderlessButtonMenuStyle())
+            .trackRowHelp("Input channel")
+        } else {
+            // The borderless menu style ignores the label's colors.
+            Menu {
+                choices
+            } label: {
+                HStack(spacing: 3) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.system(size: 9))
+                    Text(projectState.inputName(for: track))
+                        .font(.system(size: 9, weight: .bold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 7, weight: .bold))
+                }
+                .foregroundColor(Color(red: 1.0, green: 0.35, blue: 0.3))
+                .contentShape(Rectangle())
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .trackRowHelp("The audio device does not have this input. Choose another one to record.")
+        }
+    }
+
+    private var choices: some View {
+        ForEach(projectState.deviceManager.channels(for: track.channelMode)) { option in
+            Button(option.name) {
+                projectState.setInputRouting(for: track, inputChannelIndex: option.channelOffset)
+            }
+        }
+    }
+}
 
 /// Face of a header's M or S button: lit in its colour when on, and lit grey
 /// while the track's folder holds it on (when it cannot be pressed).

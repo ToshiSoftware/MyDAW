@@ -163,6 +163,14 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
     public var masterStereoPeak: StereoPeak { masterMeter.outputPeak }
     @Published public var recordingsDirectory: URL
     @Published public var inputHardwareChannels: Int = 2
+
+    /// Whether the device in use has the input channels `track` is set to. A
+    /// stereo track on input 1 of a one-channel device takes it on both sides.
+    public func hasInput(for track: AudioTrack) -> Bool {
+        let first = track.inputChannelIndex
+        let last = track.channelMode == .stereo && first > 0 ? first + 1 : first
+        return first >= 0 && last < inputHardwareChannels
+    }
     @Published public var isAudioInputActive: Bool = false
     @Published public var inputBufferFrameSize: Int = 1024
     @Published public private(set) var estimatedRecordingLatencyMs: Double = 0.0
@@ -483,6 +491,8 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
     public enum RecordingStartProblem {
         case noInput
         case cannotCreateFile(String)
+        /// Armed tracks set to inputs the device does not have.
+        case missingInputs([AudioTrack])
     }
     public var onRecordingStartFailed: (@MainActor (RecordingStartProblem) -> Void)?
     /// Called once when the sound being recorded cannot be written to disk;
@@ -567,7 +577,8 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
 
     // Realtime channel peak levels written by audio thread, read by 60Hz UI timer
     private let peakLock = NSLock()
-    private var rawChannelPeaks: [Float] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    /// One per input channel; grows with the input device.
+    private var rawChannelPeaks: [Float] = []
     private var masterOutputPeak: StereoPeak = .zero
     /// Fed by the master meter tap while a master export runs (under
     /// peakLock). A node takes only one tap, and tapping a master plug-in
@@ -1849,7 +1860,7 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
         tunerFeed.process(buffer)
 
         // 1. Compute peak level for each hardware channel
-        var currentBufferPeaks = [Float](repeating: 0.0, count: max(hwChannels, 8))
+        var currentBufferPeaks = [Float](repeating: 0.0, count: hwChannels)
         for ch in 0..<hwChannels {
             let samples = channelData[ch]
             var peak: Float = 0.0
@@ -1862,7 +1873,10 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
 
         // Store peaks for UI meter timer
         peakLock.lock()
-        for ch in 0..<min(hwChannels, rawChannelPeaks.count) {
+        if rawChannelPeaks.count < hwChannels {
+            rawChannelPeaks += [Float](repeating: 0.0, count: hwChannels - rawChannelPeaks.count)
+        }
+        for ch in 0..<hwChannels {
             rawChannelPeaks[ch] = max(rawChannelPeaks[ch], currentBufferPeaks[ch])
         }
         peakLock.unlock()
@@ -5021,6 +5035,15 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
                 fxChannels: fxChannels,
                 recordArmedTracks: recordArmedTracks
             )
+            return
+        }
+
+        // A project made with a larger interface keeps its inputs. Recording
+        // another input in their place would go unnoticed.
+        let tracksWithoutInput = armedTracks.filter { !hasInput(for: $0) }
+        if inputCaptureFormat != nil, !tracksWithoutInput.isEmpty {
+            isStartingPlayback = false
+            onRecordingStartFailed?(.missingInputs(tracksWithoutInput))
             return
         }
 

@@ -621,6 +621,13 @@ public final class ProjectState: ObservableObject {
                 message = String(localized: "Recording could not start: the audio device has no input. Choose a device with an input in the settings.")
             case .cannotCreateFile(let reason):
                 message = String(localized: "Recording could not start: no file could be made in the Recordings folder.\n\n\(self.audioEngine.recordingsDirectory.path + "\n" + reason)")
+            case .missingInputs(let tracks):
+                let shown = 10
+                var lines = tracks.prefix(shown).map { "\($0.name): \(self.inputName(for: $0))" }
+                if tracks.count > shown {
+                    lines.append(String(localized: "and \(tracks.count - shown) more"))
+                }
+                message = String(localized: "Recording could not start: the audio device does not have the inputs set for these tracks. Choose their inputs again.\n\n\(lines.joined(separator: "\n"))")
             }
             if let handler = self.recordingStartFailureHandler {
                 handler(message)
@@ -1653,6 +1660,14 @@ public final class ProjectState: ObservableObject {
         let isArmed = !track.isRecordArmed
         groupLanes(of: track).forEach { $0.isRecordArmed = isArmed }
         audioEngine.syncTracks(tracks, fxChannels: fxChannels)
+    }
+
+    /// The input a track is set to, whether the device has it or not.
+    func inputName(for track: AudioTrack) -> String {
+        let first = track.inputChannelIndex + 1
+        return track.channelMode == .stereo
+            ? String(localized: "Input \(first)-\(first + 1)")
+            : String(localized: "Input \(first)")
     }
 
     /// Changing a track's channel mode leaves its files untouched: a mono
