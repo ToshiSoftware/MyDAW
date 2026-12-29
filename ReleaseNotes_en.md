@@ -6,6 +6,14 @@ Download: [Releases](https://github.com/ToshiSoftware/MyDAW/releases) (`MyDAW.zi
 
 Release dates before 4.0 are estimated from the development records.
 
+## Changes in 5.5 (not released yet)
+
+- Added **autosave**. While a project is open, its project file is saved at a set interval in the `autosave` folder. The interval (1–60 minutes, 5 at first) and the number of files kept (5–99, 20 at first) can be changed in the settings. Nothing is saved during playback and recording; MyDAW saves after you stop. Your own project file does not change.
+- When MyDAW did not quit normally, the next launch reports it and can **restore** the project from the last autosave, or open it as you last saved it.
+- Opening a file in the `autosave` folder opens the original project as it was at that time, to go back to an earlier state.
+- After MyDAW ended abnormally, the Mac's input and output devices and sample rate stayed changed. Launching MyDAW again and quitting it now puts them back.
+- The settings window is now wide instead of tall, so that all of it fits on small screens.
+
 ## Changes in 5.4 (Latest)
 
 Released: 2026-12-28

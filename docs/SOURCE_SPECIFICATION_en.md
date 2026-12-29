@@ -1,6 +1,6 @@
-# MyDAW Source Code Specification (v5.4)
+# MyDAW Source Code Specification (v5.5)
 
-> Version covered: **5.4** (as of 2026-12-28) / Japanese edition: [SOURCE_SPECIFICATION_jp.md](SOURCE_SPECIFICATION_jp.md)
+> Version covered: **5.5** (as of 2026-12-29) / Japanese edition: [SOURCE_SPECIFICATION_jp.md](SOURCE_SPECIFICATION_jp.md)
 > System structure, signal paths and design decisions: [PROJECT_ANALYSIS_en.md](PROJECT_ANALYSIS_en.md)
 
 For every file under `Sources/` and `VST3Host/` (except the built-in effects in `Sources/BuiltIn`, which are copied from MyPlugIn and only summarised in section 3), this document describes responsibilities, types, the contracts of the main properties and methods, threading assumptions and side effects. Private methods are listed only where they are needed to follow the processing flow.
@@ -36,7 +36,7 @@ For every file under `Sources/` and `VST3Host/` (except the built-in effects in 
 #### `MyDAWApplicationDelegate: NSApplicationDelegate`
 - Keeps the app running when the last window closes.
 - **`applicationShouldTerminate`**: calls `confirmQuit` (`ProjectState.confirmQuit()`); returns `.terminateCancel` when the user cancels or saving fails. Every quit path goes through it (the Quit menu, ⌘Q, closing the window); `relaunch()` has already asked, so it skips the question.
-- **`applicationWillTerminate`**: calls `shutdownAudioEngine`, which runs `AudioEngineManager.shutdown()` (required to release VST3 modules correctly and to restore the macOS default input/output devices).
+- **`applicationWillTerminate`**: first deletes the record used to detect an abnormal end (`endSession`, V5.5), then calls `shutdownAudioEngine`, which runs `AudioEngineManager.shutdown()` (required to release VST3 modules correctly and to restore the macOS default input/output devices).
 
 ---
 
@@ -133,7 +133,7 @@ L/R peak values. `init(buffer:)` computes each channel's maximum absolute sample
 ### `ProjectDocument.swift` (`.mydaw` JSON)
 | Type | Main contents |
 | --- | --- |
-| `ProjectDocument` | `version` (currently 5), zoom, scroll, playhead, BPM, metronome, master volume, display scales, tracks, folders (`folders`, v2.1), FX, master plug-ins, plug-in states, punch range, song range, master export settings (file name, format, folder), sample rate |
+| `ProjectDocument` | `version` (currently 5), zoom, scroll, playhead, BPM, metronome, master volume, display scales, tracks, folders (`folders`, v2.1), FX, master plug-ins, plug-in states, punch range, song range, master export settings (file name, format, folder), sample rate, and in autosaves only `autosaveOf` (V5.5) |
 | `TrackDocument` | Name, channels, input, R/M/S, **I (`isInputMonitoring`)**, volume, pan, height, colour, folder (`folderID`, v2.1), clips, plug-ins, sends |
 | `TrackFolderDocument` | A folder's ID, name, colour, open state (`isOpen`), M / S and `position`, its index among all rows of tracks and folders. `makeFolder()` turns it back into a `TrackFolder`; loading inserts folders into the track list in increasing position |
 | `ClipDocument` | ID, start, source offset, duration, original duration, gain, mute, fades, fade curves (`fadeInCurve` / `fadeOutCurve`, `.auto` if unreadable), file path (relative to the project) |
@@ -178,6 +178,17 @@ The master export format (Codable, saved in `ProjectDocument.masterExportSetting
 ### `RecentProjects.swift` (new in v1.8)
 - **`RecentProject: Codable, Identifiable`**: `path` (the `.mydaw` file, standardised; also the `id`), `lastSavedAt`; derived `url`, `name` (file name without extension), `exists`.
 - **`RecentProjects: ObservableObject`** (`shared`): `entries`, most recent first, at most `maxCount` (50), stored as JSON in UserDefaults under `MyDAW.recentProjects`. `noteSaved(_:)` moves the project to the top with the current time; `noteOpened(_:)` moves it to the top with the file's modification date (the last save); `remove(_:)` drops one entry. Entries whose file is missing are kept (a Google Drive folder may be offline) and shown greyed out.
+
+### `Autosave.swift` (new in V5.5)
+- **`AutosaveSettings`**: `intervalMinutes` (1–60, default 5) and `fileCount` (5–99, default 20), in UserDefaults as `MyDAW.autosaveIntervalMinutes` and `MyDAW.autosaveFileCount`. Values out of range become the nearest limit.
+- **`AutosaveFiles`**: `write(_:projectName:in:date:keeping:)` writes first, then deletes the oldest. `files(projectName:in:)` returns only names of exactly this form, oldest first. `source(of:)` gives the original project's URL and the time of an autosave. Names are cut to 200 bytes; `autosaveOf` holds the whole one. If the project folder is gone, it fails rather than making it.
+- **`AutosaveController`** (@MainActor): `saveIfDue()`, `projectSaved(_:isNewlyOpened:)`. A failure is shown once until a save works again.
+
+### `SessionRecord.swift` (new in V5.5)
+- **`SessionRecord`**: process ID and start time, project path, time of opening, `activity` (`opening` / `stopped` / `playing` / `recording`), `recoveredFrom`.
+- **`SessionLog`** (@MainActor): `begin`, `setActivity`, `setProject`, `end`, `abandonedRecord()`, `removeAbandoned()`. `opening` lasts until 5 seconds after the plug-ins have loaded (`ProjectState.updateSessionActivity`).
+- **`RecoveryPlan`**: decides from the record and the files which autosave to use, the time of the manual save, unused recordings, the crash report and the default button.
+- **`RecoveryReport`**: builds the report's `NSAlert`. It is a sheet, and MyDAW can quit while it is shown (`preventsApplicationTerminationWhenModal = false`); unanswered, it comes again at the next launch.
 
 ### `AppLanguage.swift` (new in v1.6)
 The GUI language (`english = "en"` / `japanese = "ja"`). `displayName` is written in the language itself (English / 日本語). `current` is the language the running app loaded (`Bundle.main.preferredLocalizations`). `select(_:)` stores it as the app's `AppleLanguages` default, used from the next launch. Unset, the macOS preferred languages decide (English if neither matches).
@@ -507,6 +518,9 @@ A copy of `../MyPlugIn/Sources` made by `scripts/sync-myplugin.sh` (Swift files 
 ### `AudioDeviceManager.swift`
 Reads and sets input/output devices, input channels (mono/stereo choices), sample rate and buffer size through the Core Audio HAL. Selected devices are stored by UID in UserDefaults. The buffer size is a per-process request that ends with the process, so `setBufferFrameSize` saves it in UserDefaults (`MyDAW.bufferFrameSize`) when it succeeds, and `restoreSavedBufferFrameSize()` sets it again when `ProjectState` is created. The engine is actually pointed at them by `AudioEngineManager.bindIODevice` (switching the macOS defaults).
 
+### `DeviceSettingsRecord.swift` (new in V5.5)
+Records the default input and output devices (by UID) and sample rates MyDAW replaced, each as an original and a changed value. `AudioEngineManager` calls `write` just before a change and `removeOwn` when the settings are back or a relaunched MyDAW has taken them over. At launch `adoptSettingsLeftByAbnormalEnd()` takes over the originals from a record left behind. `Change.original(ifStill:)` returns the original only while the present value is still the changed one.
+
 ### `AudioDiskWriter.swift`
 Copies recording buffers and writes them to 24-bit WAV on a serial queue. File names (`RecordingFileName`): `<track name>_<take number>.wav`, e.g. `Bass_001.wav`. The name keeps letters of any script (NFC), turns whitespace and `_` runs into one `_`, drops other symbols, and is cut at 40 characters (`Track` if empty). The take number is one past the highest used in Recordings and Recordings/Unused. The file is created in `init`, so same-named tracks recording together get consecutive numbers. Reversed clips use the stem `Reverse_<track name>` and imports `Import` (`Import_001.wav`). (Before v1.8: `Rec_<track>_<6-char ID>_<ch>ch_<rate>_24bit_<timestamp>.wav`, `Import_<name>_<8 hex>.wav`, `Reverse_<file>_<8 hex>.wav`.) `finalize()` completes the file and returns its URL.
 
@@ -646,7 +660,7 @@ CMake (`VST3Host/CMakeLists.txt`) builds the static library `MyDAWVST3Bridge`, w
 3. Tracks whose chain signature changed are rebuilt: provisional tail connection → `installAudioUnits` creates the AU / `VST3AudioUnit` asynchronously → engine stopped → `connectReformatting` connects → next plug-in → `connectTrackChainTail` at the end.
 
 ### 6.2 Save / load
-1. `saveProject` → `ProjectDocument` (plug-in states via `capturePluginStates`) → JSON write.
+1. `saveProject` → `ProjectDocument` (`makeProjectDocument`, shared with autosave; plug-in states via `capturePluginStates`) → JSON write.
 2. `loadProject(from:)` → DTOs restored → `AudioClip.loadMetadata` → `setSavedPluginStates` → `syncTracks` rebuilds the graph (AU state restored asynchronously, VST3 state when the instance is created).
 
 ### 6.3 Quit

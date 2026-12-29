@@ -1,6 +1,6 @@
-# MyDAW ソースコード仕様書（v5.4）
+# MyDAW ソースコード仕様書（v5.5）
 
-> 対象バージョン: **5.4**（2026-12-28 時点）／ 英語版: [SOURCE_SPECIFICATION_en.md](SOURCE_SPECIFICATION_en.md)
+> 対象バージョン: **5.5**（2026-12-29 時点）／ 英語版: [SOURCE_SPECIFICATION_en.md](SOURCE_SPECIFICATION_en.md)
 > システム全体の構成・信号経路・設計判断: [PROJECT_ANALYSIS_jp.md](PROJECT_ANALYSIS_jp.md)
 
 本書は `Sources/` と `VST3Host/` の各ファイル（MyPlugIn からコピーした `Sources/BuiltIn` の内蔵エフェクトは 3 章で概要のみ）について、責務、型、主要なプロパティとメソッドの契約、スレッド上の前提、副作用を記載します。private なメソッドは、処理の流れを理解するのに必要なものだけを掲載します。
@@ -36,7 +36,7 @@
 #### `MyDAWApplicationDelegate: NSApplicationDelegate`
 - 最後のウィンドウを閉じてもアプリを終了しない。
 - **`applicationShouldTerminate`**: `confirmQuit`（`ProjectState.confirmQuit()`）を呼び、キャンセルまたは保存失敗なら `.terminateCancel` を返す。終了メニュー・⌘Q・ウィンドウを閉じる操作のすべてがここを通る（`relaunch()` は確認済みのためスキップ）。
-- **`applicationWillTerminate`**: `shutdownAudioEngine` を呼び、`AudioEngineManager.shutdown()` を実行する（VST3 モジュールの正しい解放と、macOS 既定入出力デバイスの復元に必須）。
+- **`applicationWillTerminate`**: まず `endSession` で異常終了の検知用の記録を消し（V5.5）、`shutdownAudioEngine` を呼び、`AudioEngineManager.shutdown()` を実行する（VST3 モジュールの正しい解放と、macOS 既定入出力デバイスの復元に必須）。
 
 ---
 
@@ -133,7 +133,7 @@ L/R のピーク値。`init(buffer:)` は PCM バッファから各チャンネ�
 ### `ProjectDocument.swift`（`.mydaw` JSON）
 | 型 | 主な内容 |
 | --- | --- |
-| `ProjectDocument` | `version`（現行 5）、ズーム、スクロール、プレイヘッド、BPM、メトロノーム、マスター音量、表示倍率、トラック、フォルダ（`folders`、v2.1）、FX、マスタープラグイン、プラグイン状態、パンチ範囲、曲の範囲、マスター書き出しの設定（ファイル名・形式・保存先）、サンプルレート |
+| `ProjectDocument` | `version`（現行 5）、ズーム、スクロール、プレイヘッド、BPM、メトロノーム、マスター音量、表示倍率、トラック、フォルダ（`folders`、v2.1）、FX、マスタープラグイン、プラグイン状態、パンチ範囲、曲の範囲、マスター書き出しの設定（ファイル名・形式・保存先）、サンプルレート、自動保存だけが持つ `autosaveOf`（V5.5） |
 | `TrackDocument` | 名前、チャンネル、入力、R/M/S、**I（`isInputMonitoring`）**、音量、パン、高さ、色、所属フォルダ（`folderID`、v2.1）、クリップ、プラグイン、Send |
 | `TrackFolderDocument` | フォルダの ID・名前・色・開閉（`isOpen`）・M／S と、トラックとフォルダを合わせた行の中の位置 `position`。`makeFolder()` で `TrackFolder` に戻す。読み込みでは位置の小さい順にトラック列へ差し込む |
 | `ClipDocument` | ID、開始位置、ソース位置、長さ、元の長さ、ゲイン、ミュート、フェード、フェードカーブ（`fadeInCurve`／`fadeOutCurve`、読めない場合は `.auto`）、ファイルパス（プロジェクトからの相対） |
@@ -178,6 +178,17 @@ L/R のピーク値。`init(buffer:)` は PCM バッファから各チャンネ�
 ### `RecentProjects.swift`（v1.8 新規）
 - **`RecentProject: Codable, Identifiable`**: `path`（`.mydaw` ファイルのパス。正規化済みで `id` を兼ねる）、`lastSavedAt`。派生値 `url`、`name`（拡張子を除いたファイル名）、`exists`。
 - **`RecentProjects: ObservableObject`**（`shared`）: `entries` は新しい順で最大 `maxCount`（50）件。UserDefaults のキー `MyDAW.recentProjects` に JSON で保存。`noteSaved(_:)` は現在時刻で先頭へ、`noteOpened(_:)` はファイルの更新日時（＝最終保存）で先頭へ移動。`remove(_:)` で 1 件削除。ファイルが見つからない項目も残す（Google Drive がオフラインの場合があるため）。表示は灰色。
+
+### `Autosave.swift`（V5.5 新規）
+- **`AutosaveSettings`**: `intervalMinutes`（1〜60、初期値 5）、`fileCount`（5〜99、初期値 20）。UserDefaults の `MyDAW.autosaveIntervalMinutes`、`MyDAW.autosaveFileCount`。範囲外は端の値にする。
+- **`AutosaveFiles`**: `write(_:projectName:in:date:keeping:)` は書き込んでから古いものを消す。`files(projectName:in:)` は名前の形式が完全に一致するものだけを古い順に返す。`source(of:)` は自動保存のファイルから元のプロジェクトの URL と日時を求める。名前は 200 バイトまでに縮め、全体は `autosaveOf` に持つ。プロジェクトフォルダーがなくなっていれば作らずに失敗する。
+- **`AutosaveController`**（@MainActor）: `saveIfDue()`、`projectSaved(_:isNewlyOpened:)`。失敗は、次に成功するまで一度だけ知らせる。
+
+### `SessionRecord.swift`（V5.5 新規）
+- **`SessionRecord`**: プロセス ID と開始時刻、プロジェクトのパス、開いた日時、`activity`（`opening`／`stopped`／`playing`／`recording`）、`recoveredFrom`。
+- **`SessionLog`**（@MainActor）: `begin`、`setActivity`、`setProject`、`end`、`abandonedRecord()`、`removeAbandoned()`。`opening` は、プラグインの読み込みが終わって 5 秒後まで続く（`ProjectState.updateSessionActivity`）。
+- **`RecoveryPlan`**: 記録とファイルから、使う自動保存、手動保存の日時、使われていない録音、クラッシュレポート、標準のボタンを決める。
+- **`RecoveryReport`**: 報告の `NSAlert` を作る。シートで表示し、表示中も終了できる（`preventsApplicationTerminationWhenModal = false`）。答えずに終了すると、次の起動でまた表示する。
 
 ### `AppLanguage.swift`（v1.6 新規）
 GUI 言語（`english = "en"`／`japanese = "ja"`）。`displayName` は各言語自身の表記（English／日本語）。`current` は起動中のアプリが読み込んだ言語（`Bundle.main.preferredLocalizations`）。`select(_:)` はアプリの `AppleLanguages` 既定値に保存し、次回起動から反映。未選択時は macOS の優先言語（どちらでもなければ英語）。
@@ -507,6 +518,9 @@ C++ ブリッジのハンドルを保持する Swift ラッパー（`@unchecked 
 ### `AudioDeviceManager.swift`
 Core Audio HAL から入出力デバイス、入力チャンネル（モノ／ステレオ候補）、サンプルレート、バッファサイズを取得・設定。選択デバイスは UID で UserDefaults に保存。バッファサイズはプロセスごとの要求で終了とともに消えるため、`setBufferFrameSize` が成功したら UserDefaults（`MyDAW.bufferFrameSize`）に保存し、`ProjectState` の初期化で `restoreSavedBufferFrameSize()` が設定し直す。エンジンへの実際の割り当ては `AudioEngineManager.bindIODevice`（macOS 既定デバイスの切り替え）が行う。
 
+### `DeviceSettingsRecord.swift`（V5.5 新規）
+MyDAW が変えた既定の入出力デバイス（UID）とサンプルレートを、元の値と変えた値の組で記録する。`AudioEngineManager` が変更の直前に `write`、元に戻したときと再起動で引き継いだときに `removeOwn`。起動時は `adoptSettingsLeftByAbnormalEnd()` が、残った記録の元の値を引き継ぐ。`Change.original(ifStill:)` は、今の値が変えた値のままのときだけ元の値を返す。
+
 ### `AudioDiskWriter.swift`
 録音バッファをコピーしてシリアルキューで 24-bit WAV へ書き込む。ファイル名（`RecordingFileName`）は `<トラック名>_<テイク番号>.wav`（例 `Bass_001.wav`）。トラック名は、どの言語の文字も残し（NFC に正規化）、空白と `_` の連続は `_` 1つにまとめ、その他の記号は取り除き、40 文字で切ります（何も残らなければ `Track`）。テイク番号は、Recordings と Recordings/Unused で使われている最大の番号 ＋ 1。ファイルは `init` で作られるので、同じ名前のトラックを同時に録音しても番号は重なりません。逆再生は `Reverse_<トラック名>`、取り込みは `Import` を元にした名前（`Import_001.wav`）。（v1.8 より前は `Rec_<トラック名>_<ID6桁>_<ch>ch_<rate>_24bit_<日時>.wav`、`Import_<名前>_<16進8桁>.wav`、`Reverse_<ファイル名>_<16進8桁>.wav`）`finalize()` で確定して URL を返す。
 
@@ -646,7 +660,7 @@ CMake（`VST3Host/CMakeLists.txt`）で `MyDAWVST3Bridge` 静的ライブラリ�
 3. チェーン署名が変わったトラックは再構築: 末尾を仮接続 → `installAudioUnits` が非同期に AU／`VST3AudioUnit` を生成 → エンジン停止 → `connectReformatting` で接続 → 次のプラグインへ → 末尾で `connectTrackChainTail`。
 
 ### 6.2 保存／読込
-1. `saveProject` → `ProjectDocument`（プラグイン状態は `capturePluginStates`）→ JSON 書き込み。
+1. `saveProject` → `ProjectDocument`（`makeProjectDocument`。自動保存と共用。プラグイン状態は `capturePluginStates`）→ JSON 書き込み。
 2. `loadProject(from:)` → DTO 復元 → `AudioClip.loadMetadata` → `setSavedPluginStates` → `syncTracks` でグラフ再構築（AU は非同期で状態復元、VST3 はインスタンス生成時に復元）。
 
 ### 6.3 終了

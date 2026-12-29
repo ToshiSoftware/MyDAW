@@ -74,10 +74,10 @@ public struct SongRangeDocument: Codable, Hashable {
 
 public struct ProjectDocument: Codable {
     public let version: Int
-    public let pixelsPerSecond: Double
-    public let selectedTrackId: UUID?
-    public let currentTime: Double
-    public let timelineScrollTime: Double
+    public private(set) var pixelsPerSecond: Double
+    public private(set) var selectedTrackId: UUID?
+    public private(set) var currentTime: Double
+    public private(set) var timelineScrollTime: Double
     public let showsBeats: Bool
     public let bpm: Double
     public let meter: MusicalMeter
@@ -88,9 +88,9 @@ public struct ProjectDocument: Codable {
     public let isMasterVolumeAutomationEnabled: Bool
     public let masterVolumeAutomation: [VolumeAutomationPoint]
     public let manualRecordingCompensationMs: Double
-    public let waveformVerticalScale: Double
-    public let trackHeightScale: Double
-    public let tracks: [TrackDocument]
+    public private(set) var waveformVerticalScale: Double
+    public private(set) var trackHeightScale: Double
+    public private(set) var tracks: [TrackDocument]
     /// Track folders, each with its place among the rows (absent before
     /// version 5).
     public let folders: [TrackFolderDocument]
@@ -111,10 +111,12 @@ public struct ProjectDocument: Codable {
     /// Sample rate the project runs at; MyDAW sets the audio devices to it
     /// while the project is open (nil: saved before it was kept).
     public let sampleRate: Double?
+    /// In an autosave only: the file name of the project it was made from.
+    var autosaveOf: String?
 
     private enum CodingKeys: String, CodingKey {
         case version, pixelsPerSecond, selectedTrackId, currentTime, timelineScrollTime
-        case showsBeats, bpm, meter, metronomeEnabled, metronomeTimingOffsetMs, metronomeVolume, masterVolume, isMasterVolumeAutomationEnabled, masterVolumeAutomation, manualRecordingCompensationMs, waveformVerticalScale, trackHeightScale, tracks, folders, fxChannels, masterPlugins, pluginStates, punchRange, songRange, chordTrack, masterExportFileName, masterExportSettings, masterExportFolderPath, sampleRate
+        case showsBeats, bpm, meter, metronomeEnabled, metronomeTimingOffsetMs, metronomeVolume, masterVolume, isMasterVolumeAutomationEnabled, masterVolumeAutomation, manualRecordingCompensationMs, waveformVerticalScale, trackHeightScale, tracks, folders, fxChannels, masterPlugins, pluginStates, punchRange, songRange, chordTrack, masterExportFileName, masterExportSettings, masterExportFolderPath, sampleRate, autosaveOf
     }
 
     public init(
@@ -212,6 +214,31 @@ public struct ProjectDocument: Codable {
         masterExportSettings = try values.decodeIfPresent(ExportSettings.self, forKey: .masterExportSettings)
         masterExportFolderPath = try values.decodeIfPresent(String.self, forKey: .masterExportFolderPath)
         sampleRate = ProjectFileLimits.sampleRate(try values.decodeIfPresent(Double.self, forKey: .sampleRate))
+        autosaveOf = try values.decodeIfPresent(String.self, forKey: .autosaveOf)
+    }
+
+    /// The project file's bytes.
+    func fileData() throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return try encoder.encode(self)
+    }
+
+    /// Bytes that differ only when the project itself does, not its view:
+    /// playhead, scroll, zoom and selection are left out.
+    func contentData() throws -> Data {
+        var content = self
+        content.pixelsPerSecond = 0
+        content.selectedTrackId = nil
+        content.currentTime = 0
+        content.timelineScrollTime = 0
+        content.waveformVerticalScale = 0
+        content.trackHeightScale = 0
+        content.autosaveOf = nil
+        for index in content.tracks.indices {
+            content.tracks[index].selectedClipId = nil
+        }
+        return try content.fileData()
     }
 }
 
@@ -232,7 +259,7 @@ public struct TrackDocument: Codable {
     public let color: ColorDocument
     /// The folder the track is in (absent before version 5).
     public let folderID: UUID?
-    public let selectedClipId: UUID?
+    public fileprivate(set) var selectedClipId: UUID?
     public let clips: [ClipDocument]
     public let plugins: [TrackPluginDescriptor]
     public let fxSends: [FXSend]

@@ -104,7 +104,7 @@ enum UpdateChecker {
 
     /// The main window (its title starts with "MyDAW - "; plug-in windows'
     /// titles do not).
-    private static var mainWindow: NSWindow? {
+    static var mainWindow: NSWindow? {
         NSApp.windows.first { $0.title.hasPrefix("MyDAW - ") && $0.isVisible }
     }
 

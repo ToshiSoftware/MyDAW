@@ -1,6 +1,6 @@
-# MyDAW Project Analysis (v5.4)
+# MyDAW Project Analysis (v5.5)
 
-> Version covered: **5.4** (as of 2026-12-28; the MIDI plan and history in [MIDI_PLAN_en.md](MIDI_PLAN_en.md); external control in [AI_CONTROL_PLAN_en.md](AI_CONTROL_PLAN_en.md), the chat in [AI_CHAT_PLAN_en.md](AI_CHAT_PLAN_en.md))
+> Version covered: **5.5** (as of 2026-12-29; the MIDI plan and history in [MIDI_PLAN_en.md](MIDI_PLAN_en.md); external control in [AI_CONTROL_PLAN_en.md](AI_CONTROL_PLAN_en.md), the chat in [AI_CHAT_PLAN_en.md](AI_CHAT_PLAN_en.md))
 > Japanese edition: [PROJECT_ANALYSIS_jp.md](PROJECT_ANALYSIS_jp.md)
 > Type- and function-level details: [SOURCE_SPECIFICATION_en.md](SOURCE_SPECIFICATION_en.md)
 
@@ -55,6 +55,8 @@ MyDAW/
 │   ├── Models/                 Domain model, state, persistence
 │   │   ├── ProjectState.swift      Facade between UI and engine
 │   │   ├── RecentProjects.swift    Recent-projects history (UserDefaults)
+│   │   ├── Autosave.swift          Autosave (settings, file names and limit, when to save)
+│   │   ├── SessionRecord.swift     Detecting an abnormal end; report and recovery at the next launch
 │   │   ├── AppLanguage.swift       GUI language choice (AppleLanguages)
 │   │   ├── ProjectState+Editing.swift  Selection, range selection, clipboard, group moves, clip commands
 │   │   ├── ProjectState+Folders.swift  Order of tracks and folders (rows); adding, removing, opening and M/S of folders; reordering; duplicating
@@ -83,6 +85,7 @@ MyDAW/
 │   │   ├── OfflineRendering.swift    Offline export (render thread, virtual host time)
 │   │   ├── ClipAudioProcessing.swift Offline processing (peak measurement, silence detection, reverse, import conversion)
 │   │   ├── AudioDeviceManager.swift  Core Audio HAL (devices, channels, buffer size)
+│   │   ├── DeviceSettingsRecord.swift  Record of the replaced default devices and rates (put back after an abnormal end)
 │   │   ├── AudioLoadMonitor.swift    Audio processing load and dropout detection
 │   │   ├── PluginManager.swift       AU / VST3 discovery (VST3 via child process + cache)
 │   │   ├── BuiltInPlugins.swift      Registers the built-in effects (MyPlugInCatalog) at launch
@@ -292,6 +295,8 @@ VST3s are inserted into the AVAudioEngine graph as in-app AUv3 units.
 - New fields (e.g. `isInputMonitoring`, a clip's `fadeInCurve` / `fadeOutCurve`) are decoded with `decodeIfPresent`, so older files still load.
 - UI preferences such as mixer section heights, the folded mixer (`mixer.collapsed`), snap (`MyDAW.snapToGrid`), auto-scroll (`MyDAW.autoScroll`) and rollback recording (`MyDAW.recordRollback`, `MyDAW.recordRollbackBars`) live in `UserDefaults` (app-wide).
 - The start screen's Recent Projects (up to 50 `.mydaw` paths with their last-saved dates) are also kept in `UserDefaults` (key `MyDAW.recentProjects`).
+- Autosaves (V5.5) are `autosave/autosave_<name>_<time>.mydaw`: the same content as a `.mydaw` plus the original file name, `autosaveOf`. Relative paths start from the original project folder, not from `autosave`.
+- Files that exist only while MyDAW runs (`~/Library/Application Support/MyDAW/`, V5.5): `Sessions/<pid>.json` (the open project and what MyDAW is doing) and `AudioDevices/<pid>.json` (the device settings before MyDAW). A normal quit deletes them.
 
 ### 3.6 Built-in effects (v3.0)
 
@@ -487,6 +492,17 @@ Plan and history: `docs/FOLDER_GROUP_PLAN_en.md`.
 - **Copy to Track**: the clips of all tracks are made first and placed only when all succeeded. When a file's rate differs from the project's, playback rounds the start of rate conversion to a whole sample of the file, so a clip written to a new file can be off by up to about one sample (also outside groups).
 - **External control**: `clip.*` / `range.*` / `take.*` / R and I on one track apply to all, and the result lists the others under `group`. What the UI asks about answers `NEEDS_CONFIRMATION`.
 
+
+### 4.22 Autosave and recovery (V5.5)
+
+Plan and history: `docs/AUTOSAVE_PLAN_en.md`.
+
+- **When**: `AutosaveController` checks every second, and when playback or recording stops, whether the interval has passed and `ProjectState.canAutosave` allows a save (stopped, no export or drag going on, no dialog open). If not, the save stays due.
+- **Nothing in between**: building the document, writing it and deleting old files run on the main thread without a break. Playback, recording, edits and AI commands start on that thread too, so none can begin meanwhile. About 0.01 s with 41 clips and 13 plug-ins.
+- **Changes**: the JSON without playhead, scroll, zoom and selection (`contentData()`) is compared with that of the last save.
+- **Detecting an abnormal end**: a record kept only while MyDAW runs is left without its process. Process IDs are reused, so the start time is compared too. Once the quit is decided the record is deleted, before plug-ins are released.
+- **Recovery**: `loadProject(from:projectFolderURL:autosaveURL:)` reads the content from the autosave and keeps the original project's URL. A relaunch for another sample rate passes it on with `--recover`. Only autosaves made in that session, or the one it was opened with, are offered.
+- **Device settings**: just before a change, the original and the new value are recorded by UID. The next launch takes them over and puts them back at quit. A value that is no longer what MyDAW set counts as the user's choice and stays.
 
 ## 5. Design decisions and lessons learned
 

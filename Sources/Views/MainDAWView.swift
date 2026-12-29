@@ -239,12 +239,8 @@ public struct MainDAWView: View {
             didInitializePlayhead = true
             projectState.notifyRelaunchingProcess()
             projectState.audioEngine.rewind(tracks: projectState.tracks)
-            if let projectArg = CommandLine.arguments.dropFirst().first(where: { $0.hasSuffix(".mydaw") }) {
-                let url = URL(fileURLWithPath: projectArg)
-                let folder = url.deletingLastPathComponent()
-                DispatchQueue.main.async {
-                    projectState.loadProject(from: url, projectFolderURL: folder)
-                }
+            DispatchQueue.main.async {
+                projectState.reportAbnormalEndOrOpenLaunchProject()
             }
         }
     }

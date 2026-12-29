@@ -600,7 +600,7 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
     private var graphEventHistory: [String] = []
 
     /// True while the engine is off its output device for an offline export.
-    private var isRenderingOffline = false
+    private(set) var isRenderingOffline = false
     private var offlineRender: OfflineMasterRender?
 
     // Timers
@@ -665,6 +665,9 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
         channelMeter.engine = self
         tunerHost.onClose = { [weak self] in self?.isTunerVisible = false }
         adoptInheritedOriginalDeviceSettings()
+        if originalDefaultDevices == nil {
+            adoptSettingsLeftByAbnormalEnd()
+        }
         if inputDeviceID != 0 || outputDeviceID != 0 {
             bindIODevice(inputDeviceID: inputDeviceID, outputDeviceID: outputDeviceID)
         }
@@ -1368,6 +1371,11 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
                 Self.defaultDevice(kAudioHardwarePropertyDefaultOutputDevice)
             )
         }
+        // Before the change, so that it is known whenever MyDAW ends.
+        recordReplacedDeviceSettings(
+            inputDeviceID: inputDeviceID != 0 ? inputDeviceID : nil,
+            outputDeviceID: outputDeviceID != 0 ? outputDeviceID : nil
+        )
         var succeeded = true
         if inputDeviceID != 0 {
             succeeded = Self.setDefaultDevice(kAudioHardwarePropertyDefaultInputDevice, to: inputDeviceID) && succeeded
@@ -1419,6 +1427,7 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
             if originalNominalSampleRates[deviceID] == nil {
                 originalNominalSampleRates[deviceID] = current
             }
+            recordReplacedDeviceSettings(sampleRate: (deviceID, rate))
             succeeded = Self.writeNominalSampleRate(rate, to: deviceID) && succeeded
         }
         return succeeded
@@ -1459,10 +1468,92 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
         }
     }
 
+    /// Keeps the settings to put back on disk, for the case that MyDAW ends
+    /// without `shutdown()`. The arguments are what is about to be set; the
+    /// rest is as it is now.
+    private func recordReplacedDeviceSettings(
+        inputDeviceID: AudioDeviceID? = nil,
+        outputDeviceID: AudioDeviceID? = nil,
+        sampleRate: (deviceID: AudioDeviceID, rate: Double)? = nil
+    ) {
+        func change(_ original: AudioDeviceID?, to changed: AudioDeviceID) -> DeviceSettingsRecord.Change<String>? {
+            guard let original = original.flatMap(Self.deviceUID), let changed = Self.deviceUID(changed) else { return nil }
+            return .init(original: original, changed: changed)
+        }
+        var rates: [String: DeviceSettingsRecord.Change<Double>] = [:]
+        for (deviceID, original) in originalNominalSampleRates {
+            let changed = sampleRate.flatMap { $0.deviceID == deviceID ? $0.rate : nil } ?? Self.nominalSampleRate(deviceID)
+            if let uid = Self.deviceUID(deviceID), let changed {
+                rates[uid] = .init(original: original, changed: changed)
+            }
+        }
+        DeviceSettingsRecord.write(
+            input: change(originalDefaultDevices?.input, to: inputDeviceID ?? Self.defaultDevice(kAudioHardwarePropertyDefaultInputDevice)),
+            output: change(originalDefaultDevices?.output, to: outputDeviceID ?? Self.defaultDevice(kAudioHardwarePropertyDefaultOutputDevice)),
+            sampleRates: rates
+        )
+    }
+
+    /// After an abnormal end, the devices still have the settings MyDAW gave
+    /// them. Takes over what they had before, to be put back at quit, except
+    /// for what the user has changed since.
+    private func adoptSettingsLeftByAbnormalEnd() {
+        guard let record = DeviceSettingsRecord.abandoned() else { return }
+        func original(_ change: DeviceSettingsRecord.Change<String>?, _ selector: AudioObjectPropertySelector) -> AudioDeviceID {
+            let current = Self.defaultDevice(selector)
+            return change?.original(ifStill: Self.deviceUID(current)).flatMap(Self.deviceID(forUID:)) ?? current
+        }
+        originalDefaultDevices = (
+            original(record.input, kAudioHardwarePropertyDefaultInputDevice),
+            original(record.output, kAudioHardwarePropertyDefaultOutputDevice)
+        )
+        for (uid, change) in record.sampleRates {
+            guard let deviceID = Self.deviceID(forUID: uid),
+                  let rate = change.original(ifStill: Self.nominalSampleRate(deviceID)) else { continue }
+            originalNominalSampleRates[deviceID] = rate
+        }
+        // This process's record first: they must not be lost in between.
+        recordReplacedDeviceSettings()
+        DeviceSettingsRecord.removeAbandoned()
+    }
+
+    private static func deviceUID(_ deviceID: AudioDeviceID) -> String? {
+        guard deviceID != 0 else { return nil }
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyDeviceUID,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        var uid: Unmanaged<CFString>?
+        var size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+        guard AudioObjectGetPropertyData(deviceID, &address, 0, nil, &size, &uid) == noErr else { return nil }
+        return uid?.takeRetainedValue() as String?
+    }
+
+    /// Nil when the device is not connected.
+    private static func deviceID(forUID uid: String) -> AudioDeviceID? {
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyTranslateUIDToDevice,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        var name = uid as CFString
+        var deviceID = AudioDeviceID(0)
+        var size = UInt32(MemoryLayout<AudioDeviceID>.size)
+        let status = withUnsafeMutablePointer(to: &name) {
+            AudioObjectGetPropertyData(
+                AudioObjectID(kAudioObjectSystemObject), &address,
+                UInt32(MemoryLayout<CFString>.size), $0, &size, &deviceID
+            )
+        }
+        return status == noErr && deviceID != 0 ? deviceID : nil
+    }
+
     /// Puts back the default devices and sample rates MyDAW changed.
     public func restoreOriginalDeviceSettings() {
         restoreOriginalSampleRates()
         restoreOriginalDefaultDevices()
+        DeviceSettingsRecord.removeOwn()
     }
 
     /// Puts back the device sample rates MyDAW changed.
@@ -5766,6 +5857,7 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
         } else {
             originalNominalSampleRates.removeAll()
             originalDefaultDevices = nil
+            DeviceSettingsRecord.removeOwn()
         }
 
         isPlaying = false
@@ -5866,12 +5958,7 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
         }
         let deadline = Date().addingTimeInterval(Self.pluginStatesTimeout)
         while true {
-            let pluginIDs = tracks.flatMap { $0.plugins.map(\.id) + [$0.instrument?.id].compactMap { $0 } }
-                + fxChannels.flatMap { $0.plugins.map(\.id) } + configuredMasterPlugins.map(\.id)
-            let isWaiting = tracks.contains(where: \.isInstrumentLoading)
-                || !isPluginGraphReady(for: tracks, fxChannels: fxChannels)
-                || pluginIDs.contains { pluginAudioUnits[$0] != nil && isPluginStateRestorePending($0) }
-            guard isWaiting else { return }
+            guard arePluginsLoading(tracks: tracks, fxChannels: fxChannels) else { return }
             guard Date() < deadline else {
                 throw NSError(domain: "MyDAW.Export", code: 2, userInfo: [NSLocalizedDescriptionKey: String(localized: "Audio plug-ins are still loading. Try again in a moment.")])
             }
@@ -5880,6 +5967,16 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
     }
 
     private static let pluginStatesTimeout: TimeInterval = 60.0
+
+    /// Whether plug-ins are still being loaded or given their saved settings.
+    func arePluginsLoading(tracks allTracks: [AudioTrack], fxChannels: [FXChannel]) -> Bool {
+        let tracks = Self.channels(allTracks)
+        let pluginIDs = tracks.flatMap { $0.plugins.map(\.id) + [$0.instrument?.id].compactMap { $0 } }
+            + fxChannels.flatMap { $0.plugins.map(\.id) } + configuredMasterPlugins.map(\.id)
+        return tracks.contains(where: \.isInstrumentLoading)
+            || !isPluginGraphReady(for: tracks, fxChannels: fxChannels)
+            || pluginIDs.contains { pluginAudioUnits[$0] != nil && isPluginStateRestorePending($0) }
+    }
 
     /// Renders the master output into `url` as a 32-bit float file at the
     /// hardware rate (`ExportEncoder` makes the final file): offline, faster

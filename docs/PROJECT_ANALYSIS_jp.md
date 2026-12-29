@@ -1,6 +1,6 @@
-# MyDAW プロジェクト解析（v5.4）
+# MyDAW プロジェクト解析（v5.5）
 
-> 対象バージョン: **5.4**（2026-12-28 時点。MIDI の計画と経緯は [MIDI_PLAN_jp.md](MIDI_PLAN_jp.md)、外部操作は [AI_CONTROL_PLAN_jp.md](AI_CONTROL_PLAN_jp.md)、チャットは [AI_CHAT_PLAN_jp.md](AI_CHAT_PLAN_jp.md)）
+> 対象バージョン: **5.5**（2026-12-29 時点。MIDI の計画と経緯は [MIDI_PLAN_jp.md](MIDI_PLAN_jp.md)、外部操作は [AI_CONTROL_PLAN_jp.md](AI_CONTROL_PLAN_jp.md)、チャットは [AI_CHAT_PLAN_jp.md](AI_CHAT_PLAN_jp.md)）
 > 英語版: [PROJECT_ANALYSIS_en.md](PROJECT_ANALYSIS_en.md)
 > 型・関数単位の詳細: [SOURCE_SPECIFICATION_jp.md](SOURCE_SPECIFICATION_jp.md)
 
@@ -55,6 +55,8 @@ MyDAW/
 │   ├── Models/                 ドメインモデル・状態・永続化
 │   │   ├── ProjectState.swift      UI とエンジンの仲介（Facade）
 │   │   ├── RecentProjects.swift    最近使ったプロジェクトの履歴（UserDefaults）
+│   │   ├── Autosave.swift          自動保存（設定、ファイル名と個数、保存の時機）
+│   │   ├── SessionRecord.swift     異常終了の検知と、次の起動での報告・復元
 │   │   ├── AppLanguage.swift       GUI 言語の選択（AppleLanguages）
 │   │   ├── ProjectState+Editing.swift  選択、範囲選択、クリップボード、まとめて移動、クリップ処理コマンド
 │   │   ├── ProjectState+Folders.swift  トラックとフォルダの並び（rows）、フォルダの追加・削除・開閉・M／S、並べ替え、複製
@@ -83,6 +85,7 @@ MyDAW/
 │   │   ├── OfflineRendering.swift    オフライン書き出し（描画スレッド、仮想のホスト時刻）
 │   │   ├── ClipAudioProcessing.swift オフライン処理（ピーク測定、無音区間の検出、逆再生、取り込み時の変換）
 │   │   ├── AudioDeviceManager.swift  Core Audio HAL（デバイス・チャンネル・バッファ）
+│   │   ├── DeviceSettingsRecord.swift  変更した既定デバイスとレートの記録（異常終了のあとに戻す）
 │   │   ├── AudioLoadMonitor.swift    オーディオ処理負荷の計測と音飛びの検出
 │   │   ├── PluginManager.swift       AU／VST3 検出（VST3 は子プロセス＋キャッシュ）
 │   │   ├── BuiltInPlugins.swift      起動時に内蔵エフェクト（MyPlugInCatalog）を登録
@@ -292,6 +295,8 @@ VST3 は「アプリ内 AUv3」として AVAudioEngine のグラフへ組み込�
 - 新しい項目（`isInputMonitoring`、クリップの `fadeInCurve`／`fadeOutCurve` など）は `decodeIfPresent` で後方互換を保ちます。
 - ミキサーの区画の高さ、ミキサーをたたんだ状態（`mixer.collapsed`）、スナップ（`MyDAW.snapToGrid`）、自動スクロール（`MyDAW.autoScroll`）、録音時のロールバック（`MyDAW.recordRollback`、`MyDAW.recordRollbackBars`）など画面設定は `UserDefaults`（アプリ共通）に保存します。
 - 起動画面の「最近使ったプロジェクト」（最大 50 件、`.mydaw` のパスと最終保存日時）も `UserDefaults`（キー `MyDAW.recentProjects`）に保存します。
+- 自動保存（V5.5）は `autosave/autosave_<名前>_<日時>.mydaw`。内容は `.mydaw` と同じで、元のファイル名 `autosaveOf` だけが加わる。相対パスの基準は、`autosave` ではなく元のプロジェクトフォルダー。
+- 動作中だけ置くファイル（`~/Library/Application Support/MyDAW/`、V5.5）: `Sessions/<pid>.json`（開いているプロジェクトと状態）、`AudioDevices/<pid>.json`（変更前のデバイス設定）。正常に終了すると消える。
 
 ### 3.6 内蔵エフェクト（v3.0）
 
@@ -486,6 +491,17 @@ VST3 は「アプリ内 AUv3」として AVAudioEngine のグラフへ組み込�
 - **録音**: 取り込みは従来どおりトラックごと。終了時に、長さがわずかに違えば最も短いクリップにそろえる。
 - **トラックへコピー**: 全トラックのクリップを先に作り、すべてできてから置く。素材とプロジェクトのレートが違うときは、再生がレート変換の開始位置を素材の 1 サンプル単位に丸めるため、新しいファイルに書いたクリップは約 1 サンプル以内でずれることがある（グループ以外のコピーも同じ）。
 - **外部操作**: `clip.*`／`range.*`／`take.*`／R・I は、1 つのトラックへの命令を全員に適用し、変わった相手を `group` で返す。画面で確認する操作は `NEEDS_CONFIRMATION` になる。
+
+### 4.22 自動保存と復元（V5.5）
+
+計画と経緯は `docs/AUTOSAVE_PLAN_jp.md`。
+
+- **時機**: `AutosaveController` が 1 秒ごとと再生・録音の停止時に、間隔が過ぎたか、`ProjectState.canAutosave` を満たすか（停止中、書き出しやドラッグの途中でない、確認の表示中でない）を調べる。満たさなければ予定を残す。
+- **割り込みの防止**: 書類の作成、書き込み、古いファイルの削除をメインスレッドで続けて行う。再生・録音・編集・AI のコマンドもメインスレッドで動くので、途中で始まらない。41 クリップ、プラグイン 13 個で約 0.01 秒。
+- **変更の判定**: 再生位置・スクロール・ズーム・選択を除いた JSON（`contentData()`）を、前回の保存と比べる。
+- **異常終了の検知**: 動作中だけ置く記録が、プロセスのないまま残っていれば異常終了。プロセス ID は使い回されるので、開始時刻も比べる。終了が決まったら、プラグインの解放より先に消す。
+- **復元**: `loadProject(from:projectFolderURL:autosaveURL:)` が、内容は自動保存から読み、プロジェクトの URL は元のものを使う。レートが違うときの再起動には `--recover` で渡す。対象は、その回に作った自動保存と、その回に開いた自動保存だけ。
+- **デバイス設定**: 変更の直前に元の値と変えた値を UID で記録する。次の起動で引き継ぎ、終了時に戻す。今の値が MyDAW の変えた値でなければ、利用者の選択とみなして変えない。
 
 ## 5. 設計判断と得られた知見
 

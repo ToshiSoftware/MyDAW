@@ -3,6 +3,8 @@ import AVFoundation
 
 final class MyDAWApplicationDelegate: NSObject, NSApplicationDelegate {
     var shutdownAudioEngine: (() -> Void)?
+    /// Notes that MyDAW quits normally.
+    var endSession: (() -> Void)?
     /// Asks whether to save the project; false cancels the quit.
     var confirmQuit: (() -> Bool)?
 
@@ -39,6 +41,9 @@ final class MyDAWApplicationDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        // First: the user has decided about saving, so a plug-in that crashes
+        // while it is released is nothing to report at the next launch.
+        endSession?()
         shutdownAudioEngine?()
         shutdownAudioEngine = nil
         // Leave without running C++ static destructors. Plug-ins keep threads
@@ -98,6 +103,7 @@ struct MyDAWApp: App {
                         ?? Text("MyDAW - Professional Audio Workstation")
                 )
                 .onAppear {
+                    applicationDelegate.endSession = { projectState.session.end() }
                     applicationDelegate.shutdownAudioEngine = {
                         ChatCenter.shared.shutdown()
                         ControlCenter.shared.shutdown()

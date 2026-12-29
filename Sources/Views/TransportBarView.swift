@@ -863,6 +863,8 @@ private struct BufferSettingsView: View {
     @State private var recordingCompensationText: String
     @State private var clickTimingOffsetText: String
     @State private var rollbackBarsText: String
+    @State private var autosaveIntervalText = "\(AutosaveSettings.intervalMinutes)"
+    @State private var autosaveFileCountText = "\(AutosaveSettings.fileCount)"
     @State private var selectedLanguage = AppLanguage.current
     @State private var externalControlEnabled = ControlCenter.shared.isEnabled
     @State private var chatAutoAllowsMyDAW = ChatCenter.autoAllowsMyDAW
@@ -922,6 +924,16 @@ private struct BufferSettingsView: View {
         rollbackBarsText = "\(projectState.recordRollbackBars)"
     }
 
+    /// Out-of-range numbers go to the nearest limit; other text is ignored.
+    private func commitAutosaveSettings() {
+        if let value = Int(autosaveIntervalText.trimmingCharacters(in: .whitespaces)) {
+            AutosaveSettings.intervalMinutes = value
+        }
+        if let value = Int(autosaveFileCountText.trimmingCharacters(in: .whitespaces)) {
+            AutosaveSettings.fileCount = value
+        }
+    }
+
     private func sectionHeader(_ title: LocalizedStringKey) -> some View {
         Text(title)
             .font(.subheadline.weight(.bold))
@@ -939,148 +951,178 @@ private struct BufferSettingsView: View {
             Text("Settings")
                 .font(.headline)
 
-            VStack(alignment: .leading, spacing: 8) {
-                sectionHeader("Environment")
-                Picker("Language", selection: $selectedLanguage) {
-                    ForEach(AppLanguage.allCases) { language in
-                        Text(verbatim: language.displayName).tag(language)
-                    }
-                }
-                .pickerStyle(.menu)
-            }
-
-            Divider()
-
-            VStack(alignment: .leading, spacing: 8) {
-                sectionHeader("Audio")
-                HStack(spacing: 8) {
-                    Text("Recordings folder")
-                    Text(audioEngine.recordingsDirectory.path)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-
-                Picker("Input device", selection: $selectedInputDeviceID) {
-                    ForEach(deviceManager.inputDevices) { device in
-                        Text(device.name).tag(device.id)
-                    }
-                }
-                .pickerStyle(.menu)
-
-                Picker("Output device", selection: $selectedOutputDeviceID) {
-                    ForEach(deviceManager.outputDevices) { device in
-                        Text(device.name).tag(device.id)
-                    }
-                }
-                .pickerStyle(.menu)
-
-                Picker("Sample rate", selection: $selectedSampleRate) {
-                    ForEach(sampleRates, id: \.self) { rate in
-                        Text("\(Int(rate / 1000.0)) kHz").tag(rate)
-                    }
-                }
-                .pickerStyle(.menu)
-
-                Picker("Buffer size", selection: $selectedBufferSize) {
-                    ForEach(bufferSizes, id: \.self) { size in
-                        Text("\(size) frames (\(String(format: "%.1f", Double(size) / max(1.0, audioEngine.hardwareSampleRate) * 1000.0)) ms)")
-                            .tag(size)
-                    }
-                }
-                .pickerStyle(.menu)
-                note("Input and output devices use the same Core Audio buffer size.")
-            }
-
-            Divider()
-
-            VStack(alignment: .leading, spacing: 8) {
-                sectionHeader("Compensation")
-                HStack {
-                    Text("Recording latency (optional)")
-                    TextField("0", text: $recordingCompensationText)
-                        .textFieldStyle(.roundedBorder)
-                        .frame(width: 72)
-                        .onSubmit {
-                            commitRecordingCompensation()
+            // Side by side, so the sheet fits the screen of a small Mac.
+            HStack(alignment: .top, spacing: 20) {
+                VStack(alignment: .leading, spacing: 14) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        sectionHeader("Environment")
+                        Picker("Language", selection: $selectedLanguage) {
+                            ForEach(AppLanguage.allCases) { language in
+                                Text(verbatim: language.displayName).tag(language)
+                            }
                         }
-                    Text("ms")
-                }
-                note("Corrects the position of recorded clips. Positive values move them earlier.")
+                        .pickerStyle(.menu)
+                    }
 
-                HStack {
-                    Text("Click timing")
-                    TextField("0", text: $clickTimingOffsetText)
-                        .textFieldStyle(.roundedBorder)
-                        .frame(width: 72)
-                        .onSubmit {
-                            commitClickTimingOffset()
+                    Divider()
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        sectionHeader("Audio")
+                        HStack(spacing: 8) {
+                            Text("Recordings folder")
+                            Text(audioEngine.recordingsDirectory.path)
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                                .frame(maxWidth: .infinity, alignment: .leading)
                         }
-                    Text("ms")
-                }
-                note("Corrects when the click sounds. Positive values make it sound later.")
-            }
 
-            Divider()
-
-            VStack(alignment: .leading, spacing: 8) {
-                sectionHeader("Other")
-                HStack {
-                    Text("Click volume")
-                    Slider(value: $audioEngine.metronomeVolume, in: 0.0...1.0)
-                        .frame(width: 150)
-                    Text("\(Int(audioEngine.metronomeVolume * 100.0))%")
-                        .monospacedDigit()
-                        .frame(width: 42, alignment: .trailing)
-                }
-
-                HStack {
-                    Text("Rollback when recording")
-                    TextField("2", text: $rollbackBarsText)
-                        .textFieldStyle(.roundedBorder)
-                        .frame(width: 48)
-                        .onSubmit {
-                            commitRollbackBars()
+                        Picker("Input device", selection: $selectedInputDeviceID) {
+                            ForEach(deviceManager.inputDevices) { device in
+                                Text(device.name).tag(device.id)
+                            }
                         }
-                    Text("bars")
+                        .pickerStyle(.menu)
+
+                        Picker("Output device", selection: $selectedOutputDeviceID) {
+                            ForEach(deviceManager.outputDevices) { device in
+                                Text(device.name).tag(device.id)
+                            }
+                        }
+                        .pickerStyle(.menu)
+
+                        Picker("Sample rate", selection: $selectedSampleRate) {
+                            ForEach(sampleRates, id: \.self) { rate in
+                                Text("\(Int(rate / 1000.0)) kHz").tag(rate)
+                            }
+                        }
+                        .pickerStyle(.menu)
+
+                        Picker("Buffer size", selection: $selectedBufferSize) {
+                            ForEach(bufferSizes, id: \.self) { size in
+                                Text("\(size) frames (\(String(format: "%.1f", Double(size) / max(1.0, audioEngine.hardwareSampleRate) * 1000.0)) ms)")
+                                    .tag(size)
+                            }
+                        }
+                        .pickerStyle(.menu)
+                        note("Input and output devices use the same Core Audio buffer size.")
+                    }
+
+                    Divider()
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        sectionHeader("Compensation")
+                        HStack {
+                            Text("Recording latency (optional)")
+                            TextField("0", text: $recordingCompensationText)
+                                .textFieldStyle(.roundedBorder)
+                                .frame(width: 72)
+                                .onSubmit {
+                                    commitRecordingCompensation()
+                                }
+                            Text("ms")
+                        }
+                        note("Corrects the position of recorded clips. Positive values move them earlier.")
+
+                        HStack {
+                            Text("Click timing")
+                            TextField("0", text: $clickTimingOffsetText)
+                                .textFieldStyle(.roundedBorder)
+                                .frame(width: 72)
+                                .onSubmit {
+                                    commitClickTimingOffset()
+                                }
+                            Text("ms")
+                        }
+                        note("Corrects when the click sounds. Positive values make it sound later.")
+                    }
                 }
-                note("In normal recording, the playhead rolls back by this many bars. Recording starts at the current playhead position.")
-            }
+                .frame(width: 400, alignment: .topLeading)
 
-            Divider()
-
-            VStack(alignment: .leading, spacing: 8) {
-                sectionHeader("External Control (AI)")
-                Toggle("Accept commands from AI and other programs", isOn: $externalControlEnabled)
-                note("Lets AI assistants such as Claude operate MyDAW. Commands come only from programs on this Mac. The AI lamp in the transport bar lights while commands arrive.")
-                Toggle("Chat: operate MyDAW without asking", isOn: $chatAutoAllowsMyDAW)
-                note("The built-in chat runs MyDAW commands without the Allow prompt. Other operations, such as editing files or running commands, still ask.")
-                Toggle("Chat: run commands and edit files without asking", isOn: $chatAutoAllowsAll)
-                note("The built-in chat also runs Terminal commands (Bash) and reads, writes and edits files without asking. Claude can then delete or overwrite files on this Mac on its own: turn this on only if you accept that.")
                 Divider()
-                    .padding(.vertical, 2)
-                note("Only needed to use MyDAW from Claude Code outside MyDAW (Terminal, VS Code and so on); the built-in chat does not need it. Copies the command that registers MyDAW with Claude Code: paste it in Terminal and run it once.")
-                HStack(spacing: 8) {
-                    Button("Copy Command for Claude Code") {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(ControlCenter.claudeCodeRegistrationCommand, forType: .string)
-                        didCopyRegistrationCommand = true
+
+                VStack(alignment: .leading, spacing: 14) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        sectionHeader("Autosave")
+                        HStack {
+                            Text("Interval")
+                            TextField("5", text: $autosaveIntervalText)
+                                .textFieldStyle(.roundedBorder)
+                                .frame(width: 48)
+                            Text("min (1–60)")
+                            Spacer()
+                            Text("Files kept")
+                            TextField("20", text: $autosaveFileCountText)
+                                .textFieldStyle(.roundedBorder)
+                                .frame(width: 48)
+                            Text("(5–99)")
+                        }
+                        note("Saves the project file to the autosave folder in the project folder. During playback and recording, it waits until they stop.")
                     }
-                    if didCopyRegistrationCommand {
-                        Text("Copied. Paste it in Terminal.")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
+
+                    Divider()
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        sectionHeader("Other")
+                        HStack {
+                            Text("Click volume")
+                            Slider(value: $audioEngine.metronomeVolume, in: 0.0...1.0)
+                                .frame(width: 150)
+                            Text("\(Int(audioEngine.metronomeVolume * 100.0))%")
+                                .monospacedDigit()
+                                .frame(width: 42, alignment: .trailing)
+                        }
+
+                        HStack {
+                            Text("Rollback when recording")
+                            TextField("2", text: $rollbackBarsText)
+                                .textFieldStyle(.roundedBorder)
+                                .frame(width: 48)
+                                .onSubmit {
+                                    commitRollbackBars()
+                                }
+                            Text("bars")
+                        }
+                        note("In normal recording, the playhead rolls back by this many bars. Recording starts at the current playhead position.")
+                    }
+
+                    Divider()
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        sectionHeader("External Control (AI)")
+                        Toggle("Accept commands from AI and other programs", isOn: $externalControlEnabled)
+                        note("Lets AI assistants such as Claude operate MyDAW. Commands come only from programs on this Mac. The AI lamp in the transport bar lights while commands arrive.")
+                        Toggle("Chat: operate MyDAW without asking", isOn: $chatAutoAllowsMyDAW)
+                        note("The built-in chat runs MyDAW commands without the Allow prompt. Other operations, such as editing files or running commands, still ask.")
+                        Toggle("Chat: run commands and edit files without asking", isOn: $chatAutoAllowsAll)
+                        note("The built-in chat also runs Terminal commands (Bash) and reads, writes and edits files without asking. Claude can then delete or overwrite files on this Mac on its own: turn this on only if you accept that.")
+                        Divider()
+                            .padding(.vertical, 2)
+                        note("Only needed to use MyDAW from Claude Code outside MyDAW (Terminal, VS Code and so on); the built-in chat does not need it. Copies the command that registers MyDAW with Claude Code: paste it in Terminal and run it once.")
+                        HStack(spacing: 8) {
+                            Button("Copy Command for Claude Code") {
+                                NSPasteboard.general.clearContents()
+                                NSPasteboard.general.setString(ControlCenter.claudeCodeRegistrationCommand, forType: .string)
+                                didCopyRegistrationCommand = true
+                            }
+                            if didCopyRegistrationCommand {
+                                Text("Copied. Paste it in Terminal.")
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                            }
+                        }
+                        if let error = controlCenter.serverError {
+                            Text(verbatim: error)
+                                .font(.caption)
+                                .foregroundColor(.red)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                 }
-                if let error = controlCenter.serverError {
-                    Text(verbatim: error)
-                        .font(.caption)
-                        .foregroundColor(.red)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                .frame(width: 400, alignment: .topLeading)
             }
+            .fixedSize(horizontal: false, vertical: true)
 
             HStack {
                 Spacer()
@@ -1091,6 +1133,7 @@ private struct BufferSettingsView: View {
                     commitRecordingCompensation()
                     commitClickTimingOffset()
                     commitRollbackBars()
+                    commitAutosaveSettings()
                     ControlCenter.shared.setEnabled(externalControlEnabled)
                     ChatCenter.shared.setAutoAllowMyDAW(chatAutoAllowsMyDAW)
                     ChatCenter.shared.setAutoAllowAll(chatAutoAllowsAll)
@@ -1131,7 +1174,6 @@ private struct BufferSettingsView: View {
             }
         }
         .padding(24)
-        .frame(width: 440)
     }
 }
 

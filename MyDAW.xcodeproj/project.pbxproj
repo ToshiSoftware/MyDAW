@@ -39,6 +39,7 @@
 		DAWB00040000000000000001 /* ProjectState.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00040000000000000001 /* ProjectState.swift */; };
 		DAWB00050000000000000001 /* AudioDiskWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00050000000000000001 /* AudioDiskWriter.swift */; };
 		DAWB00060000000000000001 /* AudioDeviceManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00060000000000000001 /* AudioDeviceManager.swift */; };
+		DAWB0F050000000000000001 /* DeviceSettingsRecord.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF0F050000000000000001 /* DeviceSettingsRecord.swift */; };
 		DAWB00070000000000000001 /* AudioEngineManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00070000000000000001 /* AudioEngineManager.swift */; };
 		DAWB00080000000000000001 /* MainDAWView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00080000000000000001 /* MainDAWView.swift */; };
 		DAWB00090000000000000001 /* TransportBarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00090000000000000001 /* TransportBarView.swift */; };
@@ -68,6 +69,8 @@
 		DAWB00E10000000000000001 /* VolumeAutomation.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00E10000000000000001 /* VolumeAutomation.swift */; };
 		DAWB00260000000000000001 /* StereoPeak.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00260000000000000001 /* StereoPeak.swift */; };
 		DAWB00950000000000000001 /* RecentProjects.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00950000000000000001 /* RecentProjects.swift */; };
+		DAWB0F030000000000000001 /* Autosave.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF0F030000000000000001 /* Autosave.swift */; };
+		DAWB0F040000000000000001 /* SessionRecord.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF0F040000000000000001 /* SessionRecord.swift */; };
 		DAWB00270000000000000001 /* MixerControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00270000000000000001 /* MixerControls.swift */; };
 		DAWB0CE30000000000000001 /* ChannelMeterView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF0CE30000000000000001 /* ChannelMeterView.swift */; };
 		DAWB00280000000000000001 /* VST3AudioUnit.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00280000000000000001 /* VST3AudioUnit.swift */; };
@@ -147,6 +150,7 @@
 		DAWF00040000000000000001 /* ProjectState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectState.swift; sourceTree = "<group>"; };
 		DAWF00050000000000000001 /* AudioDiskWriter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioDiskWriter.swift; sourceTree = "<group>"; };
 		DAWF00060000000000000001 /* AudioDeviceManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioDeviceManager.swift; sourceTree = "<group>"; };
+		DAWF0F050000000000000001 /* DeviceSettingsRecord.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceSettingsRecord.swift; sourceTree = "<group>"; };
 		DAWF00070000000000000001 /* AudioEngineManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioEngineManager.swift; sourceTree = "<group>"; };
 		DAWF00080000000000000001 /* MainDAWView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainDAWView.swift; sourceTree = "<group>"; };
 		DAWF00090000000000000001 /* TransportBarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransportBarView.swift; sourceTree = "<group>"; };
@@ -176,6 +180,8 @@
 		DAWF00E10000000000000001 /* VolumeAutomation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "VolumeAutomation.swift"; sourceTree = "<group>"; };
 		DAWF00260000000000000001 /* StereoPeak.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StereoPeak.swift; sourceTree = "<group>"; };
 		DAWF00950000000000000001 /* RecentProjects.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecentProjects.swift; sourceTree = "<group>"; };
+		DAWF0F030000000000000001 /* Autosave.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Autosave.swift; sourceTree = "<group>"; };
+		DAWF0F040000000000000001 /* SessionRecord.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionRecord.swift; sourceTree = "<group>"; };
 		DAWF00270000000000000001 /* MixerControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MixerControls.swift; sourceTree = "<group>"; };
 		DAWF0CE30000000000000001 /* ChannelMeterView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChannelMeterView.swift; sourceTree = "<group>"; };
 		DAWF00280000000000000001 /* VST3AudioUnit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VST3AudioUnit.swift; sourceTree = "<group>"; };
@@ -291,6 +297,8 @@
 				DAWF00980000000000000001 /* ExportSettings.swift */,
 				DAWF00040000000000000001 /* ProjectState.swift */,
 				DAWF00950000000000000001 /* RecentProjects.swift */,
+				DAWF0F030000000000000001 /* Autosave.swift */,
+				DAWF0F040000000000000001 /* SessionRecord.swift */,
 				DAWF00260000000000000001 /* StereoPeak.swift */,
 				DAWF00030000000000000001 /* WaveformCache.swift */,
 			);
@@ -304,6 +312,7 @@
 				DAWF00F70000000000000001 /* OfflineRendering.swift */,
 				DAWF00A40000000000000001 /* ClipAudioProcessing.swift */,
 				DAWF00060000000000000001 /* AudioDeviceManager.swift */,
+				DAWF0F050000000000000001 /* DeviceSettingsRecord.swift */,
 				DAWF00050000000000000001 /* AudioDiskWriter.swift */,
 				DAWF00990000000000000001 /* ExportEncoder.swift */,
 				DAWF00070000000000000001 /* AudioEngineManager.swift */,
@@ -550,6 +559,7 @@
 				DAWB00040000000000000001 /* ProjectState.swift in Sources */,
 				DAWB00050000000000000001 /* AudioDiskWriter.swift in Sources */,
 				DAWB00060000000000000001 /* AudioDeviceManager.swift in Sources */,
+				DAWB0F050000000000000001 /* DeviceSettingsRecord.swift in Sources */,
 				DAWB00070000000000000001 /* AudioEngineManager.swift in Sources */,
 				DAWB00080000000000000001 /* MainDAWView.swift in Sources */,
 				DAWB00090000000000000001 /* TransportBarView.swift in Sources */,
@@ -579,6 +589,8 @@
 				DAWB00E10000000000000001 /* VolumeAutomation.swift in Sources */,
 				DAWB00260000000000000001 /* StereoPeak.swift in Sources */,
 				DAWB00950000000000000001 /* RecentProjects.swift in Sources */,
+				DAWB0F030000000000000001 /* Autosave.swift in Sources */,
+				DAWB0F040000000000000001 /* SessionRecord.swift in Sources */,
 				DAWB00270000000000000001 /* MixerControls.swift in Sources */,
 				DAWB0CE30000000000000001 /* ChannelMeterView.swift in Sources */,
 				DAWB00280000000000000001 /* VST3AudioUnit.swift in Sources */,

@@ -282,6 +282,14 @@ public final class ProjectState: ObservableObject {
     private var hasSavedMasterExportSettings = false
     private var masterExportTask: Task<Void, Never>?
     private var saveConfirmationTask: Task<Void, Never>?
+    private var autosave: AutosaveController?
+    let session = SessionLog()
+    /// What an abnormal end left, until the user has answered the report.
+    private var pendingRecovery: SessionRecord?
+    /// A file opened meanwhile, to be opened after the answer.
+    private var urlToOpenAfterRecovery: URL?
+    /// When a project being opened counts as open (`updateSessionActivity`).
+    private var sessionSettlesAt: Double?
     @Published public private(set) var canUndo = false
     @Published public private(set) var canRedo = false
     public static let minimumPixelsPerSecond: CGFloat = 5.0
@@ -554,6 +562,7 @@ public final class ProjectState: ObservableObject {
         self.deviceManager = deviceManager
         let launch = Self.launchArguments()
         launchProjectPath = launch.projectPath
+        launchAutosavePath = launch.autosavePath
         launchSampleRate = launch.sampleRate
         // The engine must be bound to its devices, at the launch project's
         // sample rate, before it first starts.
@@ -586,7 +595,11 @@ public final class ProjectState: ObservableObject {
         )
         .dropFirst()
         .receive(on: RunLoop.main)
-        .sink { [weak self] _ in self?.objectWillChange.send() }
+        .sink { [weak self] _ in
+            self?.objectWillChange.send()
+            self?.updateSessionActivity()
+            self?.autosave?.saveIfDue()
+        }
         // A recording is one undo step: undo takes its takes away again
         // (their files stay in Recordings).
         self.audioEngine.midiRecordMode = midiRecordMode
@@ -637,6 +650,11 @@ public final class ProjectState: ObservableObject {
         addTrack(name: "Audio 1", mode: .stereo, isArmed: true)
         addTrack(name: "Audio 2", mode: .stereo, isArmed: false)
         startPluginDiscovery()
+        autosave = AutosaveController(project: self)
+        // A MyDAW relaunched by itself goes on where the other one was.
+        if !CommandLine.arguments.contains("--parent-pid") {
+            pendingRecovery = session.abandonedRecord()
+        }
     }
 
     private func startPluginDiscovery() {
@@ -1804,7 +1822,22 @@ public final class ProjectState: ObservableObject {
             return false
         }
 
-        let document = ProjectDocument(
+        let document = makeProjectDocument(projectFolderURL: projectFolderURL)
+        do {
+            try document.fileData().write(to: projectURL, options: .atomic)
+            RecentProjects.shared.noteSaved(projectURL)
+            autosave?.projectSaved(document)
+            session.setProject(projectURL)
+            return true
+        } catch {
+            (onError ?? presentProjectError)(String(localized: "Could not save project: \(error.localizedDescription)"))
+            return false
+        }
+    }
+
+    /// The open project as a project file holds it, for saves and autosaves.
+    func makeProjectDocument(projectFolderURL: URL) -> ProjectDocument {
+        ProjectDocument(
             pixelsPerSecond: Double(pixelsPerSecond),
             selectedTrackId: selectedTrackId,
             currentTime: audioEngine.currentTime,
@@ -1894,17 +1927,20 @@ public final class ProjectState: ObservableObject {
             },
             sampleRate: audioEngine.deviceSampleRate
         )
+    }
 
-        do {
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-            try encoder.encode(document).write(to: projectURL, options: .atomic)
-            RecentProjects.shared.noteSaved(projectURL)
-            return true
-        } catch {
-            (onError ?? presentProjectError)(String(localized: "Could not save project: \(error.localizedDescription)"))
-            return false
-        }
+    /// Whether an autosave may be made now: stopped, with nothing going on
+    /// that is changing the project or waits for an answer.
+    var canAutosave: Bool {
+        isProjectOpen && !isRelaunching
+            && !audioEngine.isPlaying && !audioEngine.isRecordPass && !audioEngine.isRecordingLocked
+            && !isExportingMasterMix && !audioEngine.isRenderingOffline && !isOptimizingRecordings
+            && clipEditHoldDepth == 0 && NSEvent.pressedMouseButtons == 0
+            && NSApp.modalWindow == nil && !NSApp.windows.contains { $0.attachedSheet != nil }
+    }
+
+    func showAutosaveFailure() {
+        showBriefMessage(String(localized: "The project could not be autosaved. Check the disk of the project folder."), seconds: 4)
     }
 
     public func saveProjectAndShowConfirmation() {
@@ -1913,10 +1949,15 @@ public final class ProjectState: ObservableObject {
     }
 
     private func showSaveConfirmation() {
+        showBriefMessage(String(localized: "Project saved."), seconds: 2)
+    }
+
+    /// Shows a message over the window for a moment, without stopping work.
+    private func showBriefMessage(_ message: String, seconds: UInt64) {
         saveConfirmationTask?.cancel()
-        saveConfirmationMessage = String(localized: "Project saved.")
+        saveConfirmationMessage = message
         saveConfirmationTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            try? await Task.sleep(nanoseconds: seconds * 1_000_000_000)
             guard !Task.isCancelled else { return }
             self?.saveConfirmationMessage = nil
         }
@@ -2038,24 +2079,138 @@ public final class ProjectState: ObservableObject {
     private var launchProjectPath: String?
     private let launchSampleRate: Double?
 
-    /// Reads the project file and `--sample-rate` passed by `relaunch`. The
-    /// rate is the explicit one if given, else the project's saved rate.
-    private static func launchArguments() -> (projectPath: String?, sampleRate: Double?) {
-        let arguments = Array(CommandLine.arguments.dropFirst())
+    /// The autosave whose content the launch project is opened with.
+    private let launchAutosavePath: String?
+
+    /// Reads the project file, `--recover <autosave>` and `--sample-rate`
+    /// passed by `relaunch`. The rate is the explicit one if given, else the
+    /// one saved in the file that is opened.
+    private static func launchArguments() -> (projectPath: String?, autosavePath: String?, sampleRate: Double?) {
+        var arguments = Array(CommandLine.arguments.dropFirst())
+        func takeValue(after flag: String) -> String? {
+            guard let index = arguments.firstIndex(of: flag), index + 1 < arguments.count else { return nil }
+            defer { arguments.removeSubrange(index...(index + 1)) }
+            return arguments[index + 1]
+        }
+        // Taken out first: it ends in .mydaw too.
+        let autosavePath = takeValue(after: "--recover")
+        let explicitRate = takeValue(after: "--sample-rate").flatMap(Double.init).flatMap { $0 > 0 ? $0 : nil }
         let projectPath = arguments.first(where: { $0.hasSuffix(".mydaw") })
             .map { URL(fileURLWithPath: $0).standardizedFileURL.path.precomposedStringWithCanonicalMapping }
-        if let index = arguments.firstIndex(of: "--sample-rate"),
-           index + 1 < arguments.count,
-           let rate = Double(arguments[index + 1]), rate > 0 {
-            return (projectPath, rate)
+        if let explicitRate {
+            return (projectPath, autosavePath, explicitRate)
         }
-        guard let projectPath,
-              let data = FileManager.default.contents(atPath: projectPath),
+        guard let contentPath = autosavePath ?? projectPath,
+              let data = FileManager.default.contents(atPath: contentPath),
               let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let rate = (object["sampleRate"] as? NSNumber)?.doubleValue, rate > 0 else {
-            return (projectPath, nil)
+            return (projectPath, autosavePath, nil)
         }
-        return (projectPath, rate)
+        return (projectPath, autosavePath, rate)
+    }
+
+    /// Keeps the session record saying what MyDAW is doing.
+    func updateSessionActivity() {
+        guard let record = session.record else { return }
+        if audioEngine.isRecordPass || audioEngine.isRecordingLocked {
+            session.setActivity(.recording)
+        } else if audioEngine.isPlaying {
+            session.setActivity(.playing)
+        } else if record.activity == .opening {
+            // Until the plug-ins have run for a moment: one that crashes on
+            // its settings does so about now.
+            let now = ProcessInfo.processInfo.systemUptime
+            if audioEngine.arePluginsLoading(tracks: tracks, fxChannels: fxChannels) {
+                sessionSettlesAt = nil
+            } else if let sessionSettlesAt {
+                if now >= sessionSettlesAt { session.setActivity(.stopped) }
+            } else {
+                sessionSettlesAt = now + 5.0
+            }
+        } else {
+            session.setActivity(.stopped)
+        }
+    }
+
+    /// Once the window is up: reports an abnormal end of the last session, or
+    /// else opens the project given at launch.
+    func reportAbnormalEndOrOpenLaunchProject() {
+        guard let record = pendingRecovery else {
+            openLaunchProject()
+            return
+        }
+        Task { @MainActor in
+            // A sheet, never a modal alert: hidden behind other windows, that
+            // would keep MyDAW from quitting.
+            while true {
+                if !isShowingStartupLog, NSApp.modalWindow == nil,
+                   let window = UpdateChecker.mainWindow, window.attachedSheet == nil {
+                    let plan = RecoveryPlan(record: record)
+                    let (alert, buttons) = RecoveryReport.alert(for: plan)
+                    NSApp.activate(ignoringOtherApps: true)
+                    let response = await alert.beginSheetModal(for: window)
+                    let index = response.rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
+                    // Closed without an answer (MyDAW quits): asked again.
+                    guard buttons.indices.contains(index) else { return }
+                    finishRecovery(plan, choice: buttons[index])
+                    return
+                }
+                try? await Task.sleep(nanoseconds: 300_000_000)
+            }
+        }
+    }
+
+    private func finishRecovery(_ plan: RecoveryPlan, choice: RecoveryPlan.Choice) {
+        session.removeAbandoned()
+        pendingRecovery = nil
+        let projectURL = plan.record.projectURL
+        let folderURL = projectURL.deletingLastPathComponent()
+        switch choice {
+        case .restore:
+            loadProject(from: projectURL, projectFolderURL: folderURL, autosaveURL: plan.autosave?.url)
+        case .openSaved:
+            loadProject(from: projectURL, projectFolderURL: folderURL)
+        case .dontOpen:
+            if urlToOpenAfterRecovery == nil { openLaunchProject() }
+        }
+        if let url = urlToOpenAfterRecovery {
+            urlToOpenAfterRecovery = nil
+            openProjectFile(url)
+        }
+    }
+
+    /// Opens the project given at launch, once the window is up.
+    private func openLaunchProject() {
+        guard let launchProjectPath else { return }
+        let url = URL(fileURLWithPath: launchProjectPath)
+        if let launchAutosavePath {
+            loadProject(from: url, projectFolderURL: url.deletingLastPathComponent(), autosaveURL: URL(fileURLWithPath: launchAutosavePath))
+        } else {
+            openFile(url)
+        }
+    }
+
+    /// Opens a project file the user chose. An autosave opens as the project
+    /// it was made from, after asking.
+    private func openFile(_ url: URL) {
+        guard let source = AutosaveFiles.source(of: url) else {
+            loadProject(from: url, projectFolderURL: url.deletingLastPathComponent())
+            return
+        }
+        guard confirmOpeningAutosave(source) else { return }
+        loadProject(from: source.projectURL, projectFolderURL: source.projectURL.deletingLastPathComponent(), autosaveURL: url)
+    }
+
+    private func confirmOpeningAutosave(_ source: (projectURL: URL, date: Date)) -> Bool {
+        let name = source.projectURL.deletingPathExtension().lastPathComponent
+        let date = source.date.formatted(date: .long, time: .standard)
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Open an autosave of “\(name)”?")
+        alert.informativeText = String(localized: "The project opens as it was autosaved at \(date). The project file does not change until you save.")
+        alert.addButton(withTitle: String(localized: "Open"))
+        let cancelButton = alert.addButton(withTitle: String(localized: "Cancel"))
+        cancelButton.keyEquivalent = "\u{1b}"
+        return alert.runModal() == .alertFirstButtonReturn
     }
 
     /// Posted by a relaunched MyDAW once its window is up, with the old
@@ -2067,12 +2222,16 @@ public final class ProjectState: ObservableObject {
     /// engine first starts. This window stays on screen until the new one is
     /// up, so the screen does not go blank in between; this process's audio
     /// is shut down first, leaving the devices for the new one to put back.
-    private func relaunch(projectURL: URL?, sampleRate: Double?) {
+    /// With `autosaveURL` the project is opened with that autosave's content.
+    private func relaunch(projectURL: URL?, sampleRate: Double?, autosaveURL: URL? = nil) {
         let pid = ProcessInfo.processInfo.processIdentifier
         var launchArguments: [String] = []
         if let projectPath = projectURL?.path,
-           FileManager.default.fileExists(atPath: projectPath) {
+           FileManager.default.fileExists(atPath: autosaveURL?.path ?? projectPath) {
             launchArguments.append(projectPath)
+            if let autosaveURL {
+                launchArguments += ["--recover", autosaveURL.path]
+            }
         }
         if let sampleRate {
             launchArguments += ["--sample-rate", String(Int(sampleRate.rounded()))]
@@ -2080,6 +2239,7 @@ public final class ProjectState: ObservableObject {
         launchArguments += audioEngine.originalDeviceSettingsArguments()
         launchArguments += ["--parent-pid", String(pid)]
 
+        session.end()
         audioEngine.shutdown(restoresDevices: false)
         // The new copy takes over the external-control socket and the chat.
         ChatCenter.shared.shutdown()
@@ -2154,7 +2314,7 @@ public final class ProjectState: ObservableObject {
         panel.directoryURL = projectPanelStartDirectory
         guard panel.runModal() == .OK, let url = panel.url else { return }
 
-        loadProject(from: url, projectFolderURL: url.deletingLastPathComponent())
+        openFile(url)
     }
 
     /// Opens a project from the start screen's recent list.
@@ -2171,6 +2331,10 @@ public final class ProjectState: ObservableObject {
     /// Dock icon). An open project is offered for saving first.
     func openProjectFile(_ url: URL) {
         guard !isRelaunching else { return }
+        guard pendingRecovery == nil else {
+            urlToOpenAfterRecovery = url
+            return
+        }
         NSApp.activate(ignoringOtherApps: true)
         let url = url.standardizedFileURL
         if isProjectOpen, currentProjectURL?.standardizedFileURL.path == url.path { return }
@@ -2178,6 +2342,8 @@ public final class ProjectState: ObservableObject {
             presentProjectError(String(localized: "Stop playback and recording before opening another project."))
             return
         }
+        let autosaveSource = AutosaveFiles.source(of: url)
+        if let autosaveSource, !confirmOpeningAutosave(autosaveSource) { return }
         if isProjectOpen {
             let alert = NSAlert()
             alert.messageText = String(localized: "Save the current project before opening \(url.lastPathComponent)?")
@@ -2195,7 +2361,8 @@ public final class ProjectState: ObservableObject {
                 return
             }
         }
-        loadProject(from: url, projectFolderURL: url.deletingLastPathComponent())
+        let projectURL = autosaveSource?.projectURL ?? url
+        loadProject(from: projectURL, projectFolderURL: projectURL.deletingLastPathComponent(), autosaveURL: autosaveSource == nil ? nil : url)
     }
 
     /// The .mydaw file type, so the panels show and accept project files only.
@@ -2242,22 +2409,31 @@ public final class ProjectState: ObservableObject {
             hasSavedMasterExportSettings = false
             masterExportFolderURL = nil
             isProjectOpen = true
-            return saveProject()
+            session.begin(projectURL: projectURL, activity: .stopped)
+            guard saveProject() else { return false }
+            autosave?.projectSaved(makeProjectDocument(projectFolderURL: folderURL.standardizedFileURL), isNewlyOpened: true)
+            return true
         } catch {
             presentProjectError(String(localized: "Could not create the Recordings folder: \(error.localizedDescription)"))
             return false
         }
     }
 
-    public func loadProject(from url: URL, projectFolderURL: URL) {
+    /// Opens the project file `url`; with `autosaveURL`, that project with the
+    /// content of one of its autosaves. The project file stays as it is until
+    /// the user saves.
+    public func loadProject(from url: URL, projectFolderURL: URL, autosaveURL: URL? = nil) {
         guard !isRelaunching else { return }
         do {
             let projectFolderURL = projectFolderURL.standardizedFileURL
             let recordingsURL = projectFolderURL.appendingPathComponent("Recordings", isDirectory: true)
             try FileManager.default.createDirectory(at: recordingsURL, withIntermediateDirectories: true)
 
-            let document = try JSONDecoder().decode(ProjectDocument.self, from: Data(contentsOf: url))
-            guard prepareSampleRate(for: document, at: url) else { return }
+            let document = try JSONDecoder().decode(ProjectDocument.self, from: Data(contentsOf: autosaveURL ?? url))
+            guard prepareSampleRate(for: document, at: url, autosaveURL: autosaveURL) else { return }
+            // Before anything that a plug-in or a file could make fail.
+            session.begin(projectURL: url, activity: .opening, recoveredFrom: autosaveURL)
+            sessionSettlesAt = nil
             var restoredPluginIDs = Set<UUID>()
             func uniquePluginInstances(_ plugins: [TrackPluginDescriptor]) -> [TrackPluginDescriptor] {
                 plugins.map { plugin in
@@ -2298,7 +2474,10 @@ public final class ProjectState: ObservableObject {
                     outputDestinationID: isTake ? nil : trackDocument.outputDestinationID
                 )
                 for clipDocument in trackDocument.clips {
-                    let clipURL = resolveClipURL(clipDocument.filePath, relativeTo: projectFolderURL)
+                    var clipURL = resolveClipURL(clipDocument.filePath, relativeTo: projectFolderURL)
+                    if autosaveURL != nil {
+                        clipURL = Self.movedRecordingURL(clipURL, recordingsURL: recordingsURL)
+                    }
                     let clip = AudioClip(id: clipDocument.id, startTime: clipDocument.startTime, fileURL: clipURL)
                     clip.loadMetadata()
                     clip.setTrim(
@@ -2408,6 +2587,7 @@ public final class ProjectState: ObservableObject {
                 masterPlugins: masterPlugins
             )
             audioEngine.prepareForPluginGraphRestore()
+            autosave?.projectSaved(makeProjectDocument(projectFolderURL: projectFolderURL), isNewlyOpened: true)
         } catch {
             presentProjectError(String(localized: "Could not open project: \(error.localizedDescription)"))
         }
@@ -2418,7 +2598,7 @@ public final class ProjectState: ObservableObject {
     /// a relaunched MyDAW that sets the rate before its engine starts; false
     /// when that relaunch has begun. A rate the devices cannot run at is
     /// reported and the project plays at the current rate.
-    private func prepareSampleRate(for document: ProjectDocument, at url: URL) -> Bool {
+    private func prepareSampleRate(for document: ProjectDocument, at url: URL, autosaveURL: URL?) -> Bool {
         let currentRate = audioEngine.hardwareSampleRate
         // Compared precomposed: the same path can come decomposed from a
         // panel or the Finder (the Drive folder name has voiced kana).
@@ -2433,7 +2613,7 @@ public final class ProjectState: ObservableObject {
         // relaunching again could loop when the device does not switch.
         let alreadyTried = launchSampleRate.map { abs($0 - wantedRate) <= 0.5 } ?? false
         if !isLaunchProject, !alreadyTried, audioEngine.supportsSampleRate(wantedRate) {
-            relaunch(projectURL: url, sampleRate: wantedRate)
+            relaunch(projectURL: url, sampleRate: wantedRate, autosaveURL: autosaveURL)
             return false
         }
         presentProjectError(String(localized: "The audio device could not be set to the project's sample rate of \(Int(wantedRate.rounded())) Hz. The project plays at \(Int(currentRate.rounded())) Hz."))
@@ -2449,6 +2629,15 @@ public final class ProjectState: ObservableObject {
             return String(standardizedFilePath.dropFirst(standardizedFolderPath.count))
         }
         return standardizedFilePath
+    }
+
+    /// A recording an autosave uses may since have been moved to the Unused
+    /// folder, where it keeps its name.
+    private static func movedRecordingURL(_ url: URL, recordingsURL: URL) -> URL {
+        guard !FileManager.default.fileExists(atPath: url.path),
+              url.deletingLastPathComponent().path == recordingsURL.standardizedFileURL.path else { return url }
+        let moved = recordingsURL.appendingPathComponent("Unused", isDirectory: true).appendingPathComponent(url.lastPathComponent)
+        return FileManager.default.fileExists(atPath: moved.path) ? moved.standardizedFileURL : url
     }
 
     private func resolveClipURL(_ path: String, relativeTo projectFolderURL: URL) -> URL {

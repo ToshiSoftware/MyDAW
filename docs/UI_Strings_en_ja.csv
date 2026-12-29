@@ -556,3 +556,35 @@ Your version: %@","最新のバージョン: %@
 565,グループフォルダのメッセージ,Turn on take mode for the group “%@”?,グループ「%@」のテイクモードを ON にしますか？,Turn on take mode for the group “%@”?,グループ「%@」のテイクモードを ON にしますか？,V5.4,Sources/Models/ProjectState+Takes.swift
 566,グループフォルダのメッセージ,"The clips of every track in the group move to take 01 and the tracks become empty. Take mode cannot be turned off again, and the undo history is cleared.",グループの全トラックのクリップがテイク 01 へ移り、トラックは空になります。テイクモードは OFF に戻せません。取り消しの履歴も消えます。,"The clips of every track in the group move to take 01 and the tracks become empty. Take mode cannot be turned off again, and the undo history is cleared.",グループの全トラックのクリップがテイク 01 へ移り、トラックは空になります。テイクモードは OFF に戻せません。取り消しの履歴も消えます。,V5.4,Sources/Models/ProjectState+Takes.swift
 567,グループフォルダのメッセージ,The take with this number and its clips will be removed from every track in the group. This cannot be undone.,グループの全トラックから、この番号のテイクとそのクリップを削除します。この操作は取り消せません。,The take with this number and its clips will be removed from every track in the group. This cannot be undone.,グループの全トラックから、この番号のテイクとそのクリップを削除します。この操作は取り消せません。,V5.4,Sources/Models/ProjectState+Takes.swift
+568,設定ダイアログ,Autosave,自動保存,Autosave,自動保存,V5.5,Sources/Views/TransportBarView.swift
+569,設定ダイアログ,Interval,保存間隔,Interval,保存間隔,V5.5,Sources/Views/TransportBarView.swift
+570,設定ダイアログ（単位）,min (1–60),分（1〜60）,min (1–60),分（1〜60）,V5.5,Sources/Views/TransportBarView.swift
+571,設定ダイアログ,Files kept,ファイル数,Files kept,ファイル数,V5.5,Sources/Views/TransportBarView.swift
+572,設定ダイアログ,(5–99),（5〜99）,(5–99),（5〜99）,V5.5,Sources/Views/TransportBarView.swift
+573,設定ダイアログ（説明）,"Saves the project file to the autosave folder in the project folder. During playback and recording, it waits until they stop.",プロジェクトフォルダの autosave フォルダに、プロジェクトファイルを保存します。再生中と録音中は保存せず、停止してから保存します。,"Saves the project file to the autosave folder in the project folder. During playback and recording, it waits until they stop.",プロジェクトフォルダの autosave フォルダに、プロジェクトファイルを保存します。再生中と録音中は保存せず、停止してから保存します。,V5.5,Sources/Views/TransportBarView.swift
+574,自動保存のメッセージ,The project could not be autosaved. Check the disk of the project folder.,自動保存できませんでした。プロジェクトフォルダのあるディスクを確認してください。,The project could not be autosaved. Check the disk of the project folder.,自動保存できませんでした。プロジェクトフォルダのあるディスクを確認してください。,V5.5,Sources/Models/ProjectState.swift
+575,自動保存を開くときの確認,Open an autosave of “%@”?,「%@」の自動保存を開きますか？,Open an autosave of “%@”?,「%@」の自動保存を開きますか？,V5.5,Sources/Models/ProjectState.swift
+576,自動保存を開くときの確認,The project opens as it was autosaved at %@. The project file does not change until you save.,%@ に自動保存した内容で、元のプロジェクトとして開きます。元のファイルは、保存するまで変わりません。,The project opens as it was autosaved at %@. The project file does not change until you save.,%@ に自動保存した内容で、元のプロジェクトとして開きます。元のファイルは、保存するまで変わりません。,V5.5,Sources/Models/ProjectState.swift
+577,自動保存を開くときの確認,Open,開く,Open,開く,V5.5,Sources/Models/ProjectState.swift
+578,異常終了の報告,MyDAW did not quit normally last time.,前回、MyDAW が正常に終了しませんでした。,MyDAW did not quit normally last time.,前回、MyDAW が正常に終了しませんでした。,V5.5,Sources/Models/SessionRecord.swift
+579,異常終了の報告,Project: %@,プロジェクト：%@,Project: %@,プロジェクト：%@,V5.5,Sources/Models/SessionRecord.swift
+580,異常終了の報告,At that time: %@,そのときの状態：%@,At that time: %@,そのときの状態：%@,V5.5,Sources/Models/SessionRecord.swift
+581,異常終了の報告,Last autosave: %@,最後の自動保存：%@,Last autosave: %@,最後の自動保存：%@,V5.5,Sources/Models/SessionRecord.swift
+582,異常終了の報告,Last manual save: %@,最後の手動保存：%@,Last manual save: %@,最後の手動保存：%@,V5.5,Sources/Models/SessionRecord.swift
+583,異常終了の報告,It ended again while restoring. A plug-in in the project may be the cause.,復元の途中で、もう一度異常終了しました。プロジェクトのプラグインが原因かもしれません。,It ended again while restoring. A plug-in in the project may be the cause.,復元の途中で、もう一度異常終了しました。プロジェクトのプラグインが原因かもしれません。,V5.5,Sources/Models/SessionRecord.swift
+584,異常終了の報告,The newest autosave can be restored. The project file does not change until you save.,最も新しい自動保存の内容で復元できます。元のファイルは、保存するまで変わりません。,The newest autosave can be restored. The project file does not change until you save.,最も新しい自動保存の内容で復元できます。元のファイルは、保存するまで変わりません。,V5.5,Sources/Models/SessionRecord.swift
+585,異常終了の報告,The manual save is newer than the autosave.,手動保存のほうが、自動保存より新しい内容です。,The manual save is newer than the autosave.,手動保存のほうが、自動保存より新しい内容です。,V5.5,Sources/Models/SessionRecord.swift
+586,異常終了の報告,There is no autosave from that time.,そのときの自動保存はありません。,There is no autosave from that time.,そのときの自動保存はありません。,V5.5,Sources/Models/SessionRecord.swift
+587,異常終了の報告,The project file could not be found.,プロジェクトファイルが見つかりません。,The project file could not be found.,プロジェクトファイルが見つかりません。,V5.5,Sources/Models/SessionRecord.swift
+588,異常終了の報告,A newer autosave could not be read.,これより新しい自動保存がありますが、読み込めませんでした。,A newer autosave could not be read.,これより新しい自動保存がありますが、読み込めませんでした。,V5.5,Sources/Models/SessionRecord.swift
+589,異常終了の報告,Restore: Open Last Autosave,復元：最後の自動保存を開く,Restore: Open Last Autosave,復元：最後の自動保存を開く,V5.5,Sources/Models/SessionRecord.swift
+590,異常終了の報告,Open Last Manual Save,最後の手動保存を開く,Open Last Manual Save,最後の手動保存を開く,V5.5,Sources/Models/SessionRecord.swift
+591,異常終了の報告,Don't Open,開かない,Don't Open,開かない,V5.5,Sources/Models/SessionRecord.swift
+592,異常終了の報告,opening the project,プロジェクトを開いている途中,opening the project,プロジェクトを開いている途中,V5.5,Sources/Models/SessionRecord.swift
+593,異常終了の報告,stopped,停止中,stopped,停止中,V5.5,Sources/Models/SessionRecord.swift
+594,異常終了の報告,playing,再生中,playing,再生中,V5.5,Sources/Models/SessionRecord.swift
+595,異常終了の報告,recording,録音中,recording,録音中,V5.5,Sources/Models/SessionRecord.swift
+596,異常終了の報告,none,なし,none,なし,V5.5,Sources/Models/SessionRecord.swift
+597,異常終了の報告,Recordings not used by any clip (in the Recordings folder; they can be imported):,どのクリップにも使われていない録音ファイル（Recordings フォルダにあり、読み込めます）：,Recordings not used by any clip (in the Recordings folder; they can be imported):,どのクリップにも使われていない録音ファイル（Recordings フォルダにあり、読み込めます）：,V5.5,Sources/Models/SessionRecord.swift
+598,異常終了の報告,and %lld more,ほか %lld 個,and %lld more,ほか %lld 個,V5.5,Sources/Models/SessionRecord.swift
+599,異常終了の報告,Show Crash Report in Finder,クラッシュレポートを Finder で表示,Show Crash Report in Finder,クラッシュレポートを Finder で表示,V5.5,Sources/Models/SessionRecord.swift
