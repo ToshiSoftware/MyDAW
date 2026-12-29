@@ -29,7 +29,7 @@
   - About（バージョン表示。Info.plist が無い場合の既定値は `3.1`）
   - File: New Project…（⌘N）、Open Project…（⌘O）、Save Project…（⌘S）、Save Project As…（⇧⌘S）、区切り線、Export Master Mix…、区切り線、Optimize Recordings to Minimum Size、Move Unused Recordings to Unused Folder
   - Edit: Undo Clip Edit（⌘Z）、Redo Clip Edit（⇧⌘Z／⌘Y）
-  - Help: MyDAW Help（⌘?）。`AppLanguage.current` に応じて `https://toshi.life.coocan.jp/note/OperationManual_{jp,en}.pdf` を `NSWorkspace.open` で開く（開くアプリはシステム任せ）
+  - Help: MyDAW Help（⌘?）。`AppLanguage.current` に応じて アプリの Resources にある `OperationManual_{jp,en}.pdf`（`scripts/build.sh` がコピー）を `NSWorkspace.open` で開く。開けないときは `https://github.com/ToshiSoftware/MyDAW/releases/latest/download/OperationManual_{jp,en}.pdf`（最新の Release に添付した PDF をブラウザがダウンロードする）
 - **内蔵エフェクト**: `init()` は（VST3 スキャン子プロセスの判定の後、プラグインの検出やプロジェクトの読み込みより前に）`BuiltInPlugins.registration` を評価し、内蔵エフェクトを AU として先に登録する。
 - **`requestAudioPermissions()`**: OS バージョンに応じてマイク権限 API を呼ぶ。
 

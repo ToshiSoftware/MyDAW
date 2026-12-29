@@ -127,6 +127,11 @@ else
     echo "Warning: DocumentIcon.icns not found in project root"
 fi
 
+# The operation manuals, which Help > MyDAW Help opens.
+for lang in jp en; do
+    cp "OperationManual_$lang.pdf" "$RESOURCES_DIR/OperationManual_$lang.pdf"
+done
+
 # MP3 encoder library (Contents/Frameworks) and its license.
 rm -rf "$CONTENTS_DIR/Frameworks"
 "$SCRIPT_DIR/build-lame.sh" "$APP_BUNDLE"

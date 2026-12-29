@@ -29,7 +29,7 @@ For every file under `Sources/` and `VST3Host/` (except the built-in effects in 
   - About (shows the version; falls back to `3.1` without Info.plist)
   - File: New Project… (⌘N), Open Project… (⌘O), Save Project… (⌘S), Save Project As… (⇧⌘S), separator, Export Master Mix…, separator, Optimize Recordings to Minimum Size, Move Unused Recordings to Unused Folder
   - Edit: Undo Clip Edit (⌘Z), Redo Clip Edit (⇧⌘Z / ⌘Y)
-  - Help: MyDAW Help (⌘?). Opens `https://toshi.life.coocan.jp/note/OperationManual_{jp,en}.pdf` for `AppLanguage.current` with `NSWorkspace.open` (the system picks the app)
+  - Help: MyDAW Help (⌘?). Opens `OperationManual_{jp,en}.pdf` in the app's Resources (copied by `scripts/build.sh`) for `AppLanguage.current` with `NSWorkspace.open`; if it cannot, opens `https://github.com/ToshiSoftware/MyDAW/releases/latest/download/OperationManual_{jp,en}.pdf` (the browser downloads the PDF attached to the latest release)
 - **Built-in effects**: `init()` evaluates `BuiltInPlugins.registration` (after the VST3 scan child check, before any plug-in scan or project load), so the built-in effects are registered as AUs first.
 - **`requestAudioPermissions()`**: calls the microphone permission API appropriate for the OS version.
 

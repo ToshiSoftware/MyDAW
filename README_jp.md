@@ -118,7 +118,7 @@ MyDAW は、Apple Silicon Mac 向けのマルチトラック・オーディオ�
 - **外部操作**（設定 → 外部操作（AI）、既定は OFF）: `~/Library/Application Support/MyDAW/` の Unix ソケットでの JSON-RPC（この Mac のプログラムからのみ）と、Claude Code などの MCP クライアント用の中継（`Contents/Helpers/mydaw-mcp`）。トランスポート、トラック・フォルダ・バス・ミキサー、オーディオクリップ（取り込み、移動、トリム、分割、フェード、ノーマライズなど）、MIDI クリップとノート（入力、編集、クオンタイズ、移調、MIDI ファイルの読み込み・書き出し）、テンポ・拍子・パンチ範囲・曲の範囲、プラグインとそのパラメーター（AU と VST3）、ボリュームオートメーション、書き出し（WAV／MP3）とラウドネスの分析（LUFS、ラウドネスレンジ、ピーク）、スクリーンショット、まとめて 1 回で取り消せるバッチなど、約 110 のコマンドがあります。これらのコマンドで MyDAW はダイアログを出さず、画面の選択も変えません。取り返しのつきにくい操作の前には、AI がチャットでユーザーに確かめます。トランスポートバーの **AI** ランプが、コマンドが届くと光ります。コマンドの設計は [docs/AI_CONTROL_PLAN_jp.md](docs/AI_CONTROL_PLAN_jp.md)、チャットは [docs/AI_CHAT_PLAN_jp.md](docs/AI_CHAT_PLAN_jp.md) にあります。
 
 ### 表示言語
-- ヘルプメニューの **MyDAW ヘルプ**（⌘?）で、表示言語に合わせた操作マニュアル（PDF、Web）を開きます。
+- ヘルプメニューの **MyDAW ヘルプ**（⌘?）で、表示言語に合わせて、アプリに入っている操作マニュアル（PDF）を開きます。
 - 画面は日本語と英語に対応。初期値は macOS の言語設定に従い、設定画面の「言語」で切り替えられます（再起動後に反映）。
 - 翻訳は `Resources/ja.lproj`・`Resources/en.lproj` の `Localizable.strings`。日英対照表は [docs/UI_Strings_en_ja.csv](docs/UI_Strings_en_ja.csv)。GUI の文字列を追加したら `./scripts/extract-strings.sh` で翻訳漏れを確認します。
 

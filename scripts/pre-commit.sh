@@ -15,7 +15,7 @@ APP_EXECUTABLE="build/MyDAW.app/Contents/MacOS/MyDAW"
 STALE=""
 while IFS= read -r f; do
     case "$f" in
-        Sources/*|VST3Host/*|Resources/*|Info.plist|MyDAW.entitlements)
+        Sources/*|VST3Host/*|Resources/*|OperationManual_*.pdf|Info.plist|MyDAW.entitlements)
             if [ -f "$f" ] && { [ ! -f "$APP_EXECUTABLE" ] || [ "$f" -nt "$APP_EXECUTABLE" ]; }; then
                 STALE="$STALE  $f\n"
             fi

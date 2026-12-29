@@ -205,12 +205,16 @@ struct MyDAWApp: App {
             }
             CommandGroup(replacing: .help) {
                 Button("MyDAW Help") {
-                    // The manual PDF on the web, in the GUI language; the
-                    // system picks the app that opens it.
-                    let urlString = AppLanguage.current == .japanese
-                        ? "https://toshi.life.coocan.jp/note/OperationManual_jp.pdf"
-                        : "https://toshi.life.coocan.jp/note/OperationManual_en.pdf"
-                    if let url = URL(string: urlString) {
+                    // The manual PDF in the app (scripts/build.sh), in the
+                    // GUI language; the system picks the app that opens it.
+                    // Without it (a build from Xcode), the browser downloads
+                    // the one attached to the latest release on GitHub.
+                    let name = AppLanguage.current == .japanese ? "OperationManual_jp" : "OperationManual_en"
+                    if let manual = Bundle.main.url(forResource: name, withExtension: "pdf"),
+                       NSWorkspace.shared.open(manual) {
+                        return
+                    }
+                    if let url = URL(string: "https://github.com/ToshiSoftware/MyDAW/releases/latest/download/\(name).pdf") {
                         NSWorkspace.shared.open(url)
                     }
                 }
