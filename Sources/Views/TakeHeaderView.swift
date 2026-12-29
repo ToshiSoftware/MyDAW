@@ -135,6 +135,8 @@ struct TakeHeaderView: View {
 struct TakeModeControls: View {
     @ObservedObject var track: AudioTrack
     let projectState: ProjectState
+    /// Under the + button: keeps the red of an armed track's header out of it.
+    let buttonBase: Color
 
     var body: some View {
         HStack(spacing: 3) {
@@ -172,6 +174,7 @@ struct TakeModeControls: View {
                         .foregroundColor(.white.opacity(0.8))
                         .frame(width: 16, height: 16)
                         .background(Color.white.opacity(0.12))
+                        .background(buttonBase)
                         .cornerRadius(3)
                 }
                 .buttonStyle(PlainButtonStyle())

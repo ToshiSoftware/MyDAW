@@ -6,7 +6,9 @@ Download: [Releases](https://github.com/ToshiSoftware/MyDAW/releases) (`MyDAW.zi
 
 Release dates before 4.0 are estimated from the development records.
 
-## Changes in 5.5 (not released yet)
+## Changes in 5.5 (Latest)
+
+Released: 2026-12-29
 
 - Added **autosave**. While a project is open, its project file is saved at a set interval in the `autosave` folder. The interval (1–60 minutes, 5 at first) and the number of files kept (5–99, 20 at first) can be changed in the settings. Nothing is saved during playback and recording; MyDAW saves after you stop. Your own project file does not change.
 - When MyDAW did not quit normally, the next launch reports it and can **restore** the project from the last autosave, or open it as you last saved it.
@@ -15,8 +17,9 @@ Release dates before 4.0 are estimated from the development records.
 - The settings window is now wide instead of tall, so that all of it fits on small screens.
 - With an audio device that has more than 8 inputs, the input meters of tracks set to input 9 or higher did not move while armed for recording. They do now.
 - When the audio device did not have the input a track was set to (a project made with a larger interface, for example), MyDAW recorded input 1 without saying so. Such an input is now shown in red with a warning mark, and recording does not start but tells you which tracks need another input. The setting is kept, so it works again with the original device.
+- On an armed (R) track, the input and Mono/Stereo buttons are no longer tinted red, so that the red of an input the device does not have stands out.
 
-## Changes in 5.4 (Latest)
+## Changes in 5.4
 
 Released: 2026-12-28
 

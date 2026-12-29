@@ -80,6 +80,19 @@ public struct TrackHeaderView: View {
         self.isRecording = isRecording
     }
 
+    /// The header's background while the track is not armed.
+    private var unarmedBackground: Color {
+        isSelected
+            ? Color(red: 0.18, green: 0.20, blue: 0.24)
+            : Color(red: 0.13, green: 0.14, blue: 0.16)
+    }
+
+    /// Under the buttons that keep their colour on an armed track, whose
+    /// header is red (red on the input button means a missing input).
+    private var buttonBase: Color {
+        track.isAudioRecordArmed ? unarmedBackground : .clear
+    }
+
     private var isChannelModeLocked: Bool {
         (isRecording || projectState.audioEngine.isRecordingLocked) && track.isRecordArmed
     }
@@ -172,7 +185,7 @@ public struct TrackHeaderView: View {
                     // Take mode, then Mono / Stereo badge (instrument tracks
                     // are stereo and have no takes)
                     if track.kind == .audio {
-                    TakeModeControls(track: track, projectState: projectState)
+                    TakeModeControls(track: track, projectState: projectState, buttonBase: buttonBase)
                     Menu {
                         Button("Mono") { projectState.setInputRouting(for: track, channelMode: .mono) }
                         Button("Stereo") { projectState.setInputRouting(for: track, channelMode: .stereo) }
@@ -185,6 +198,7 @@ public struct TrackHeaderView: View {
                             .padding(.horizontal, 4)
                             .frame(height: 16)
                             .background(Color.white.opacity(isChannelModeLocked ? 0.06 : 0.15))
+                            .background(buttonBase)
                             .cornerRadius(3)
                     }
                     .menuStyle(BorderlessButtonMenuStyle())
@@ -308,6 +322,14 @@ public struct TrackHeaderView: View {
                     } else {
                     InputChannelSelector(track: track, projectState: projectState)
                         .disabled(isRecordLocked && track.isRecordArmed)
+                        // Drawn outside its bounds, so the name keeps its room.
+                        .background(
+                            RoundedRectangle(cornerRadius: 3)
+                                .fill(Color.white.opacity(0.08))
+                                .background(buttonBase.cornerRadius(3))
+                                .padding(.horizontal, -3)
+                                .padding(.vertical, -2)
+                        )
                     }
                 }
 
@@ -330,9 +352,7 @@ public struct TrackHeaderView: View {
                 ? (isSelected
                     ? Color(red: 0.30, green: 0.15, blue: 0.17)
                     : Color(red: 0.24, green: 0.11, blue: 0.12))
-                : (isSelected
-                    ? Color(red: 0.18, green: 0.20, blue: 0.24)
-                    : Color(red: 0.13, green: 0.14, blue: 0.16))
+                : unarmedBackground
         )
         .overlay(
             Rectangle()
