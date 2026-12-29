@@ -469,7 +469,7 @@ final class ChatCenter: ObservableObject {
             if pendingRestart {
                 pendingRestart = false
                 DispatchQueue.main.async { [weak self] in
-                    MainActor.assumeIsolated {
+                    onMainThread {
                         guard let self, !self.isResponding else { return }
                         self.stopProcess()
                     }

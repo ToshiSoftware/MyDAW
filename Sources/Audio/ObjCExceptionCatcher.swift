@@ -29,6 +29,13 @@ extension Int64 {
     }
 }
 
+extension Int {
+    /// `Int64(saturating:)` as an Int.
+    init(saturating value: Double) {
+        self = Int(Int64(saturating: value))
+    }
+}
+
 /// Runs code that reports failure by raising an Objective-C exception
 /// (AVAudioEngine's connect, disconnect, detach and tap calls). Swift cannot
 /// catch those, so they ended the app; here the call is abandoned instead

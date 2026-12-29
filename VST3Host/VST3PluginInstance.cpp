@@ -11,6 +11,7 @@
 #include "pluginterfaces/gui/iplugview.h"
 #include "pluginterfaces/vst/vstspeaker.h"
 
+#include <exception>
 #include <algorithm>
 #include <cstdint>
 #include <cstdlib>
@@ -184,7 +185,21 @@ Steinberg::tresult PLUGIN_API MyDAWVST3PlugFrame::resizeView(
     return Steinberg::kResultOk;
 }
 
-MyDAWVST3Instance* MyDAWVST3Create(
+// A C++ exception from a plug-in must not reach Swift, which cannot catch it
+// and would end the app: the call fails instead. (Not on the audio thread.)
+template <typename Result, typename Body>
+static Result guarded(const char* name, Result fallback, Body body) {
+    try {
+        return body();
+    } catch (const std::exception& error) {
+        fprintf(stderr, "[MyDAWVST3] %s: the plug-in raised %s\n", name, error.what());
+    } catch (...) {
+        fprintf(stderr, "[MyDAWVST3] %s: the plug-in raised an exception\n", name);
+    }
+    return fallback;
+}
+
+static MyDAWVST3Instance* MyDAWVST3CreateUnguarded(
     const char* bundlePath,
     const char* pluginUID,
     double sampleRate,
@@ -305,7 +320,11 @@ MyDAWVST3Instance* MyDAWVST3Create(
     return instance.release();
 }
 
-int MyDAWVST3AttachEditor(
+MyDAWVST3Instance* MyDAWVST3Create(const char* bundlePath, const char* pluginUID, double sampleRate, int maxFrames) {
+    return guarded("MyDAWVST3Create", static_cast<MyDAWVST3Instance*>(nullptr), [&] { return MyDAWVST3CreateUnguarded(bundlePath, pluginUID, sampleRate, maxFrames); });
+}
+
+static int MyDAWVST3AttachEditorUnguarded(
     MyDAWVST3Instance* instance,
     void* parentView,
     int* width,
@@ -363,6 +382,10 @@ int MyDAWVST3AttachEditor(
     }
 
     return 0;
+}
+
+int MyDAWVST3AttachEditor(MyDAWVST3Instance* instance, void* parentView, int* width, int* height) {
+    return guarded("MyDAWVST3AttachEditor", -9, [&] { return MyDAWVST3AttachEditorUnguarded(instance, parentView, width, height); });
 }
 
 int MyDAWVST3GetEditorSize(
@@ -530,7 +553,7 @@ int MyDAWVST3ProcessStereo(
     return result == Steinberg::kResultOk ? 0 : -2;
 }
 
-int MyDAWVST3SetOffline(MyDAWVST3Instance* instance, int offline) {
+static int MyDAWVST3SetOfflineUnguarded(MyDAWVST3Instance* instance, int offline) {
     if (!instance || !instance->processor || !instance->component) {
         return -1;
     }
@@ -556,6 +579,10 @@ int MyDAWVST3SetOffline(MyDAWVST3Instance* instance, int offline) {
     return setupResult == Steinberg::kResultOk && activeResult == Steinberg::kResultOk ? 0 : -2;
 }
 
+int MyDAWVST3SetOffline(MyDAWVST3Instance* instance, int offline) {
+    return guarded("MyDAWVST3SetOffline", -9, [&] { return MyDAWVST3SetOfflineUnguarded(instance, offline); });
+}
+
 int MyDAWVST3GetLatencySamples(const MyDAWVST3Instance* instance) {
     if (!instance || !instance->processor) {
         return -1;
@@ -563,7 +590,7 @@ int MyDAWVST3GetLatencySamples(const MyDAWVST3Instance* instance) {
     return static_cast<int>(instance->processor->getLatencySamples());
 }
 
-int MyDAWVST3GetState(
+static int MyDAWVST3GetStateUnguarded(
     MyDAWVST3Instance* instance,
     void** data,
     int* size
@@ -592,7 +619,11 @@ int MyDAWVST3GetState(
     return 0;
 }
 
-int MyDAWVST3SetState(
+int MyDAWVST3GetState(MyDAWVST3Instance* instance, void** data, int* size) {
+    return guarded("MyDAWVST3GetState", -9, [&] { return MyDAWVST3GetStateUnguarded(instance, data, size); });
+}
+
+static int MyDAWVST3SetStateUnguarded(
     MyDAWVST3Instance* instance,
     const void* data,
     int size
@@ -610,6 +641,10 @@ int MyDAWVST3SetState(
         instance->controller->setComponentState(&stream);
     }
     return 0;
+}
+
+int MyDAWVST3SetState(MyDAWVST3Instance* instance, const void* data, int size) {
+    return guarded("MyDAWVST3SetState", -9, [&] { return MyDAWVST3SetStateUnguarded(instance, data, size); });
 }
 
 void MyDAWVST3FreeState(void* data) {

@@ -391,6 +391,10 @@ public final class PluginManager: ObservableObject {
             if process.isRunning {
                 timedOut = true
                 process.terminate()
+                // A plug-in may hold on to it, and MyDAW waits for its end.
+                DispatchQueue.global().asyncAfter(deadline: .now() + 3) {
+                    if process.isRunning { kill(process.processIdentifier, SIGKILL) }
+                }
             }
         }
         DispatchQueue.global().asyncAfter(deadline: .now() + 60, execute: watchdog)

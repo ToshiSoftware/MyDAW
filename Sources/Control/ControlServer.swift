@@ -184,7 +184,7 @@ final class ControlServer: @unchecked Sendable {
                 // The main queue keeps the order; the handler queues the
                 // command synchronously.
                 DispatchQueue.main.async { [weak self] in
-                    MainActor.assumeIsolated {
+                    onMainThread {
                         onLine(payload) { response in
                             guard let response else { return }
                             self?.send(response)
@@ -209,7 +209,7 @@ final class ControlServer: @unchecked Sendable {
                     write(fd, bytes.baseAddress, bytes.count)
                 }
                 if written > 0 {
-                    pendingOutput.removeSubrange(0..<written)
+                    pendingOutput = Data(pendingOutput.dropFirst(written))
                     continue
                 }
                 if written < 0 && (errno == EAGAIN || errno == EWOULDBLOCK) {

@@ -230,6 +230,10 @@ public final class CommandRegistry {
            command.attributes.contains(.mutating) || method.hasPrefix("transport.") {
             throw ControlError(.busy, "MyDAW is exporting the mix.", hint: "Wait for export.status to report done, or export.cancel.")
         }
+        if state.isOptimizingRecordings,
+           command.attributes.contains(.mutating) || command.attributes.contains(.stoppedOnly) || method.hasPrefix("transport.") || method.hasPrefix("export.") {
+            throw ControlError(.busy, "MyDAW is optimizing the recordings.", hint: "Wait until it is done and try again.")
+        }
         if command.attributes.contains(.mutating), Self.isUserDragging(state) {
             throw ControlError(.busy, "The user is dragging in MyDAW.", hint: "Wait a moment and try again.")
         }

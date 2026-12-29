@@ -93,7 +93,7 @@ public final class ControlCenter: ObservableObject {
             startRetryCount += 1
             if startRetryCount == 1 { ControlLog.write("socket in use; waiting for the other MyDAW to let it go") }
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
-                MainActor.assumeIsolated { self?.startServer() }
+                onMainThread { self?.startServer() }
             }
         } catch {
             startRetryCount = 0

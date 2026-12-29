@@ -539,6 +539,7 @@
 "Copy to Track" = "Copy to Track";
 "Copy the Selected Range to the Track" = "Copy the Selected Range to the Track";
 "The range could not be copied to the track." = "The range could not be copied to the track.";
+"The range is too long for one audio file (4 GB)." = "The range is too long for one audio file (4 GB).";
 "Channel Meter" = "Channel Meter";
 "Click to reset the maximum" = "Click to reset the maximum";
 "Show what comes into the channel, before its fader and plug-ins" = "Show what comes into the channel, before its fader and plug-ins";
@@ -569,3 +570,8 @@
 "Turn on take mode for the group “%@”?" = "Turn on take mode for the group “%@”?";
 "The clips of every track in the group move to take 01 and the tracks become empty. Take mode cannot be turned off again, and the undo history is cleared." = "The clips of every track in the group move to take 01 and the tracks become empty. Take mode cannot be turned off again, and the undo history is cleared.";
 "The take with this number and its clips will be removed from every track in the group. This cannot be undone." = "The take with this number and its clips will be removed from every track in the group. This cannot be undone.";
+"The original recordings were left in place, since the project could not be saved. Save the project again; the files can then be moved with \"Move Unused Recordings to Unused Folder\"." = "The original recordings were left in place, since the project could not be saved. Save the project again; the files can then be moved with \"Move Unused Recordings to Unused Folder\".";
+"The recording could not be written to the disk completely. Check the free space on the disk. What was written is on the track." = "The recording could not be written to the disk completely. Check the free space on the disk. What was written is on the track.";
+"Recording could not start: the audio device has no input. Choose a device with an input in the settings." = "Recording could not start: the audio device has no input. Choose a device with an input in the settings.";
+"Recording could not start: no file could be made in the Recordings folder.\n\n%@" = "Recording could not start: no file could be made in the Recordings folder.\n\n%@";
+"Some clips could not be reversed." = "Some clips could not be reversed.";

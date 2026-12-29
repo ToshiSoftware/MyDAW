@@ -105,8 +105,9 @@ public struct ControlParams {
 
     public func double(_ key: String) throws -> Double? {
         guard let value = raw(key) else { return nil }
-        if let number = value as? NSNumber, !Self.isBool(number) { return number.doubleValue }
-        if let string = value as? String, let number = Double(string) { return number }
+        if let number = value as? NSNumber, !Self.isBool(number), number.doubleValue.isFinite { return number.doubleValue }
+        // "nan" and "inf" are numbers to Double(String).
+        if let string = value as? String, let number = Double(string), number.isFinite { return number }
         throw ControlError.invalid(key, "a number")
     }
 
@@ -154,7 +155,9 @@ enum ControlJSON {
     /// raw newlines, it escapes them in strings).
     static func encode(_ object: Any) -> Data {
         let sanitized = sanitize(object)
-        if let data = try? JSONSerialization.data(withJSONObject: sanitized, options: [.sortedKeys, .withoutEscapingSlashes]) {
+        // Anything else would raise an exception `try?` cannot catch.
+        if JSONSerialization.isValidJSONObject(sanitized),
+           let data = try? JSONSerialization.data(withJSONObject: sanitized, options: [.sortedKeys, .withoutEscapingSlashes]) {
             return data
         }
         return Data(#"{"jsonrpc":"2.0","id":null,"error":{"code":-32603,"message":"Could not encode the result."}}"#.utf8)

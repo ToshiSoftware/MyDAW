@@ -260,6 +260,9 @@ public final class ProjectState: ObservableObject {
     @Published public private(set) var isShowingStartupLog = true
     @Published public var isShowingMasterExportDialog = false
     @Published public var isExportingMasterMix = false
+    /// While the recordings are being optimized: external commands must not
+    /// change the clips meanwhile.
+    private(set) var isOptimizingRecordings = false
     @Published public var masterExportCompleted = false
     @Published public var masterExportError: String?
     /// What the running export is doing, and how far (0...1).
@@ -486,7 +489,10 @@ public final class ProjectState: ObservableObject {
 
     /// Starts (or pauses) playback, or recording on armed tracks, with the
     /// punch range and song end in seconds at the current tempo.
-    public func toggleTransport(recordArmedTracks: Bool) {
+    /// `onRecordingStartFailed` gets the reason instead of an alert
+    /// (external control).
+    public func toggleTransport(recordArmedTracks: Bool, onRecordingStartFailed: ((String) -> Void)? = nil) {
+        recordingStartFailureHandler = onRecordingStartFailed
         let beatDuration = currentBeatDuration
         audioEngine.setPunchRange(
             startTime: punchRange.startBeat * beatDuration,
@@ -539,6 +545,9 @@ public final class ProjectState: ObservableObject {
     /// Undo steps recorded so far (an external `batch` checks it).
     var undoStepCount: Int { undoStack.count }
     private var transportStateObservation: AnyCancellable?
+    var recordingStartFailureHandler: ((String) -> Void)?
+    /// While quitting or restarting, a message must be shown before going on.
+    private var showsMessagesAtOnce = false
 
     public init(audioEngine: AudioEngineManager? = nil, deviceManager: AudioDeviceManager? = nil, pluginManager: PluginManager? = nil) {
         let deviceManager = deviceManager ?? AudioDeviceManager()
@@ -590,6 +599,34 @@ public final class ProjectState: ObservableObject {
         }
         self.audioEngine.onRecordingWillAddTakes = { [weak self] in
             self?.recordClipEdit()
+        }
+        self.audioEngine.onRecordingStartFailed = { [weak self] problem in
+            guard let self else { return }
+            let message: String
+            switch problem {
+            case .noInput:
+                message = String(localized: "Recording could not start: the audio device has no input. Choose a device with an input in the settings.")
+            case .cannotCreateFile(let reason):
+                message = String(localized: "Recording could not start: no file could be made in the Recordings folder.\n\n\(self.audioEngine.recordingsDirectory.path + "\n" + reason)")
+            }
+            if let handler = self.recordingStartFailureHandler {
+                handler(message)
+            } else {
+                self.presentLater(message)
+            }
+        }
+        self.audioEngine.onRecordingWriteFailed = { [weak self] in
+            guard let self else { return }
+            self.audioEngine.stop(tracks: self.tracks)
+        }
+        self.audioEngine.onRecordingIncomplete = { [weak self] in
+            guard let self else { return }
+            let message = String(localized: "The recording could not be written to the disk completely. Check the free space on the disk. What was written is on the track.")
+            if self.showsMessagesAtOnce {
+                self.presentProjectError(message)
+            } else {
+                self.presentLater(message)
+            }
         }
         self.audioEngine.onReachSongEnd = { [weak self] in
             guard let self else { return }
@@ -1199,6 +1236,7 @@ public final class ProjectState: ObservableObject {
         to url: URL, startTime: Double, endTime: Double, inRealTime: Bool,
         onStage: (MasterExportStage) -> Void, progress: @escaping (Double) -> Void
     ) async throws {
+        try await audioEngine.waitForPluginStates(of: tracks, fxChannels: fxChannels)
         let ownInstrumentTracks = audioEngine.tracksWithOwnInstruments(tracks)
         if !ownInstrumentTracks.isEmpty {
             try await audioEngine.waitForInstrumentSounds(of: ownInstrumentTracks) { onStage(.loadingInstruments) }
@@ -1840,7 +1878,10 @@ public final class ProjectState: ObservableObject {
             },
             fxChannels: fxChannels.map { FXChannelDocument(channel: $0) },
             masterPlugins: masterPlugins,
-            pluginStates: audioEngine.capturePluginStates(),
+            pluginStates: audioEngine.capturePluginStates(
+                for: tracks.flatMap { $0.plugins.map(\.id) + [$0.instrument?.id].compactMap { $0 } }
+                    + fxChannels.flatMap { $0.plugins.map(\.id) } + masterPlugins.map(\.id)
+            ),
             punchRange: punchRange,
             songRange: songRange,
             chordTrack: chordTrack?.document,
@@ -1936,6 +1977,8 @@ public final class ProjectState: ObservableObject {
     /// relaunches MyDAW (reopening the current project) so every track path
     /// and plugin is rebuilt for the new device.
     public func promptRestartForAudioSettings() {
+        // First: neither saving nor the new settings work while it runs.
+        stopAndFinishRecording()
         let alert = NSAlert()
         alert.messageText = String(localized: "Restart MyDAW to apply the new settings?")
         alert.informativeText = String(localized: "MyDAW needs to restart for the new audio device, sample rate or language to take effect. Save the project before restarting?")
@@ -1968,12 +2011,27 @@ public final class ProjectState: ObservableObject {
 
         switch alert.runModal() {
         case .alertFirstButtonReturn:
+            stopAndFinishRecording()
+            guard !audioEngine.isPlaying, !audioEngine.isRecordingLocked else {
+                presentProjectError(String(localized: "Stop playback or recording first."))
+                return false
+            }
             return saveProject()
         case .alertSecondButtonReturn:
             return true
         default:
             return false
         }
+    }
+
+    /// Stops the transport for a save, with the recording's clips complete
+    /// when it returns. An export is left alone.
+    func stopAndFinishRecording() {
+        guard !isExportingMasterMix else { return }
+        showsMessagesAtOnce = true
+        defer { showsMessagesAtOnce = false }
+        audioEngine.stop(tracks: tracks)
+        audioEngine.finishRecordingNow()
     }
 
     /// The project file and sample rate MyDAW was relaunched with.
@@ -2690,6 +2748,8 @@ public final class ProjectState: ObservableObject {
             }
         }
         progress.onCancel = { work.cancel() }
+        isOptimizingRecordings = true
+        defer { isOptimizingRecordings = false }
         Task { @MainActor in
             do {
                 try await work.value
@@ -2726,7 +2786,13 @@ public final class ProjectState: ObservableObject {
         updateHistoryAvailability()
         clipboard.removeAll()
         audioEngine.syncTracks(tracks, fxChannels: fxChannels)
-        _ = saveProject()
+        var saveError = ""
+        guard saveProject(onError: { saveError = $0 }) else {
+            // The file on disk still names the original recordings.
+            let message = String(localized: "The original recordings were left in place, since the project could not be saved. Save the project again; the files can then be moved with \"Move Unused Recordings to Unused Folder\".")
+            presentProjectError(saveError.isEmpty ? message : message + "\n\n" + saveError)
+            return
+        }
 
         let usedPaths = Set(tracks.flatMap { $0.clips.map { key($0.fileURL) } })
         let recordingsPath = key(recordingsURL)
@@ -2851,7 +2917,15 @@ public final class ProjectState: ObservableObject {
         return scrollView
     }
 
-    private func presentProjectError(_ message: String) {
+    /// Shows `message` from the run loop: an alert opened from a main actor
+    /// task would hold back every other such task until it is closed.
+    func presentLater(_ message: String) {
+        RunLoop.main.perform(inModes: [.common]) { [weak self] in
+            onMainThread { self?.presentProjectError(message) }
+        }
+    }
+
+    func presentProjectError(_ message: String) {
         let alert = NSAlert()
         alert.messageText = String(localized: "MyDAW Project")
         alert.informativeText = message

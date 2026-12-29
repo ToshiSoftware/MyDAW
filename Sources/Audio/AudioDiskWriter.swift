@@ -11,6 +11,20 @@ public final class AudioDiskWriter: @unchecked Sendable {
     private let writeQueue: DispatchQueue
     private var totalFramesWritten: Int64 = 0
     private var isFinalized: Bool = false
+    private var framesAtHeaderUpdate: Int64 = 0
+
+    private let failureLock = NSLock()
+    private var writeFailed = false
+    /// Whether some of the sound could not be written (a full disk, say).
+    public var hasFailed: Bool { failureLock.withLock { writeFailed } }
+
+    private func noteFailure(_ reason: String) {
+        let isFirst = failureLock.withLock { () -> Bool in
+            defer { writeFailed = true }
+            return !writeFailed
+        }
+        if isFirst { print("AudioDiskWriter: \(fileURL.lastPathComponent) is incomplete: \(reason)") }
+    }
 
     public init(
         destinationDirectory: URL,
@@ -58,12 +72,17 @@ public final class AudioDiskWriter: @unchecked Sendable {
             )
         }
 
-        self.audioFile = try AVAudioFile(
-            forWriting: fileURL,
-            settings: fileSettings,
-            commonFormat: .pcmFormatFloat32,
-            interleaved: false
-        )
+        do {
+            self.audioFile = try AVAudioFile(
+                forWriting: fileURL,
+                settings: fileSettings,
+                commonFormat: .pcmFormatFloat32,
+                interleaved: false
+            )
+        } catch {
+            try? FileManager.default.removeItem(at: fileURL)
+            throw error
+        }
     }
 
     /// Asynchronously write incoming PCM buffer to disk to ensure zero audio glitching
@@ -71,34 +90,83 @@ public final class AudioDiskWriter: @unchecked Sendable {
         guard !isFinalized, let audioFile = self.audioFile else { return }
 
         // Make an exact copy of the buffer so audio thread can immediately reuse its buffer
-        guard let bufferCopy = buffer.copy() as? AVAudioPCMBuffer else { return }
+        guard let bufferCopy = buffer.copy() as? AVAudioPCMBuffer else {
+            noteFailure("no memory for a buffer")
+            return
+        }
 
         writeQueue.async { [weak self] in
-            guard let self = self, !self.isFinalized else { return }
+            // Nothing after a failure: a gap would move the rest in time.
+            guard let self = self, !self.isFinalized, !self.hasFailed else { return }
             do {
                 try audioFile.write(from: bufferCopy)
                 self.totalFramesWritten += Int64(bufferCopy.frameLength)
             } catch {
-                print("AudioDiskWriter error writing to \(self.fileURL.lastPathComponent): \(error)")
+                self.noteFailure(error.localizedDescription)
+                return
+            }
+            if Double(self.totalFramesWritten - self.framesAtHeaderUpdate) >= Self.headerUpdateInterval * self.sampleRate {
+                self.framesAtHeaderUpdate = self.totalFramesWritten
+                self.updateHeader()
             }
         }
+    }
+
+    private static let headerUpdateInterval = 5.0
+
+    /// Writes the length so far into the WAV header. AVAudioFile does it only
+    /// on closing, so a take cut short by a crash would open as empty.
+    private func updateHeader() {
+        let file = open(fileURL.path, O_RDWR)
+        guard file >= 0 else { return }
+        defer { close(file) }
+        var header = [UInt8](repeating: 0, count: 8192)
+        let count = pread(file, &header, header.count, 0)
+        guard count >= 12, header[0..<4].elementsEqual("RIFF".utf8), header[8..<12].elementsEqual("WAVE".utf8) else { return }
+        var chunk = 12
+        while chunk + 8 <= count {
+            let size = (0..<4).reduce(0) { $0 | Int(header[chunk + 4 + $1]) << (8 * $1) }
+            if header[chunk..<(chunk + 4)].elementsEqual("data".utf8) {
+                let bytesPerFrame = Int(channelCount) * (is24Bit ? 3 : 2)
+                let end = Int(lseek(file, 0, SEEK_END))
+                let dataSize = max(0, end - chunk - 8) / bytesPerFrame * bytesPerFrame
+                guard var data = UInt32(exactly: dataSize)?.littleEndian,
+                      var riff = UInt32(exactly: chunk + dataSize)?.littleEndian else { return }
+                pwrite(file, &data, 4, off_t(chunk + 4))
+                pwrite(file, &riff, 4, 4)
+                return
+            }
+            chunk += 8 + size + size % 2
+        }
+    }
+
+    /// On `writeQueue`: closes the file, once.
+    private func closeFile() {
+        guard !isFinalized else { return }
+        isFinalized = true
+        audioFile = nil // Flushes and closes the file descriptor
+        // The last of it is written on closing, without an error to catch.
+        let length = (try? AVAudioFile(forReading: fileURL))?.length ?? 0
+        if length < totalFramesWritten {
+            noteFailure("\(length) of \(totalFramesWritten) frames in the file")
+        }
+        print("AudioDiskWriter finalized: \(fileURL.lastPathComponent) (\(totalFramesWritten) frames)")
     }
 
     /// Finalize writing, flush queue, and close file
     public func finalize() async -> URL? {
         await withCheckedContinuation { continuation in
-            writeQueue.async { [weak self] in
-                guard let self = self else {
-                    continuation.resume(returning: ())
-                    return
-                }
-                self.isFinalized = true
-                self.audioFile = nil // Flushes and closes the file descriptor
-                print("AudioDiskWriter finalized: \(self.fileURL.lastPathComponent) (\(self.totalFramesWritten) frames)")
+            writeQueue.async {
+                self.closeFile()
                 continuation.resume(returning: ())
             }
         }
         return self.fileURL
+    }
+
+    /// The same without returning before it is done.
+    func finalizeNow() {
+        writeQueue.sync { closeFile() }
     }
 }
 

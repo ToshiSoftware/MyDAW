@@ -539,6 +539,7 @@
 "Copy to Track" = "トラックへコピー";
 "Copy the Selected Range to the Track" = "選択範囲をトラックへコピー";
 "The range could not be copied to the track." = "選択範囲をトラックへコピーできませんでした。";
+"The range is too long for one audio file (4 GB)." = "範囲が長すぎて、1つのオーディオファイル（4 GBまで）に収まりません。";
 "Channel Meter" = "チャンネルメーター";
 "Click to reset the maximum" = "クリックで最大値をリセット";
 "Show what comes into the channel, before its fader and plug-ins" = "チャンネルに入る音を表示（フェーダーとプラグインの前）";
@@ -569,3 +570,8 @@
 "Turn on take mode for the group “%@”?" = "グループ「%@」のテイクモードを ON にしますか？";
 "The clips of every track in the group move to take 01 and the tracks become empty. Take mode cannot be turned off again, and the undo history is cleared." = "グループの全トラックのクリップがテイク 01 へ移り、トラックは空になります。テイクモードは OFF に戻せません。取り消しの履歴も消えます。";
 "The take with this number and its clips will be removed from every track in the group. This cannot be undone." = "グループの全トラックから、この番号のテイクとそのクリップを削除します。この操作は取り消せません。";
+"The original recordings were left in place, since the project could not be saved. Save the project again; the files can then be moved with \"Move Unused Recordings to Unused Folder\"." = "プロジェクトを保存できなかったため、元の録音ファイルは移動していません。もう一度プロジェクトを保存してください。そのあと「未使用の録音ファイルを Unused フォルダへ移動」で移動できます。";
+"The recording could not be written to the disk completely. Check the free space on the disk. What was written is on the track." = "録音をディスクに最後まで書き込めませんでした。ディスクの空き容量を確認してください。書き込めた部分はトラックに残っています。";
+"Recording could not start: the audio device has no input. Choose a device with an input in the settings." = "録音を開始できません。オーディオデバイスに入力がありません。設定で、入力のあるデバイスを選んでください。";
+"Recording could not start: no file could be made in the Recordings folder.\n\n%@" = "録音を開始できません。Recordings フォルダにファイルを作成できませんでした。\n\n%@";
+"Some clips could not be reversed." = "逆再生にできなかったクリップがあります。";

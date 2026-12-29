@@ -17,6 +17,16 @@ Released: 2026-12-28
 - Fixed: the AI could not move a track into the folder right above it.
 - Fixed: audio files with another sample rate than the audio device could play up to one sample out of step with other tracks, depending on where playback started.
 - Fixed: in a low mixer, the numbers of the fader scale overlapped.
+- Fixed: saving within the first seconds after opening a project could replace the settings of effects and instruments with their defaults, and exporting then used the default settings.
+- Fixed: saving a project that uses plug-ins not installed on this Mac lost those plug-ins' settings. They are now kept.
+- Fixed: MyDAW could quit unexpectedly with a damaged project file, with extreme values sent by an AI, or when the AI chat's program ended at the wrong moment.
+- Fixed: copying an extremely long range of a take to the track could freeze MyDAW and fill the disk. Ranges that do not fit in one audio file (4 GB) are now refused.
+- When the disk fills up during a recording, MyDAW now stops recording and tells you. What was written stays on the track.
+- Fixed: when recording was not possible (an audio device without an input, or no file could be made), MyDAW looked as if it was recording. It now tells you the reason.
+- Fixed: quitting during playback or recording and choosing “Save” cancelled the quit without a word. MyDAW now stops, saves and quits.
+- If MyDAW quits unexpectedly during a recording, nearly all of what was recorded until then is now kept in the file.
+- Fixed: optimizing the recordings moved the original files to the Unused folder even when the project could not be saved.
+- MyDAW now tells you when clips could not be reversed.
 
 ## Changes in 5.3
 

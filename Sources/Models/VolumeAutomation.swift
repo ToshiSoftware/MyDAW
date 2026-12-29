@@ -23,7 +23,7 @@ public struct VolumeAutomationPoint: Identifiable, Codable, Equatable, Sendable 
     public init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         id = try values.decode(UUID.self, forKey: .id)
-        time = try values.decode(Double.self, forKey: .time)
+        time = ProjectFileLimits.seconds(try values.decode(Double.self, forKey: .time))
         level = try values.decode(Double.self, forKey: .level)
         curve = VolumeAutomationScale.clampedCurve(try values.decodeIfPresent(Double.self, forKey: .curve) ?? 0)
     }

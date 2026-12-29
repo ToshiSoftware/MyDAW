@@ -1070,7 +1070,7 @@ final class PianoRollCanvas: NSView {
         }
         let labelFont = NSFont.monospacedDigitSystemFont(ofSize: 8, weight: .regular)
         for (value, label) in [(127, "127"), (64, "64"), (0, "0")] {
-            let lineY = lane.maxY - CGFloat(value) / 127 * (lane.height - 4) - 2
+            let lineY = lane.maxY - CGFloat(value) / 127 * max(1, lane.height - 4) - 2
             (label as NSString).draw(at: NSPoint(x: keyWidth - 22, y: lineY - 5),
                                      withAttributes: [.font: labelFont, .foregroundColor: NSColor(white: 0.5, alpha: 1)])
             NSColor(white: 0.18, alpha: 1).setFill()
@@ -1084,7 +1084,7 @@ final class PianoRollCanvas: NSView {
             let note = clip.notes[index]
             let barX = x(ofTick: clip.timelineTick(ofContentTick: note.startTick))
             guard barX >= lane.minX - 4, barX <= lane.maxX + 4 else { continue }
-            let height = CGFloat(note.velocity) / 127 * (lane.height - 4)
+            let height = CGFloat(note.velocity) / 127 * max(1, lane.height - 4)
             let color = Self.velocityColor(note.velocity, muted: note.isMuted)
             (selection.contains(index) ? NSColor.white : color).setFill()
             NSRect(x: barX, y: lane.maxY - 2 - height, width: 2, height: height).fill()
@@ -1109,8 +1109,8 @@ final class PianoRollCanvas: NSView {
         }
         if case .velocityLine(let startX, let startValue, let current, _) = drag {
             let line = NSBezierPath()
-            line.move(to: NSPoint(x: startX, y: lane.maxY - 2 - CGFloat(startValue) / 127 * (lane.height - 4)))
-            line.line(to: NSPoint(x: current.x, y: lane.maxY - 2 - CGFloat(velocity(atY: current.y)) / 127 * (lane.height - 4)))
+            line.move(to: NSPoint(x: startX, y: lane.maxY - 2 - CGFloat(startValue) / 127 * max(1, lane.height - 4)))
+            line.line(to: NSPoint(x: current.x, y: lane.maxY - 2 - CGFloat(velocity(atY: current.y)) / 127 * max(1, lane.height - 4)))
             NSColor.white.setStroke()
             line.lineWidth = 1.5
             line.stroke()
@@ -1166,7 +1166,7 @@ final class PianoRollCanvas: NSView {
 
     private func laneY(ofValue value: Int) -> CGFloat {
         let lane = velocityRect
-        return lane.maxY - 2 - CGFloat(value) / CGFloat(controller.lane.maximum) * (lane.height - 4)
+        return lane.maxY - 2 - CGFloat(value) / CGFloat(controller.lane.maximum) * max(1, lane.height - 4)
     }
 
     /// The value at `y`; pitch bend snaps to the centre near it.
@@ -1174,7 +1174,7 @@ final class PianoRollCanvas: NSView {
         let lane = velocityRect
         let kind = controller.lane
         if kind == .pitchBend, abs(y - laneY(ofValue: kind.restingValue)) <= 3 { return kind.restingValue }
-        let value = Int(((lane.maxY - 2 - y) / (lane.height - 4) * CGFloat(kind.maximum)).rounded())
+        let value = Int(((lane.maxY - 2 - y) / max(1, lane.height - 4) * CGFloat(kind.maximum)).rounded())
         return max(0, min(kind.maximum, value))
     }
 
@@ -1820,7 +1820,7 @@ final class PianoRollCanvas: NSView {
     private func velocityDotCenter(of note: MIDINote, in clip: MIDIClip) -> NSPoint {
         let lane = velocityRect
         let barX = x(ofTick: clip.timelineTick(ofContentTick: note.startTick))
-        let height = CGFloat(note.velocity) / 127 * (lane.height - 4)
+        let height = CGFloat(note.velocity) / 127 * max(1, lane.height - 4)
         return NSPoint(x: barX + 1, y: lane.maxY - 2 - height)
     }
 
@@ -1868,7 +1868,7 @@ final class PianoRollCanvas: NSView {
 
     private func velocity(atY y: CGFloat) -> Int {
         let lane = velocityRect
-        return max(1, min(127, Int(((lane.maxY - 2 - y) / (lane.height - 4) * 127).rounded())))
+        return max(1, min(127, Int(((lane.maxY - 2 - y) / max(1, lane.height - 4) * 127).rounded())))
     }
 
     /// The notes a velocity drag acts on: the selection when there is one,

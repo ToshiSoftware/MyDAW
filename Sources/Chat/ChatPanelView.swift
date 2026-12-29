@@ -303,7 +303,7 @@ struct ChatPanelView: View {
             }
             Spacer()
             if let usage = chat.usage {
-                Text(verbatim: "\(usage.window) \(Int((usage.fraction * 100).rounded()))%")
+                Text(verbatim: "\(usage.window) \(Int(saturating: (usage.fraction * 100).rounded()))%")
                     .foregroundColor(usage.fraction >= 0.9 ? .red : (usage.fraction >= 0.75 ? .yellow : .white.opacity(0.5)))
                     .help("Usage of your Claude plan in this window")
             }
@@ -389,14 +389,15 @@ enum ToolDisplay {
     static func summary(_ input: [String: Any]) -> String {
         if let command = input["command"] as? String { return command }
         if let path = input["file_path"] as? String { return path }
-        guard !input.isEmpty,
+        guard !input.isEmpty, JSONSerialization.isValidJSONObject(input),
               let data = try? JSONSerialization.data(withJSONObject: input, options: [.sortedKeys, .withoutEscapingSlashes]) else { return "" }
         let text = String(decoding: data, as: UTF8.self)
         return text.count > 120 ? String(text.prefix(120)) + "…" : text
     }
 
     static func pretty(_ input: [String: Any]) -> String {
-        guard let data = try? JSONSerialization.data(withJSONObject: input, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]) else { return "" }
+        guard JSONSerialization.isValidJSONObject(input),
+              let data = try? JSONSerialization.data(withJSONObject: input, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]) else { return "" }
         return String(decoding: data, as: UTF8.self)
     }
 }
@@ -675,14 +676,14 @@ final class ChatNSTextView: NSTextView {
         // In the floating window the main window's Space shortcut is not
         // affected (it only fires while the main window is key).
         if accepted, window?.identifier != AudioEngineManager.pluginWindowIdentifier {
-            MainActor.assumeIsolated { coordinator?.setFocused(true) }
+            onMainThread { self.coordinator?.setFocused(true) }
         }
         return accepted
     }
 
     override func resignFirstResponder() -> Bool {
         let accepted = super.resignFirstResponder()
-        if accepted { MainActor.assumeIsolated { coordinator?.setFocused(false) } }
+        if accepted { onMainThread { self.coordinator?.setFocused(false) } }
         return accepted
     }
 }

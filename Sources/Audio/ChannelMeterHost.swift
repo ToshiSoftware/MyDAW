@@ -55,7 +55,7 @@ final class ChannelMeterHost: NSObject, ObservableObject, NSWindowDelegate {
         window?.orderFront(nil)
         guard timer == nil else { return }
         let timer = Timer(timeInterval: 1.0 / 30, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.tick() }
+            onMainThread { self?.tick() }
         }
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer

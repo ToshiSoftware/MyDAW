@@ -133,8 +133,12 @@ enum ExportCommands {
                 guard !armed.isEmpty else {
                     throw ControlError(.invalidParams, "No track is armed for recording.", hint: "Arm one with track.set_record_arm, or a take with take.set_record_arm.")
                 }
-                state.toggleTransport(recordArmedTracks: true)
-                _ = await ControlCommands.wait(timeout: 3) { state.audioEngine.isRecording || state.audioEngine.isRecordPass }
+                var failure: String?
+                state.toggleTransport(recordArmedTracks: true, onRecordingStartFailed: { failure = $0 })
+                _ = await ControlCommands.wait(timeout: 3) { failure != nil || state.audioEngine.isRecording || state.audioEngine.isRecordPass }
+                // One that comes later is shown to the user.
+                state.recordingStartFailureHandler = nil
+                if let failure { throw ControlError(.internalError, failure) }
                 var result = StateSerializer.transport(state)
                 result["armed"] = armed.map(\.name)
                 return result

@@ -14,6 +14,9 @@ enum ProjectFileLimits {
         value.isFinite ? min(max(value, 0.0), maximumSeconds) : 0.0
     }
 
+    /// A position or length in quarter-note beats.
+    static func beats(_ value: Double) -> Double { seconds(value) }
+
     /// Nil unless a device could run at it.
     static func sampleRate(_ value: Double?) -> Double? {
         value.flatMap { $0.isFinite && $0 >= 1_000.0 && $0 <= 1_000_000.0 ? $0 : nil }
@@ -42,6 +45,13 @@ public struct PunchRangeDocument: Codable, Hashable {
         self.endBeat = endBeat
         self.enabled = enabled
     }
+
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        startBeat = ProjectFileLimits.beats(try values.decode(Double.self, forKey: .startBeat))
+        endBeat = ProjectFileLimits.beats(try values.decode(Double.self, forKey: .endBeat))
+        enabled = try values.decode(Bool.self, forKey: .enabled)
+    }
 }
 
 /// Song start / end flags in beats, like the punch range, so they follow a
@@ -53,6 +63,12 @@ public struct SongRangeDocument: Codable, Hashable {
     public init(startBeat: Double? = nil, endBeat: Double? = nil) {
         self.startBeat = startBeat
         self.endBeat = endBeat
+    }
+
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        startBeat = try values.decodeIfPresent(Double.self, forKey: .startBeat).map(ProjectFileLimits.beats)
+        endBeat = try values.decodeIfPresent(Double.self, forKey: .endBeat).map(ProjectFileLimits.beats)
     }
 }
 
@@ -313,7 +329,7 @@ public struct TrackDocument: Codable {
         name = try values.decode(String.self, forKey: .name)
         channelMode = try values.decodeIfPresent(ChannelMode.self, forKey: .channelMode) ?? .stereo
         // Used as an index into the input's channels on the audio thread.
-        inputChannelIndex = max(0, try values.decodeIfPresent(Int.self, forKey: .inputChannelIndex) ?? 0)
+        inputChannelIndex = min(1_023, max(0, try values.decodeIfPresent(Int.self, forKey: .inputChannelIndex) ?? 0))
         isRecordArmed = try values.decodeIfPresent(Bool.self, forKey: .isRecordArmed) ?? false
         isMuted = try values.decodeIfPresent(Bool.self, forKey: .isMuted) ?? false
         isSoloed = try values.decodeIfPresent(Bool.self, forKey: .isSoloed) ?? false

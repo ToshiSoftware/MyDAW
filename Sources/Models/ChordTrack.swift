@@ -101,7 +101,8 @@ public final class ChordTrack: ObservableObject {
             .filter { $0.startBeat.isFinite && $0.lengthBeats.isFinite }
             .map { chord -> ChordEvent in
                 var chord = chord
-                chord.startBeat = max(0, chord.startBeat)
+                chord.startBeat = ProjectFileLimits.beats(chord.startBeat)
+                chord.lengthBeats = ProjectFileLimits.beats(chord.lengthBeats)
                 return chord
             }
             .sorted { $0.startBeat < $1.startBeat }

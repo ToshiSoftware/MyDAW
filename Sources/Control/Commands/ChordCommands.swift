@@ -168,14 +168,14 @@ enum ChordCommands {
     private static func find(_ value: Any, in chordTrack: ChordTrack) throws -> ChordEvent {
         if let number = value as? NSNumber, !ControlParams.isBool(number) {
             let index = number.intValue
-            guard chordTrack.chords.indices.contains(index - 1) else {
+            guard chordTrack.chords.indices.contains(index &- 1) else {
                 throw ControlError(.notFound, "There is no chord number \(index) (the track has \(chordTrack.chords.count)).", field: "chord")
             }
             return chordTrack.chords[index - 1]
         }
         if let text = value as? String {
             if let id = UUID(uuidString: text), let chord = chordTrack.chord(withID: id) { return chord }
-            if let index = Int(text), chordTrack.chords.indices.contains(index - 1) { return chordTrack.chords[index - 1] }
+            if let index = Int(text), chordTrack.chords.indices.contains(index &- 1) { return chordTrack.chords[index - 1] }
         }
         throw ControlError(.notFound, "No chord matches \(value).", field: "chord")
     }
@@ -196,9 +196,9 @@ enum ChordCommands {
                 "number": index + 1,
                 "id": chord.id.uuidString,
                 "name": chord.name,
-                "start": ControlUnits.positionJSON(ticks: Int((chord.startBeat * Double(MIDITiming.ticksPerBeat)).rounded()), in: state),
+                "start": ControlUnits.positionJSON(ticks: Int(saturating: (chord.startBeat * Double(MIDITiming.ticksPerBeat)).rounded()), in: state),
                 "lengthBeats": (chord.lengthBeats * 1000).rounded() / 1000,
-                "end": ControlUnits.positionJSON(ticks: Int((chord.endBeat * Double(MIDITiming.ticksPerBeat)).rounded()), in: state),
+                "end": ControlUnits.positionJSON(ticks: Int(saturating: (chord.endBeat * Double(MIDITiming.ticksPerBeat)).rounded()), in: state),
             ]
         }
     }

@@ -42,7 +42,7 @@ enum ClipCommands {
         let track = params.has("take")
             ? try ControlReferences.take(params, in: state)
             : try ControlReferences.track(params, in: state)
-        guard track.clips.indices.contains(number - 1) else {
+        guard track.clips.indices.contains(number &- 1) else {
             throw ControlError(.notFound, "\(track.kind == .take ? "Take" : "Track") \"\(state.recordingName(for: track))\" has no clip \(number) (it has \(track.clips.count)).", field: key)
         }
         return (track, track.clips[number - 1])

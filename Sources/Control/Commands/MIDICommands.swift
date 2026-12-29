@@ -72,7 +72,7 @@ enum MIDICommands {
         let parts = body.split(separator: "/")
         guard parts.count == 2, let top = Double(parts[0]), let bottom = Double(parts[1]), top > 0, bottom > 0 else { return nil }
         let ticks = Double(MIDITiming.ticksPerBeat * 4) * top / bottom * factor
-        return ticks >= 1 ? Int(ticks.rounded()) : nil
+        return ticks >= 1 && ticks < Double(MIDITiming.maximumTicks) ? Int(ticks.rounded()) : nil
     }
 
     static let pitchNames = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
@@ -98,7 +98,7 @@ enum MIDICommands {
                     semitone += (mark == "#" || mark == "♯") ? 1 : -1
                     rest = rest.dropFirst()
                 }
-                if let octave = Int(rest) {
+                if let octave = Int(rest), (-10...20).contains(octave) {
                     let pitch = (octave + 2) * 12 + semitone
                     if (0...127).contains(pitch) { return UInt8(pitch) }
                 }
@@ -175,7 +175,7 @@ enum MIDICommands {
             throw ControlError.invalid(key, "a MIDI clip ID, or a number together with 'track'")
         }
         let track = try instrumentTrack(trackValue, in: state, field: "track")
-        guard track.midiClips.indices.contains(number - 1) else {
+        guard track.midiClips.indices.contains(number &- 1) else {
             throw ControlError(.notFound, "Track \"\(track.name)\" has no MIDI clip \(number) (it has \(track.midiClips.count)).", field: key)
         }
         return (track, track.midiClips[number - 1])
@@ -278,7 +278,7 @@ enum MIDICommands {
         return try list.map { value in
             guard let number = value as? NSNumber, !ControlParams.isBool(number),
                   number.doubleValue.rounded() == number.doubleValue,
-                  clip.notes.indices.contains(number.intValue - 1) else {
+                  clip.notes.indices.contains(number.intValue &- 1) else {
                 throw ControlError.invalid("indices", "note numbers from 1 to \(clip.notes.count)")
             }
             return number.intValue - 1
@@ -527,7 +527,7 @@ enum MIDICommands {
                     ["number": index + 1, "name": part.name ?? "", "notes": part.notes.count] as [String: Any]
                 }
                 if let number = try params.int("file_track") {
-                    guard parts.indices.contains(number - 1) else {
+                    guard parts.indices.contains(number &- 1) else {
                         throw ControlError(.notFound, "The file has \(parts.count) parts.", field: "file_track", data: ["parts": partList])
                     }
                     parts = [parts[number - 1]]
@@ -672,7 +672,7 @@ enum MIDICommands {
                 for (position, item) in list.enumerated() {
                     guard let object = item as? [String: Any],
                           let index = try intIn(object, "index", 1...max(1, clip.notes.count), field: "notes[\(position)]"),
-                          clip.notes.indices.contains(index - 1) else {
+                          clip.notes.indices.contains(index &- 1) else {
                         throw ControlError.invalid("notes[\(position)].index", "a note number from 1 to \(clip.notes.count)")
                     }
                     changes.append((index - 1, object))
@@ -830,7 +830,7 @@ enum MIDICommands {
                 editNotes(state, clip) { notes in
                     for index in targets {
                         let value = fixed.map(Double.init) ?? (Double(notes[index].velocity) * scale + Double(offset))
-                        notes[index].velocity = UInt8(max(1, min(127, Int(value.rounded()))))
+                        notes[index].velocity = UInt8(max(1, min(127, Int(saturating: value.rounded()))))
                     }
                     return []
                 }

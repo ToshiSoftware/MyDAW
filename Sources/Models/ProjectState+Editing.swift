@@ -742,13 +742,18 @@ extension ProjectState {
     /// recordings. Fades swap ends with the audio. The original file is left
     /// in place, so Undo simply points the clip back at it.
     public func reverseClips(trackId: UUID, clipId: UUID) {
+        var failures: [String] = []
         editMenuTargets(trackId: trackId, clipId: clipId) { clip in
             do {
                 try reverseAudio(of: clip)
             } catch {
-                print("Failed to reverse \(clip.fileURL.lastPathComponent): \(error)")
+                failures.append("\(clip.fileURL.lastPathComponent): \(error.localizedDescription)")
             }
         }
+        guard !failures.isEmpty else { return }
+        print("Failed to reverse \(failures)")
+        let listed = failures.prefix(5).joined(separator: "\n") + (failures.count > 5 ? "\n…" : "")
+        presentLater(String(localized: "Some clips could not be reversed.") + "\n\n" + listed)
     }
 
     /// Reverse for one clip (also used by external control).
@@ -769,6 +774,10 @@ extension ProjectState {
                 duration: clip.duration,
                 to: destination
             )
+        } catch {
+            // Not left behind half written.
+            try? FileManager.default.removeItem(at: destination)
+            throw error
         }
         let fadeIn = (clip.fadeInDuration, clip.fadeInCurve)
         let fadeOut = (clip.fadeOutDuration, clip.fadeOutCurve)

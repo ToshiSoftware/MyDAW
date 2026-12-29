@@ -64,7 +64,8 @@ enum ClaudeLocator {
             finished.signal()
         }
         if finished.wait(timeout: deadline) == .timedOut {
-            process.terminate()
+            // An interactive shell ignores the polite request.
+            if process.isRunning { kill(process.processIdentifier, SIGKILL) }
             return fallback
         }
         guard let start = data.range(of: Data(marker.utf8)) else { return fallback }

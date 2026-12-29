@@ -22,12 +22,15 @@ enum ControlUnits {
         seconds * bpm(state) / 60.0 * Double(MIDITiming.ticksPerBeat)
     }
 
+    /// Past what `seconds(from:)` accepts in any meter and tempo.
+    private static let maximumBar = 1_000_000_000
+
     /// Ticks from the start for a `bar:beat:tick` string.
     static func ticks(bbt text: String, in state: ProjectState, field: String) throws -> Double {
         let parts = text.split(separator: ":", omittingEmptySubsequences: false)
             .map { $0.trimmingCharacters(in: .whitespaces) }
         guard (1...3).contains(parts.count),
-              let bar = Int(parts[0]), bar >= 1 else {
+              let bar = Int(parts[0]), bar >= 1, bar <= maximumBar else {
             throw ControlError.invalid(field, "a position like \"5:1:0\" (bar:beat:tick, bar and beat from 1)")
         }
         let meter = meter(state)
@@ -73,6 +76,9 @@ enum ControlUnits {
         guard seconds.isFinite, seconds >= 0 else {
             throw ControlError.invalid(field, "a position at or after the start")
         }
+        guard seconds <= ProjectFileLimits.maximumSeconds else {
+            throw ControlError.invalid(field, "a position within the project's length limit")
+        }
         return seconds
     }
 
@@ -83,7 +89,7 @@ enum ControlUnits {
 
     static func bbtText(ticks: Double, in state: ProjectState) -> String {
         let meter = meter(state)
-        let position = meter.position(ofTick: Int(ticks.rounded(.down)))
+        let position = meter.position(ofTick: Int(saturating: ticks.rounded(.down)))
         return "\(position.bar + 1):\(position.beat + 1):\(position.tick)"
     }
 

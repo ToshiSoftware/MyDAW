@@ -135,6 +135,12 @@ extension TrackPlaybackPlan {
             readers[clip.fileURL] = reader
         }
         let channelCount: AVAudioChannelCount = readers.values.allSatisfy { $0.channelCount == 1 } ? 1 : 2
+        // A WAV file holds 4 GB; past that this would only fill the disk.
+        guard last - first < Int64(UInt32.max - 65_536) / Int64(4 * channelCount) else {
+            throw NSError(domain: "MyDAW.Audio", code: 1, userInfo: [
+                NSLocalizedDescriptionKey: String(localized: "The range is too long for one audio file (4 GB).")
+            ])
+        }
 
         let output = try AVAudioFile(
             forWriting: destination,

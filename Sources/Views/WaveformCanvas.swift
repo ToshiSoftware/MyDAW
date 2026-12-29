@@ -114,7 +114,8 @@ public struct WaveformCanvas: View, Equatable {
             if useFine && samplesPerColumn < fineSamples {
                 let neededStart = Int(startSample + Double(firstColumn) * samplesPerColumn)
                 let neededEnd = Int(ceil(startSample + Double(lastColumn) * samplesPerColumn))
-                waveformCache.requestSamples(max(0, neededStart - 1)..<neededEnd)
+                let requestStart = max(0, neededStart - 1)
+                waveformCache.requestSamples(requestStart..<max(requestStart, neededEnd))
                 if let window = waveformCache.sampleWindow {
                     samples = window.samples(for: channelIndex)
                     samplesStart = window.startFrame
@@ -141,7 +142,7 @@ public struct WaveformCanvas: View, Equatable {
                         high = Swift.max(high, value)
                     }
                 } else {
-                    let first = Int(columnStart / samplesPerPeak)
+                    let first = max(0, Int(columnStart / samplesPerPeak))
                     guard first < peakCount else { break }
                     let last = min(peakCount, max(first + 1, Int(ceil((columnStart + samplesPerColumn) / samplesPerPeak))))
                     if useFine {

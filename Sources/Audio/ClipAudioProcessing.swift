@@ -130,7 +130,9 @@ enum ClipAudioProcessing {
             commonFormat: .pcmFormatFloat32,
             interleaved: false
         )
-        guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: chunkFrames) else { return }
+        guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: chunkFrames) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
 
         // Walk the range from its end, reversing each chunk as it is written.
         var chunkEnd = range.upperBound
@@ -138,7 +140,9 @@ enum ClipAudioProcessing {
             let chunkStart = max(range.lowerBound, chunkEnd - AVAudioFramePosition(chunkFrames))
             source.framePosition = chunkStart
             try source.read(into: buffer, frameCount: AVAudioFrameCount(chunkEnd - chunkStart))
-            guard let channels = buffer.floatChannelData, buffer.frameLength > 0 else { break }
+            guard let channels = buffer.floatChannelData, buffer.frameLength > 0 else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
             let count = Int(buffer.frameLength)
             for channel in 0..<Int(format.channelCount) {
                 let samples = channels[channel]

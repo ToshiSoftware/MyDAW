@@ -62,10 +62,10 @@ enum AudioAnalysis {
         let format = file.processingFormat
         let sampleRate = format.sampleRate
         let channels = Int(format.channelCount)
-        let startFrame = AVAudioFramePosition(max(0, start) * sampleRate)
+        let startFrame = AVAudioFramePosition(saturating: max(0, start) * sampleRate)
         guard startFrame < file.length else { throw Failure.unreadable("The range starts after the end of the file.") }
         let available = file.length - startFrame
-        let total = duration.map { min(available, AVAudioFramePosition($0 * sampleRate)) } ?? available
+        let total = duration.map { min(available, AVAudioFramePosition(saturating: max(0, $0) * sampleRate)) } ?? available
         file.framePosition = startFrame
 
         var shelves = (0..<channels).map { _ in KWeightingBiquad.shelf(sampleRate: sampleRate) }

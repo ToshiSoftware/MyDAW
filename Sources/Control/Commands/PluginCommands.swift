@@ -94,7 +94,7 @@ enum PluginCommands {
         let chain = try chain(params, in: state)
         let plugins = chain.plugins(in: state)
         if let number = value as? NSNumber, !ControlParams.isBool(number) {
-            guard number.doubleValue.rounded() == number.doubleValue, plugins.indices.contains(number.intValue - 1) else {
+            guard number.doubleValue.rounded() == number.doubleValue, plugins.indices.contains(number.intValue &- 1) else {
                 throw ControlError(.notFound, "\(chain.name) has no slot \(number) (it has \(plugins.count)).", field: "plugin")
             }
             return Target(plugin: plugins[number.intValue - 1], chain: chain, instrumentTrack: nil)
@@ -575,10 +575,16 @@ enum PluginCommands {
                 guard let preset else {
                     throw ControlError(.notFound, "No preset \(value).", field: "preset", hint: "List them with plugin.list_presets.")
                 }
-                if preset.number < 0, let presetState = try? unit.presetState(for: preset) {
-                    unit.fullStateForDocument = presetState
+                // The plug-in may raise on a preset it cannot read.
+                let failure = ObjCExceptionCatcher.run {
+                    if preset.number < 0, let presetState = try? unit.presetState(for: preset) {
+                        unit.fullStateForDocument = presetState
+                    }
+                    unit.currentPreset = preset
                 }
-                unit.currentPreset = preset
+                if let failure {
+                    throw ControlError(.internalError, "The plug-in could not load the preset: \(failure)", field: "preset")
+                }
                 return ["plugin": target.plugin.name, "preset": ["number": preset.number, "name": preset.name]]
             },
             ControlCommand(

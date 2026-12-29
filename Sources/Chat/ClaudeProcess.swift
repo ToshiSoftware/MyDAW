@@ -104,18 +104,22 @@ final class ClaudeProcess: @unchecked Sendable {
                 self.lock.unlock()
                 let status = process.terminationStatus
                 DispatchQueue.main.async {
-                    MainActor.assumeIsolated {
+                    onMainThread {
                         self.onExit?(status, tail)
                     }
                 }
             }
         }
+        // The CLI may end at any moment, also between the check in `send` and
+        // the write: that write must fail, not end MyDAW with SIGPIPE.
+        _ = fcntl(stdinPipe.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
         try process.run()
     }
 
     /// Writes one JSON line to the CLI.
     func send(_ message: [String: Any]) {
-        guard var data = try? JSONSerialization.data(withJSONObject: message, options: [.withoutEscapingSlashes]) else { return }
+        guard JSONSerialization.isValidJSONObject(message),
+              var data = try? JSONSerialization.data(withJSONObject: message, options: [.withoutEscapingSlashes]) else { return }
         data.append(0x0A)
         let handle = stdinPipe.fileHandleForWriting
         writeQueue.async { [weak self] in
@@ -171,7 +175,7 @@ final class ClaudeProcess: @unchecked Sendable {
             self.pending.removeAll()
             self.isDeliveryScheduled = false
             self.lock.unlock()
-            MainActor.assumeIsolated {
+            onMainThread {
                 self.onMessages?(batch)
             }
         }

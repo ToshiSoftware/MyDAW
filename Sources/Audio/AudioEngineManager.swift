@@ -55,6 +55,9 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
     public var currentTime: Double {
         get { transportClock.time }
         set {
+            // Every time display converts it to whole numbers, which ends the
+            // app on an absurd value.
+            let newValue = newValue.isFinite ? min(newValue, ProjectFileLimits.maximumSeconds) : 0.0
             guard transportClock.time != newValue else { return }
             transportClock.time = newValue
             HostMusicalContext.shared.playheadSeconds = newValue
@@ -335,6 +338,8 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
     private var masterPluginIDs: Set<UUID> = []
     private var pluginDescriptors: [UUID: TrackPluginDescriptor] = [:]
     private var savedPluginStates: [UUID: Data] = [:]
+    /// The saved states' formats in the project file.
+    private var savedPluginStateFormats: [UUID: String] = [:]
     private var pluginStateRestoreTasks: [UUID: Task<Void, Never>] = [:]
     private var restoredPluginStateIDs: Set<UUID> = []
     private var pluginUIRequests: Set<UUID> = []
@@ -446,6 +451,10 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
         return points
     }
 
+    private func removeTapGuarded(on node: AVAudioNode) {
+        guardedEngineCall("tap removal from \(type(of: node))") { node.removeTap(onBus: 0) }
+    }
+
     private func installTapGuarded(on node: AVAudioNode, bus: AVAudioNodeBus, bufferSize: AVAudioFrameCount,
                                    format: AVAudioFormat?, block: @escaping AVAudioNodeTapBlock) {
         guardedEngineCall("tap on \(type(of: node))") {
@@ -469,6 +478,26 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
     /// The clips of a finished recording by track, once all their files are
     /// complete and before they are played.
     public var onClipsRecorded: (([UUID: AudioClip]) -> Void)?
+
+    /// Why a recording did not start.
+    public enum RecordingStartProblem {
+        case noInput
+        case cannotCreateFile(String)
+    }
+    public var onRecordingStartFailed: (@MainActor (RecordingStartProblem) -> Void)?
+    /// Called once when the sound being recorded cannot be written to disk;
+    /// the transport is to be stopped.
+    public var onRecordingWriteFailed: (@MainActor () -> Void)?
+    /// Called after the stop, with the takes in place, when some of the
+    /// sound is missing in their files.
+    public var onRecordingIncomplete: (@MainActor () -> Void)?
+    private var hasReportedWriteFailure = false
+
+    private func reportRecordingWriteFailure() {
+        guard !hasReportedWriteFailure, activeWriters.values.contains(where: \.hasFailed) else { return }
+        hasReportedWriteFailure = true
+        onRecordingWriteFailed?()
+    }
 
     /// True while `clipID` is a take being recorded: from the record start
     /// (also before a punch-in) until its file is finalized after the stop.
@@ -608,6 +637,9 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
     private var startPlaybackTask: Task<Void, Never>?
     private var lastPlaybackReadinessDiagnostic: String?
     private var recordingFinalizationTask: Task<Void, Never>?
+    /// What is left to do for a stopped recording: the files to close, and
+    /// then the work on its clips.
+    private var pendingRecording: (writers: [AudioDiskWriter], complete: @MainActor () -> Void)?
 
     /// What counts of a latency a plug-in reports: it may report anything,
     /// and a wild value must not push the transport start out of reach.
@@ -786,7 +818,7 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
             let meterNode: AVAudioMixerNode
             if let existing = masterMeterNode {
                 meterNode = existing
-                meterNode.removeTap(onBus: 0)
+                removeTapGuarded(on: meterNode)
                 engineDisconnectInput(meterNode)
                 engineDisconnectOutput(meterNode)
             } else {
@@ -827,7 +859,7 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
             engineConnect(meterNode, to: engine.outputNode, format: masterFormat)
             masterNode.outputVolume = masterVolume
 
-            mixer.removeTap(onBus: 0)
+            removeTapGuarded(on: mixer)
             installTapGuarded(on: meterNode, bus: 0, bufferSize: 512, format: masterFormat) { [weak self] buffer, when in
                 let peak = StereoPeak(buffer: buffer)
                 let exportSink = self?.peakLock.withLock { () -> ((AVAudioPCMBuffer, AVAudioTime) -> Void)? in
@@ -865,7 +897,7 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
         connectInputMonitors()
 
         // Install tap BEFORE engine.start()
-        inputNode.removeTap(onBus: 0)
+        removeTapGuarded(on: inputNode)
         if hasInput {
             installTapGuarded(on: inputNode, bus: 0, bufferSize: AVAudioFrameCount(inputBufferFrameSize), format: inputFormat) { [weak self] (buffer, time) in
                 self?.processInputAudioBuffer(buffer: buffer, time: time)
@@ -987,6 +1019,9 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
         savedPluginStates = states.reduce(into: [:]) { result, state in
             result[state.pluginID] = state.stateData
         }
+        savedPluginStateFormats = states.reduce(into: [:]) { result, state in
+            result[state.pluginID] = state.format
+        }
         restoredPluginStateIDs.removeAll()
     }
 
@@ -1001,49 +1036,29 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
         return state
     }
 
-    public func capturePluginStates() -> [PluginStateDocument] {
-        let auStates: [PluginStateDocument] = pluginAudioUnits.compactMap { entry in
-            let (pluginID, audioUnit) = entry
-            guard !(audioUnit.auAudioUnit is VST3AudioUnit),
-                  let state = documentState(of: audioUnit.auAudioUnit) else { return nil }
-            guard PropertyListSerialization.propertyList(
-                state,
-                isValidFor: .binary
-            ) else {
-                print("Skipped non-property-list state for plugin \(pluginID)")
-                return nil
-            }
-            do {
-                let data = try PropertyListSerialization.data(
-                    fromPropertyList: state,
-                    format: .binary,
-                    options: 0
-                )
-                return PluginStateDocument(pluginID: pluginID, stateData: data)
-            } catch {
-                print("Failed to serialize state for plugin \(pluginID): \(error)")
-                return nil
-            }
-        }
+    /// The states of the project's plug-ins for saving. A plug-in that is not
+    /// loaded (still loading, or not on this Mac) or whose saved state has not
+    /// been restored yet keeps the state it had in the file.
+    public func capturePluginStates(for pluginIDs: [UUID]) -> [PluginStateDocument] {
+        var seen = Set<UUID>()
+        return pluginIDs.compactMap { seen.insert($0).inserted ? currentState(for: $0) : nil }
+    }
 
-        let vst3States: [PluginStateDocument] = vst3Instances.compactMap { entry in
-            let (pluginID, instance) = entry
-            guard let stateData = instance.captureState() else { return nil }
-            return PluginStateDocument(
-                pluginID: pluginID,
-                stateData: stateData,
-                format: "vst3-state"
-            )
-        }
-        return auStates + vst3States
+    /// Whether an Audio Unit still has its default settings, its saved state
+    /// being restored shortly after it is loaded (`restoreSavedState`).
+    private func isPluginStateRestorePending(_ pluginID: UUID) -> Bool {
+        savedPluginStates[pluginID] != nil
+            && !restoredPluginStateIDs.contains(pluginID)
+            && vst3Instances[pluginID] == nil
     }
 
     /// Gives each copied plug-in (the values) the current state of the one it
     /// was copied from (the keys); it is restored when the copy is built.
     public func copyPluginStates(_ copies: [UUID: UUID]) {
         for (sourceID, copyID) in copies {
-            if let data = currentStateData(for: sourceID) {
-                savedPluginStates[copyID] = data
+            if let state = currentState(for: sourceID) {
+                savedPluginStates[copyID] = state.stateData
+                savedPluginStateFormats[copyID] = state.format
             }
         }
     }
@@ -1081,7 +1096,13 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
         let applied = guardedEngineCall("restore state of \(unit.audioUnitName ?? "plug-in")") {
             unit.fullStateForDocument = state
         }
-        if applied { savedPluginStates[pluginID] = data }
+        if applied {
+            savedPluginStates[pluginID] = data
+            savedPluginStateFormats[pluginID] = nil
+            // The project's state must not replace this one afterwards.
+            pluginStateRestoreTasks.removeValue(forKey: pluginID)?.cancel()
+            restoredPluginStateIDs.insert(pluginID)
+        }
         return applied
     }
 
@@ -1098,20 +1119,31 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
         }
     }
 
-    /// A plug-in's state as `capturePluginStates` stores it, or the saved
-    /// one when it has no live instance.
     private func currentStateData(for pluginID: UUID) -> Data? {
-        if let instance = vst3Instances[pluginID] {
-            return instance.captureState() ?? savedPluginStates[pluginID]
+        currentState(for: pluginID)?.stateData
+    }
+
+    /// A plug-in's state as the project file stores it: the live one, or the
+    /// saved one when there is no live instance or it is not restored yet.
+    private func currentState(for pluginID: UUID) -> PluginStateDocument? {
+        if let instance = vst3Instances[pluginID], let data = instance.captureState() {
+            return PluginStateDocument(pluginID: pluginID, stateData: data, format: "vst3-state")
         }
         if let audioUnit = pluginAudioUnits[pluginID],
            !(audioUnit.auAudioUnit is VST3AudioUnit),
-           let state = documentState(of: audioUnit.auAudioUnit),
-           PropertyListSerialization.propertyList(state, isValidFor: .binary),
-           let data = try? PropertyListSerialization.data(fromPropertyList: state, format: .binary, options: 0) {
-            return data
+           !isPluginStateRestorePending(pluginID),
+           let state = documentState(of: audioUnit.auAudioUnit) {
+            if PropertyListSerialization.propertyList(state, isValidFor: .binary),
+               let data = try? PropertyListSerialization.data(fromPropertyList: state, format: .binary, options: 0) {
+                return PluginStateDocument(pluginID: pluginID, stateData: data)
+            }
+            print("Skipped non-property-list state for plugin \(pluginID)")
         }
-        return savedPluginStates[pluginID]
+        return savedPluginStates[pluginID].map { data in
+            let format = savedPluginStateFormats[pluginID]
+                ?? (vst3Instances[pluginID] != nil ? "vst3-state" : "binary-plist")
+            return PluginStateDocument(pluginID: pluginID, stateData: data, format: format)
+        }
     }
 
     private func syncVST3Instances(for descriptors: [TrackPluginDescriptor]) {
@@ -1194,7 +1226,14 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
                 return propertyList
             }.value
 
-            guard let state, !Task.isCancelled else { return }
+            guard !Task.isCancelled else { return }
+            guard let state else {
+                // Unreadable: the settings are the ones the unit has now.
+                print("Unreadable saved state for plugin \(pluginID)")
+                self.restoredPluginStateIDs.insert(pluginID)
+                self.pluginStateRestoreTasks.removeValue(forKey: pluginID)
+                return
+            }
             print("Restoring saved state for plugin \(pluginID)")
             // A state saved by another version can raise an exception; this
             // is inside a MainActor task, where AppKit would swallow it.
@@ -1897,6 +1936,7 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
                 guard let self = self else { return }
 
                 self.updatePunchRecordingState()
+                self.reportRecordingWriteFailure()
 
                 let (peaks, livePeaks): ([Float], [UUID: [[(min: Float, max: Float)]]]) = self.peakLock.withLock {
                     let p = self.rawChannelPeaks
@@ -3802,7 +3842,7 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
                 engineDetach(fader)
             }
             if let output = fxOutputNodes.removeValue(forKey: id) {
-                output.removeTap(onBus: 0)
+                removeTapGuarded(on: output)
                 engineDisconnectInput(output)
                 engineDisconnectOutput(output)
                 engineDetach(output)
@@ -4893,6 +4933,20 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
             return
         }
 
+        // The files are made before anything starts or changes.
+        var writers: [UUID: AudioDiskWriter] = [:]
+        if !armedTracks.isEmpty {
+            do {
+                writers = try makeTakeWriters(for: armedTracks)
+            } catch {
+                print("Recording not started: \(error)")
+                isStartingPlayback = false
+                onRecordingStartFailed?(
+                    inputCaptureFormat == nil ? .noInput : .cannotCreateFile(error.localizedDescription))
+                return
+            }
+        }
+
         if hasArmedTracks, punchInTime == nil, recordRollbackDuration > 0 {
             // Record from the playhead, playing from the rollback point.
             isRollbackPass = true
@@ -4911,6 +4965,7 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
         if hasArmedTracks {
             sharedStartTime = startRecording(
                 armedTracks: armedTracks,
+                writers: writers,
                 midiTracks: midiArmedTracks,
                 playbackTracks: tracks.filter { !$0.isAudioRecordArmed }
             )
@@ -5279,6 +5334,7 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
     /// Starts playback and recording; returns the transport start.
     private func startRecording(
         armedTracks: [AudioTrack],
+        writers: [UUID: AudioDiskWriter],
         midiTracks: [AudioTrack] = [],
         playbackTracks: [AudioTrack]
     ) -> AVAudioTime {
@@ -5292,23 +5348,53 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
             if !usesPunchRange {
                 setRecordingMutedTracks(Set(armedTracks.map(\.id)))
             }
-            beginCapture(armedTracks: armedTracks, sharedStartTime: sharedStartTime)
+            beginCapture(armedTracks: armedTracks, writers: writers, sharedStartTime: sharedStartTime)
             beginMIDICapture(tracks: midiTracks, undoStepTaken: !armedTracks.isEmpty)
             startMetronome(at: sharedStartTime)
         }
     }
 
-    /// Creates the take files and starts capturing input for a transport
-    /// that starts at `sharedStartTime`.
-    private func beginCapture(armedTracks: [AudioTrack], sharedStartTime: AVAudioTime) {
-        activeWriters.removeAll()
+    /// Creates the take files, all of them or none.
+    private func makeTakeWriters(for armedTracks: [AudioTrack]) throws -> [UUID: AudioDiskWriter] {
+        guard inputCaptureFormat != nil else {
+            throw NSError(domain: "MyDAW.Audio", code: 2, userInfo: [NSLocalizedDescriptionKey: "no input"])
+        }
+        try FileManager.default.createDirectory(at: recordingsDirectory, withIntermediateDirectories: true)
+        var writers: [UUID: AudioDiskWriter] = [:]
+        do {
+            for track in armedTracks {
+                // The armed take of a track in take mode, else the track itself.
+                let target = track.recordingTarget
+                // CRITICAL: Use hardwareSampleRate (actual HW rate from inputNode) — NOT the UI sampleRate.
+                // This ensures the WAV file header matches the actual captured audio sample rate.
+                writers[track.id] = try AudioDiskWriter(
+                    destinationDirectory: recordingsDirectory,
+                    trackId: track.id,
+                    trackName: target === track ? track.name : "\(track.name) \(target.name)",
+                    sampleRate: hardwareSampleRate,
+                    channelCount: track.channelMode.channelCount,
+                    is24Bit: true
+                )
+            }
+        } catch {
+            for writer in writers.values {
+                writer.finalizeNow()
+                try? FileManager.default.removeItem(at: writer.fileURL)
+            }
+            throw error
+        }
+        return writers
+    }
+
+    /// Starts capturing input into `writers` for a transport that starts at
+    /// `sharedStartTime`.
+    private func beginCapture(armedTracks: [AudioTrack], writers: [UUID: AudioDiskWriter], sharedStartTime: AVAudioTime) {
+        activeWriters = writers
+        hasReportedWriteFailure = false
         punchArmedTrackIDs = Set(armedTracks.map(\.id))
         punchPlaybackState = 0
         isPunchRecording = punchInTime.map { currentTime >= $0 } ?? true
         isRecordPass = true
-        // CRITICAL: Use hardwareSampleRate (actual HW rate from inputNode) — NOT the UI sampleRate.
-        // This ensures the WAV file header matches the actual captured audio sample rate.
-        let recordSampleRate = self.hardwareSampleRate
 
         activeClips.removeAll()
         if let punchInTime, let punchOutTime {
@@ -5349,28 +5435,13 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
             onRecordingWillAddTakes?()
         }
         for track in armedTracks {
-            // The armed take of a track in take mode, else the track itself.
-            let target = track.recordingTarget
-            do {
-                let writer = try AudioDiskWriter(
-                    destinationDirectory: recordingsDirectory,
-                    trackId: track.id,
-                    trackName: target === track ? track.name : "\(track.name) \(target.name)",
-                    sampleRate: recordSampleRate,
-                    channelCount: track.channelMode.channelCount,
-                    is24Bit: true
-                )
-                activeWriters[track.id] = writer
-                let compensatedStartTime = max(0.0, currentTime - recordingPlacementCompensation)
-                activeClips[track.id] = target.addClip(
-                    startTime: compensatedStartTime,
-                    fileURL: writer.fileURL,
-                    sampleRate: recordSampleRate
-                )
-                print("Created disk writer for \(track.name) -> \(writer.fileURL.lastPathComponent) @ \(recordSampleRate) Hz")
-            } catch {
-                print("Failed to initialize disk writer for track \(track.name): \(error)")
-            }
+            guard let writer = writers[track.id] else { continue }
+            activeClips[track.id] = track.recordingTarget.addClip(
+                startTime: max(0.0, currentTime - recordingPlacementCompensation),
+                fileURL: writer.fileURL,
+                sampleRate: writer.sampleRate
+            )
+            print("Recording \(track.name) -> \(writer.fileURL.lastPathComponent) @ \(writer.sampleRate) Hz")
         }
         hasPendingRecording = !activeClips.isEmpty
 
@@ -5574,54 +5645,67 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
         // 3. Finalize all disk writers and attach URLs to tracks
         let punchTrim = recordingPunchTrim
         recordingPunchTrim = nil
-        recordingFinalizationTask = Task { @MainActor [weak self] in
+        let complete: @MainActor () -> Void = { [weak self] in
+            guard let self else { return }
             for (trackId, writer) in writersToFinalize {
-                if let savedURL = await writer.finalize() {
-                    if let self,
-                       let track = tracks.first(where: { $0.id == trackId }) {
-                        // R is locked until this is done, so the target is
-                        // still the one recorded into.
-                        let target = track.recordingTarget
-                        if let clip = self.activeClips[trackId], clip.fileURL == savedURL {
-                            clip.loadMetadata()
-                            if let punchTrim {
-                                Self.trimToPunchRange(clip, in: target, punchTrim)
-                            }
-                            if let songEndCut,
-                               target.clips.contains(where: { $0 === clip }),
-                               clip.startTime + clip.duration > songEndCut,
-                               songEndCut - clip.startTime >= 0.02 {
-                                clip.setTrim(
-                                    startTime: clip.startTime,
-                                    sourceStartTime: clip.sourceStartTime,
-                                    duration: songEndCut - clip.startTime
-                                )
-                            }
-                            // Not when stopped before the punch-in.
-                            if target !== track, target.clips.contains(where: { $0 === clip }) {
-                                self.onTakeRecorded?(target)
-                            }
-                        }
-                    }
+                guard let track = tracks.first(where: { $0.id == trackId }),
+                      let clip = self.activeClips[trackId], clip.fileURL == writer.fileURL else { continue }
+                // R is locked until this is done, so the target is still the
+                // one recorded into.
+                let target = track.recordingTarget
+                clip.loadMetadata()
+                if writer.hasFailed, clip.originalDuration < 0.02 {
+                    // Nothing of it reached the disk.
+                    target.deleteClip(id: clip.id, removeFile: true)
+                    continue
+                }
+                if let punchTrim {
+                    Self.trimToPunchRange(clip, in: target, punchTrim)
+                }
+                if let songEndCut,
+                   target.clips.contains(where: { $0 === clip }),
+                   clip.startTime + clip.duration > songEndCut,
+                   songEndCut - clip.startTime >= 0.02 {
+                    clip.setTrim(
+                        startTime: clip.startTime,
+                        sourceStartTime: clip.sourceStartTime,
+                        duration: songEndCut - clip.startTime
+                    )
+                }
+                // Not when stopped before the punch-in.
+                if target !== track, target.clips.contains(where: { $0 === clip }) {
+                    self.onTakeRecorded?(target)
                 }
             }
-            if let self, !writersToFinalize.isEmpty {
+            if !writersToFinalize.isEmpty {
                 self.onClipsRecorded?(self.activeClips)
             }
             // Newly recorded clips are added after the previous graph sync.
             // Refresh the playback file cache after their files are finalized.
             // (Only after a recording: a plain stop needs no sync, and one
             // here would rewire at once while effect tails still ring.)
-            if let self,
-               !writersToFinalize.isEmpty,
+            if !writersToFinalize.isEmpty,
                !self.isPlaying,
                !self.isRecording {
                 self.syncTracks(tracks, fxChannels: self.syncedFXChannels)
             }
-            self?.activeClips.removeAll()
-            self?.recordingTakePunchTrim = nil
-            self?.hasPendingRecording = false
-            self?.recordingFinalizationTask = nil
+            self.activeClips.removeAll()
+            self.recordingTakePunchTrim = nil
+            self.hasPendingRecording = false
+            self.recordingFinalizationTask = nil
+            if writersToFinalize.values.contains(where: \.hasFailed) {
+                self.onRecordingIncomplete?()
+            }
+        }
+        let writers = Array(writersToFinalize.values)
+        pendingRecording = (writers, complete)
+        recordingFinalizationTask = Task { @MainActor [weak self] in
+            for writer in writers {
+                _ = await writer.finalize()
+            }
+            // Cancelled when `finishRecordingNow` did it.
+            guard !Task.isCancelled else { return }
+            self?.completePendingRecording()
         }
 
         stopPlayheadTimer()
@@ -5634,6 +5718,21 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
             currentTime = songEndCut
         }
         applyDeferredRewiresWhenQuiet()
+    }
+
+    private func completePendingRecording() {
+        guard let complete = pendingRecording?.complete else { return }
+        pendingRecording = nil
+        complete()
+    }
+
+    /// After `stop`: the recorded clips are complete when this returns, for
+    /// a save that cannot wait (on quitting).
+    func finishRecordingNow() {
+        guard let pendingRecording else { return }
+        recordingFinalizationTask?.cancel()
+        pendingRecording.writers.forEach { $0.finalizeNow() }
+        completePendingRecording()
     }
 
     /// `restoresDevices` false leaves the default devices and sample rates
@@ -5756,6 +5855,31 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
     }
 
     private static let instrumentSoundsTimeout: TimeInterval = 300.0
+
+    /// Returns once the plug-ins are loaded and have their saved settings (in
+    /// the background, for some seconds after a project opens): a mix made
+    /// before that has their default settings.
+    func waitForPluginStates(of allTracks: [AudioTrack], fxChannels: [FXChannel]) async throws {
+        let tracks = Self.channels(allTracks)
+        if !isPlaying && !isRecording && !isRenderingOffline {
+            syncTracks(tracks, fxChannels: fxChannels)
+        }
+        let deadline = Date().addingTimeInterval(Self.pluginStatesTimeout)
+        while true {
+            let pluginIDs = tracks.flatMap { $0.plugins.map(\.id) + [$0.instrument?.id].compactMap { $0 } }
+                + fxChannels.flatMap { $0.plugins.map(\.id) } + configuredMasterPlugins.map(\.id)
+            let isWaiting = tracks.contains(where: \.isInstrumentLoading)
+                || !isPluginGraphReady(for: tracks, fxChannels: fxChannels)
+                || pluginIDs.contains { pluginAudioUnits[$0] != nil && isPluginStateRestorePending($0) }
+            guard isWaiting else { return }
+            guard Date() < deadline else {
+                throw NSError(domain: "MyDAW.Export", code: 2, userInfo: [NSLocalizedDescriptionKey: String(localized: "Audio plug-ins are still loading. Try again in a moment.")])
+            }
+            try await Task.sleep(nanoseconds: 100_000_000)
+        }
+    }
+
+    private static let pluginStatesTimeout: TimeInterval = 60.0
 
     /// Renders the master output into `url` as a 32-bit float file at the
     /// hardware rate (`ExportEncoder` makes the final file): offline, faster

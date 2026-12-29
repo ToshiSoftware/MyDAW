@@ -157,7 +157,7 @@ final class ChordLaneCanvas: NSView, NSTextFieldDelegate {
             guard let self, let window = self.window, event.window === window else { return event }
             let point = self.convert(event.locationInWindow, from: nil)
             if !self.bounds.contains(point) {
-                MainActor.assumeIsolated {
+                onMainThread {
                     if let chordTrack = self.chordTrack, !chordTrack.selectedIDs.isEmpty {
                         chordTrack.selectedIDs = []
                     }
