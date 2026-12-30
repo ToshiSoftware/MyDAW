@@ -452,7 +452,7 @@ enum ClipCommands {
             },
             ControlCommand(
                 "clip.set_follow_tempo",
-                "Audio clips follow the song's tempo by default: when it changes they are stretched to the bars they were recorded at, gradual changes included, at the same pitch. false takes a clip out, so it plays the recording as it is; true puts it back. The recording is not changed. In a group folder the clips that go with it follow too.",
+                "Audio clips follow the song's tempo by default: when it changes they are stretched to the bars they were recorded at, gradual changes included, at the same pitch. false takes a clip out, so it plays the recording as it is, still starting at its bar; true puts it back. The recording is not changed. In a group folder the clips that go with it follow too.",
                 properties: ["clip": clipSchema, "track": ControlSchema.track, "take": takeSchema,
                              "value": ControlSchema.boolean("Stretch to follow the tempo.")],
                 required: ["clip", "value"],

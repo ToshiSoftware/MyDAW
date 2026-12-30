@@ -292,18 +292,6 @@ final class TempoLaneCanvas: NSView {
 
     @MainActor
     static func addCommonItems(to menu: NSMenu, _ projectState: ProjectState) {
-        let follows = projectState.audioFollowsTempo
-        let audio = NSMenuItem(title: String(localized: "Audio Clips That Do Not Stretch"), action: nil, keyEquivalent: "")
-        let choices = NSMenu()
-        let stay = ClosureMenuItem(String(localized: "Stay in Place"), symbol: nil, enabled: true) { projectState.audioFollowsTempo = false }
-        stay.state = follows ? .off : .on
-        let move = ClosureMenuItem(String(localized: "Move with the Bars"), symbol: nil, enabled: true) { projectState.audioFollowsTempo = true }
-        move.state = follows ? .on : .off
-        choices.addItem(stay)
-        choices.addItem(move)
-        audio.submenu = choices
-        menu.addItem(audio)
-        menu.addItem(.separator())
         menu.addItem(ClosureMenuItem(String(localized: "Hide Tempo Track"), symbol: "eye.slash", enabled: true) {
             projectState.showsTempoTrack = false
         })
@@ -333,14 +321,16 @@ final class TempoLaneCanvas: NSView {
                 projectState.deleteTempo(atTick: tempo.tick)
             })
         } else {
-            let tick = newTempoTick(atX: point.x)
-            let bar = map.bar(atTick: Int(saturating: self.tick(atX: point.x)))
+            // At the playhead, not where the menu was opened; a time signature
+            // at the start of the bar the playhead is in.
+            let tick = projectState.playheadTick
+            let bar = map.bar(atTick: tick)
             let isTaken = map.tempos.contains { $0.tick == tick }
-            menu.addItem(ClosureMenuItem(String(localized: "Add Tempo Change…"), symbol: "plus", enabled: canEdit && !isTaken) {
+            menu.addItem(ClosureMenuItem(String(localized: "Add Tempo Change at Playhead…"), symbol: "plus", enabled: canEdit && !isTaken) {
                 projectState.askTempo(atTick: tick, isNew: true)
             })
             let hasMeter = map.meters.contains { $0.bar == bar.index }
-            menu.addItem(ClosureMenuItem(String(localized: "Add Time Signature Change…"), symbol: "plus", enabled: canEdit && !hasMeter) {
+            menu.addItem(ClosureMenuItem(String(localized: "Add Time Signature Change at Playhead…"), symbol: "plus", enabled: canEdit && !hasMeter) {
                 projectState.askMeter(atBar: bar.index, isNew: true)
             })
             let section = map.tempoPoint(atTick: Int(saturating: self.tick(atX: point.x)))

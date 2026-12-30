@@ -10,7 +10,7 @@ Release dates before 4.0 are estimated from the development records.
 
 - The **tempo and time signature can change during the song**. Choose Show Tempo Track in the + menu to see them under the ruler. Gradual changes (rit., accel.) are possible.
 - When the tempo changes, recorded audio clips are **stretched to follow it** at the same pitch. This can be turned off for each clip in its right-click menu. The recorded files are not changed.
-- When the tempo changes, audio clips and automation now move with their bars. Clips that do not stretch can also stay where they are.
+- When the tempo changes, audio clips and automation now move with their bars.
 - The chord track is now **shown or hidden** instead of deleted. Hiding it keeps its chords.
 - MIDI files are read and written with their tempo and time signature changes.
 

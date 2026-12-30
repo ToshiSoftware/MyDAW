@@ -699,11 +699,10 @@
 "“%@” was saved by a newer version of MyDAW." = "“%@” was saved by a newer version of MyDAW.";
 "This version leaves out what it does not know. Saving the project here would lose it. Update MyDAW to open the project completely." = "This version leaves out what it does not know. Saving the project here would lose it. Update MyDAW to open the project completely.";
 "Open Anyway" = "Open Anyway";
-"Add Tempo Change…" = "Add Tempo Change…";
-"Add Time Signature Change…" = "Add Time Signature Change…";
+"Add Tempo Change at Playhead…" = "Add Tempo Change at Playhead…";
+"Add Time Signature Change at Playhead…" = "Add Time Signature Change at Playhead…";
 "Add a Tempo Change" = "Add a Tempo Change";
 "Add a Time Signature Change" = "Add a Time Signature Change";
-"Audio Clips That Do Not Stretch" = "Audio Clips That Do Not Stretch";
 "Change Gradually to the Next Tempo" = "Change Gradually to the Next Tempo";
 "Change Tempo…" = "Change Tempo…";
 "Change Time Signature…" = "Change Time Signature…";
@@ -711,8 +710,6 @@
 "Delete Time Signature Change" = "Delete Time Signature Change";
 "Hide Tempo Track" = "Hide Tempo Track";
 "Show Tempo Track" = "Show Tempo Track";
-"Move with the Bars" = "Move with the Bars";
-"Stay in Place" = "Stay in Place";
 "Tempo" = "Tempo";
 "Tempo from %@ on, in BPM (20–400)" = "Tempo from %@ on, in BPM (20–400)";
 "Tempo track: double-click the lane to add a tempo change, drag its dot to move it, right-click for more." = "Tempo track: double-click the lane to add a tempo change, drag its dot to move it, right-click for more.";

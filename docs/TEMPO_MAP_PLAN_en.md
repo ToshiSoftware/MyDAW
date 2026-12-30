@@ -34,13 +34,13 @@ Written: 2026-12-30. Target version: V6.0 (tentative). Status: direction decided
 | Item | Behaviour |
 |---|---|
 | MIDI clips, CCs, chords, punch range, song start and end | Follow the beats (as now) |
-| Audio clips | Follow the bars and are stretched to the tempo (default, changed 2026-12-30). Clips taken out of stretching either follow the bars or stay in place |
+| Audio clips | Follow the bars and are stretched to the tempo (default, changed 2026-12-30). Clips taken out of stretching still start at their bar |
 | Volume automation, instrument tracks | Follows the beats |
-| Volume automation, audio tracks | Treated like the clips |
+| Volume automation, audio tracks | Follows the beats |
 | Volume automation, MASTER | Follows the beats |
 | Playhead | Stays at the same bar and beat |
 
-- What clips taken out of stretching do is saved in the project and can be changed in the row's right-click menu (default: follow the bars). There is no dialog.
+- There is no setting for leaving clips in place (decided 2026-12-30). The only choice is whether each clip stretches.
 
 ### 2.5 Length of recorded audio (option B chosen, 2026-12-30)
 

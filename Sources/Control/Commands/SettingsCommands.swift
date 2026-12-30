@@ -6,19 +6,6 @@ import Foundation
 enum SettingsCommands {
     // MARK: Tempo map
 
-    static var audioSchema: [String: Any] {
-        ControlSchema.string("What audio clips that do not follow the tempo (clip.set_follow_tempo false) do when it changes: stay in place or move with the bars. Default: the project's setting (move, unless changed). All others keep their bars and are stretched to the new tempo.", enum: ["stay", "move"])
-    }
-
-    static func audioMoves(_ params: ControlParams, in state: ProjectState) throws -> Bool {
-        switch try params.string("audio") {
-        case nil: return state.audioFollowsTempo
-        case "stay": return false
-        case "move": return true
-        default: throw ControlError.invalid("audio", "\"stay\" or \"move\"")
-        }
-    }
-
     static func stopped(_ state: ProjectState) throws {
         guard state.canEditTempoMap else {
             throw ControlError(.engineRunning, "Only possible while the transport is stopped.", hint: "Stop first (transport.stop).")
@@ -50,12 +37,11 @@ enum SettingsCommands {
             ) { context in tempoMapJSON(context.state) },
             ControlCommand(
                 "project.set_tempo",
-                "Sets the tempo (BPM in quarter notes, 20-400): the song's first one, or from 'at' on, adding a tempo change there or changing the one already there. MIDI, chords and the song range keep their bars; audio clips are stretched to it at the same pitch, except those taken out with clip.set_follow_tempo ('audio'). For a rit. or accel. set gradual on the tempo where it begins, and a second tempo where it ends.",
+                "Sets the tempo (BPM in quarter notes, 20-400): the song's first one, or from 'at' on, adding a tempo change there or changing the one already there. MIDI, chords and the song range keep their bars; audio clips move with them, too, and are stretched to the tempo at the same pitch, except those taken out with clip.set_follow_tempo. For a rit. or accel. set gradual on the tempo where it begins, and a second tempo where it ends.",
                 properties: [
                     "bpm": ControlSchema.number("Beats per minute, 20-400 (decimals allowed)."),
                     "at": ControlSchema.position,
                     "gradual": ControlSchema.boolean("Move evenly from here to the next tempo change."),
-                    "audio": audioSchema,
                 ],
                 required: ["bpm"],
                 attributes: [.needsProject, .mutating, .core]
@@ -65,7 +51,6 @@ enum SettingsCommands {
                     throw ControlError.invalid("bpm", "from 20 to 400")
                 }
                 try ClipCommands.notRecording(state)
-                let audioMoves = try audioMoves(context.params, in: state)
                 let gradual = try context.params.bool("gradual")
                 let tick = try MIDICommands.tick(context.params, "at", in: state) ?? 0
                 guard tick >= 0 else { throw ControlError.invalid("at", "within the song") }
@@ -74,14 +59,14 @@ enum SettingsCommands {
                     state.audioEngine.commitBPM(rounded)
                 } else {
                     try stopped(state)
-                    state.setTempo(rounded, atTick: tick, isGradual: gradual, audioMoves: audioMoves)
+                    state.setTempo(rounded, atTick: tick, isGradual: gradual)
                 }
                 return tempoMapJSON(state)
             },
             ControlCommand(
                 "project.delete_tempo",
                 "Removes the tempo change at 'at' (as project.get_tempo_map gives it); the tempo before it goes on. The song's first tempo stays.",
-                properties: ["at": ControlSchema.position, "audio": audioSchema],
+                properties: ["at": ControlSchema.position],
                 required: ["at"],
                 attributes: [.needsProject, .mutating, .stoppedOnly]
             ) { context in
@@ -92,7 +77,7 @@ enum SettingsCommands {
                       abs(point.tick - tick) <= 4 else {
                     throw ControlError(.notFound, "No tempo change there.", field: "at", hint: "See project.get_tempo_map.")
                 }
-                state.deleteTempo(atTick: point.tick, audioMoves: try audioMoves(context.params, in: state))
+                state.deleteTempo(atTick: point.tick)
                 return tempoMapJSON(state)
             },
             ControlCommand(
@@ -102,7 +87,6 @@ enum SettingsCommands {
                     "beats_per_bar": ControlSchema.integer("1-16."),
                     "beat_unit": ControlSchema.integer("4 or 8."),
                     "bar": ControlSchema.integer("Bar number from 1 (default 1)."),
-                    "audio": audioSchema,
                 ],
                 attributes: [.needsProject, .mutating]
             ) { context in

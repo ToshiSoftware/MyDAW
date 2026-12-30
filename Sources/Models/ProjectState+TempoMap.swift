@@ -12,6 +12,8 @@ extension ProjectState {
         !audioEngine.isPlaying && !audioEngine.isRecording && !audioEngine.isRecordingLocked
     }
 
+    var playheadTick: Int { tempoMap.tick(atSeconds: audioEngine.currentTime) }
+
     /// Whether something is kept in seconds, so a tempo change has to move
     /// it. A song without any follows a tempo as it is typed, also while
     /// playing.
@@ -20,24 +22,22 @@ extension ProjectState {
             || !audioEngine.masterAutomation.volumeAutomation.isEmpty
     }
 
-    /// Changes the song's tempos and time signatures. `audioMoves`: what
-    /// clips that do not follow the tempo do, for this change only, instead of
-    /// the project's setting.
+    /// Changes the song's tempos and time signatures.
     @discardableResult
-    func changeTempoMap(to new: TempoMap, audioMoves: Bool? = nil) -> Bool {
+    func changeTempoMap(to new: TempoMap) -> Bool {
         let old = tempoMap
         guard canEditTempoMap, new != old else { return false }
         beginClipEdit()
         audioEngine.tempoMap = new
         if new.tempos != old.tempos {
-            keepOnBeats(from: old, to: new, audioMoves: audioMoves ?? audioFollowsTempo)
+            keepOnBeats(from: old, to: new)
         }
         endClipEdit()
         audioEngine.syncTracks(tracks, fxChannels: fxChannels)
         return true
     }
 
-    private func keepOnBeats(from old: TempoMap, to new: TempoMap, audioMoves: Bool) {
+    private func keepOnBeats(from old: TempoMap, to new: TempoMap) {
         let moved = { (time: Double) in new.seconds(atTick: old.ticks(atSeconds: time)) }
         let movedPoints = { (points: [VolumeAutomationPoint]) in
             points.map { point in
@@ -47,14 +47,12 @@ extension ProjectState {
             }
         }
         for track in tracks {
-            let isAudio = track.kind == .audio || track.kind == .take
             for clip in track.clips {
                 // From here on it is known what it was recorded at.
                 if clip.tempo == nil { clip.tempo = recordedTempo(of: clip, at: old) }
-                if audioMoves || clip.followsTempo { clip.startTime = moved(clip.startTime) }
+                clip.startTime = moved(clip.startTime)
             }
-            let allFollow = !track.clips.isEmpty && track.clips.allSatisfy(\.followsTempo)
-            if !isAudio || audioMoves || allFollow, !track.volumeAutomation.isEmpty {
+            if !track.volumeAutomation.isEmpty {
                 track.volumeAutomation = movedPoints(track.volumeAutomation)
             }
         }
@@ -80,14 +78,14 @@ extension ProjectState {
 
     /// Takes over a MIDI file's tempos and time signatures (nil: keep the
     /// project's).
-    func adopt(tempos: [TempoPoint]?, meters: [MeterChange]?, audioMoves: Bool? = nil) {
+    func adopt(tempos: [TempoPoint]?, meters: [MeterChange]?) {
         let map = tempoMap
         let new = TempoMap(tempos: tempos ?? map.tempos, meters: meters ?? map.meters)
         if new.isConstant, map.isConstant, !hasTimedContent {
             audioEngine.commitBPM(new.startBPM)
             audioEngine.commitMeter(new.startMeter)
         } else {
-            changeTempoMap(to: new, audioMoves: audioMoves)
+            changeTempoMap(to: new)
         }
     }
 
@@ -95,7 +93,7 @@ extension ProjectState {
 
     /// Sets the tempo at `tick`: a new point, or the one already there.
     @discardableResult
-    func setTempo(_ bpm: Double, atTick tick: Int, isGradual: Bool? = nil, audioMoves: Bool? = nil) -> Bool {
+    func setTempo(_ bpm: Double, atTick tick: Int, isGradual: Bool? = nil) -> Bool {
         var tempos = tempoMap.tempos
         if let index = tempos.firstIndex(where: { $0.tick == tick }) {
             tempos[index].bpm = TempoMap.clampedBPM(bpm)
@@ -103,7 +101,7 @@ extension ProjectState {
         } else {
             tempos.append(TempoPoint(tick: tick, bpm: bpm, isGradual: isGradual ?? false))
         }
-        return changeTempoMap(to: TempoMap(tempos: tempos, meters: tempoMap.meters), audioMoves: audioMoves)
+        return changeTempoMap(to: TempoMap(tempos: tempos, meters: tempoMap.meters))
     }
 
     /// Moves a point in time and value, kept between its neighbours. The
@@ -121,9 +119,9 @@ extension ProjectState {
         return TempoMap(tempos: tempos, meters: map.meters)
     }
 
-    func deleteTempo(atTick tick: Int, audioMoves: Bool? = nil) {
+    func deleteTempo(atTick tick: Int) {
         guard tick > 0 else { return }
-        changeTempoMap(to: TempoMap(tempos: tempoMap.tempos.filter { $0.tick != tick }, meters: tempoMap.meters), audioMoves: audioMoves)
+        changeTempoMap(to: TempoMap(tempos: tempoMap.tempos.filter { $0.tick != tick }, meters: tempoMap.meters))
     }
 
     /// The transport bar's tempo: that of the section the playhead is in.
@@ -134,7 +132,7 @@ extension ProjectState {
         } else if !canEditTempoMap {
             NSSound.beep()
         } else {
-            setTempo(bpm, atTick: map.tempoPoint(atTick: map.tick(atSeconds: audioEngine.currentTime)).tick)
+            setTempo(bpm, atTick: map.tempoPoint(atTick: playheadTick).tick)
         }
     }
 
@@ -163,7 +161,7 @@ extension ProjectState {
         if map.meters.count == 1 {
             audioEngine.commitMeter(meter)
         } else {
-            setMeter(meter, atBar: map.meterChange(atTick: map.tick(atSeconds: audioEngine.currentTime)).bar)
+            setMeter(meter, atBar: map.meterChange(atTick: playheadTick).bar)
         }
     }
 

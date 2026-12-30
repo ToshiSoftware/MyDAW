@@ -503,7 +503,6 @@ enum MIDICommands {
                     "file_track": ControlSchema.integer("Only this part of the file (from 1, as the result's 'parts' lists them)."),
                     "use_tempo": ControlSchema.boolean("Replace all tempos of the project with the file's (with 'at': only its first)."),
                     "use_meter": ControlSchema.boolean("Replace all time signatures of the project with the file's (with 'at': only its first)."),
-                    "audio": SettingsCommands.audioSchema,
                 ],
                 required: ["path", "track"],
                 attributes: [.needsProject, .mutating, .stoppedOnly, .core]
@@ -533,7 +532,6 @@ enum MIDICommands {
                     parts = [parts[number - 1]]
                 }
                 let at = try tick(params, "at", in: state)
-                let audioMoves = try SettingsCommands.audioMoves(params, in: state)
                 var tempos = try params.bool("use_tempo") == true && !file.tempos.isEmpty ? file.tempos : nil
                 var meters = try params.bool("use_meter") == true && !file.selectableMeters.isEmpty ? file.selectableMeters : nil
                 if at != nil {
@@ -542,7 +540,7 @@ enum MIDICommands {
                     meters = meters.map { [$0[0]] }
                 }
                 if tempos != nil || meters != nil {
-                    state.adopt(tempos: tempos, meters: meters, audioMoves: audioMoves)
+                    state.adopt(tempos: tempos, meters: meters)
                 }
                 let map = state.tempoMap
                 let first = parts.compactMap(\.firstTick).min() ?? 0

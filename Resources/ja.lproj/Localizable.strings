@@ -699,11 +699,10 @@
 "“%@” was saved by a newer version of MyDAW." = "「%@」は、より新しい版の MyDAW で保存されています。";
 "This version leaves out what it does not know. Saving the project here would lose it. Update MyDAW to open the project completely." = "この版が知らない内容は読み込まれず、ここで保存すると失われます。すべてを開くには MyDAW を更新してください。";
 "Open Anyway" = "このまま開く";
-"Add Tempo Change…" = "テンポ変更を追加…";
-"Add Time Signature Change…" = "拍子変更を追加…";
+"Add Tempo Change at Playhead…" = "テンポ変更をカーソル位置に追加…";
+"Add Time Signature Change at Playhead…" = "拍子変更をカーソル位置に追加…";
 "Add a Tempo Change" = "テンポ変更の追加";
 "Add a Time Signature Change" = "拍子変更の追加";
-"Audio Clips That Do Not Stretch" = "伸縮しないオーディオクリップ";
 "Change Gradually to the Next Tempo" = "次のテンポまで徐々に変える";
 "Change Tempo…" = "テンポを変更…";
 "Change Time Signature…" = "拍子を変更…";
@@ -711,8 +710,6 @@
 "Delete Time Signature Change" = "拍子変更を削除";
 "Hide Tempo Track" = "テンポトラックを隠す";
 "Show Tempo Track" = "テンポトラックを表示";
-"Move with the Bars" = "小節に合わせて動かす";
-"Stay in Place" = "今の位置に残す";
 "Tempo" = "テンポ";
 "Tempo from %@ on, in BPM (20–400)" = "%@ からのテンポ（BPM、20〜400）";
 "Tempo track: double-click the lane to add a tempo change, drag its dot to move it, right-click for more." = "テンポトラック：レーンをダブルクリックするとテンポ変更を追加し、点をドラッグすると動かせます。ほかの操作は右クリックで選びます。";

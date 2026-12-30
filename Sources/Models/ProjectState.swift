@@ -228,9 +228,6 @@ public final class ProjectState: ObservableObject {
     public var visibleChordTrack: ChordTrack? { showsChordTrack ? chordTrack : nil }
     /// The tempo track's row under the ruler.
     @Published public var showsTempoTrack = false
-    /// Whether audio clips move with the bars when the tempo changes, or
-    /// stay where they are.
-    @Published public var audioFollowsTempo = true
     @Published public var songRange = SongRangeDocument() {
         didSet { audioEngine.songEndTime = songEndTime }
     }
@@ -1982,7 +1979,6 @@ public final class ProjectState: ObservableObject {
             showsBeats: showsBeats,
             tempoMap: tempoMap,
             showsTempoTrack: showsTempoTrack,
-            audioFollowsTempo: audioFollowsTempo,
             metronomeEnabled: audioEngine.metronomeEnabled,
             metronomeTimingOffsetMs: audioEngine.metronomeTimingOffsetMs,
             metronomeVolume: audioEngine.metronomeVolume,
@@ -2709,7 +2705,6 @@ public final class ProjectState: ObservableObject {
             scrollRestoreRevision += 1
             audioEngine.tempoMap = map
             showsTempoTrack = document.showsTempoTrack ?? !map.isConstant
-            audioFollowsTempo = document.audioFollowsTempo ?? true
             audioEngine.metronomeEnabled = document.metronomeEnabled
             audioEngine.metronomeTimingOffsetMs = document.metronomeTimingOffsetMs
             audioEngine.metronomeVolume = document.metronomeVolume

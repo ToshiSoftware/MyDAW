@@ -88,7 +88,6 @@ public struct ProjectDocument: Codable {
     /// Absent while the tempo track is hidden and was never needed.
     public let showsTempoTrack: Bool?
     /// Absent until asked.
-    public let audioFollowsTempo: Bool?
     public let metronomeEnabled: Bool
     public let metronomeTimingOffsetMs: Double
     public let metronomeVolume: Double
@@ -126,7 +125,7 @@ public struct ProjectDocument: Codable {
 
     private enum CodingKeys: String, CodingKey {
         case version, pixelsPerSecond, selectedTrackId, currentTime, timelineScrollTime
-        case showsBeats, bpm, meter, tempoMap, showsTempoTrack, audioFollowsTempo, metronomeEnabled, metronomeTimingOffsetMs, metronomeVolume, masterVolume, isMasterVolumeAutomationEnabled, masterVolumeAutomation, manualRecordingCompensationMs, waveformVerticalScale, trackHeightScale, tracks, folders, fxChannels, masterPlugins, pluginStates, punchRange, songRange, chordTrack, showsChordTrack, masterExportFileName, masterExportSettings, masterExportFolderPath, sampleRate, autosaveOf
+        case showsBeats, bpm, meter, tempoMap, showsTempoTrack, metronomeEnabled, metronomeTimingOffsetMs, metronomeVolume, masterVolume, isMasterVolumeAutomationEnabled, masterVolumeAutomation, manualRecordingCompensationMs, waveformVerticalScale, trackHeightScale, tracks, folders, fxChannels, masterPlugins, pluginStates, punchRange, songRange, chordTrack, showsChordTrack, masterExportFileName, masterExportSettings, masterExportFolderPath, sampleRate, autosaveOf
     }
 
     public init(
@@ -137,7 +136,6 @@ public struct ProjectDocument: Codable {
         showsBeats: Bool,
         tempoMap: TempoMap,
         showsTempoTrack: Bool = false,
-        audioFollowsTempo: Bool? = nil,
         metronomeEnabled: Bool,
         metronomeTimingOffsetMs: Double,
         metronomeVolume: Double,
@@ -163,7 +161,6 @@ public struct ProjectDocument: Codable {
     ) {
         self.tempoMap = TempoMapDocument(tempoMap)
         self.showsTempoTrack = showsTempoTrack || !tempoMap.isConstant ? showsTempoTrack : nil
-        self.audioFollowsTempo = audioFollowsTempo
         // Only what older versions cannot read makes it a newer file.
         let hasStretchedOrFixedClips = tracks.contains { $0.clips.contains { $0.tempo?.rendered != nil || $0.tempo?.follows == false } }
         self.version = self.tempoMap == nil && !hasStretchedOrFixedClips ? 8 : Self.currentVersion
@@ -212,7 +209,6 @@ public struct ProjectDocument: Codable {
         // Damaged changes do not keep the project from opening.
         tempoMap = (try? values.decodeIfPresent(TempoMapDocument.self, forKey: .tempoMap)) ?? nil
         showsTempoTrack = try values.decodeIfPresent(Bool.self, forKey: .showsTempoTrack)
-        audioFollowsTempo = try values.decodeIfPresent(Bool.self, forKey: .audioFollowsTempo)
         metronomeEnabled = try values.decodeIfPresent(Bool.self, forKey: .metronomeEnabled) ?? false
         metronomeTimingOffsetMs = try values.decodeIfPresent(Double.self, forKey: .metronomeTimingOffsetMs) ?? 0.0
         metronomeVolume = try values.decodeIfPresent(Double.self, forKey: .metronomeVolume) ?? 1.0
