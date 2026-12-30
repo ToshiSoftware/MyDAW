@@ -875,8 +875,8 @@ final class PianoRollCanvas: NSView {
         refreshDrumLayout()
         guard let clip, let projectState else { return }
         let grid = gridRect
-        let meter = projectState.audioEngine.meter
-        drawnMeter = meter
+        let map = projectState.tempoMap
+        drawnTempoMap = map
 
         NSGraphicsContext.saveGraphicsState()
         NSBezierPath(rect: grid).addClip()
@@ -903,7 +903,7 @@ final class PianoRollCanvas: NSView {
         NSRect(x: grid.minX, y: grid.minY, width: max(0, clipLeft - grid.minX), height: grid.height).fill()
         NSRect(x: clipRight, y: grid.minY, width: max(0, grid.maxX - clipRight), height: grid.height).fill()
         drawEmptyRanges(besides: clip, in: grid)
-        drawTimeLines(in: grid, meter: meter)
+        drawTimeLines(in: grid, map: map)
 
         let selection = controller.selection
         let font = NSFont.systemFont(ofSize: max(7, min(10, rowHeight - 3)), weight: .semibold)
@@ -921,13 +921,13 @@ final class PianoRollCanvas: NSView {
         }
         NSGraphicsContext.restoreGraphicsState()
 
-        drawRuler(meter: meter, clip: clip)
+        drawRuler(map: map, clip: clip)
         if let drumLayout {
             drawDrumKeys(drumLayout, in: grid)
         } else {
             drawKeyboard(in: grid)
         }
-        drawVelocityLane(clip: clip, meter: meter)
+        drawVelocityLane(clip: clip, map: map)
         drawPlayhead(projectState: projectState)
         drawNoteTip(clip: clip)
     }
@@ -1012,7 +1012,7 @@ final class PianoRollCanvas: NSView {
     }
 
     /// Bar, beat and grid lines across `rect`.
-    private func drawTimeLines(in rect: NSRect, meter: MusicalMeter) {
+    private func drawTimeLines(in rect: NSRect, map: TempoMap) {
         let firstTick = max(0, tick(atX: rect.minX))
         let lastTick = tick(atX: rect.maxX) + 1
         let step = controller.gridTicks
@@ -1021,9 +1021,10 @@ final class PianoRollCanvas: NSView {
         while lineTick <= lastTick {
             let lineX = x(ofTick: lineTick)
             let shade: CGFloat
-            if lineTick % meter.ticksPerBar == 0 {
+            let position = map.position(ofTick: lineTick)
+            if position.beat == 0 && position.tick == 0 {
                 shade = 0.42
-            } else if lineTick % meter.ticksPerBeat == 0 {
+            } else if position.tick == 0 {
                 shade = 0.27
             } else if showsGrid {
                 shade = 0.19
@@ -1037,7 +1038,7 @@ final class PianoRollCanvas: NSView {
         }
     }
 
-    private func drawRuler(meter: MusicalMeter, clip: MIDIClip) {
+    private func drawRuler(map: TempoMap, clip: MIDIClip) {
         let ruler = NSRect(x: keyWidth, y: 0, width: bounds.width - keyWidth, height: Self.rulerHeight)
         NSColor(calibratedRed: 0.15, green: 0.16, blue: 0.18, alpha: 1).setFill()
         ruler.fill()
@@ -1047,16 +1048,19 @@ final class PianoRollCanvas: NSView {
         NSColor(white: 1, alpha: 0.1).setFill()
         NSRect(x: x(ofTick: clip.startTick), y: Self.rulerHeight - 5,
                width: CGFloat(clip.lengthTicks) * ppt, height: 5).fill()
-        let pixelsPerBeat = CGFloat(meter.ticksPerBeat) * ppt
-        let labelsBeats = pixelsPerBeat >= 40
         let font = NSFont.monospacedDigitSystemFont(ofSize: 9, weight: .regular)
-        let firstBeat = max(0, tick(atX: ruler.minX) / meter.ticksPerBeat)
-        let lastBeat = tick(atX: ruler.maxX) / meter.ticksPerBeat + 1
-        for beat in firstBeat...max(firstBeat, lastBeat) {
-            let beatTick = beat * meter.ticksPerBeat
-            let lineX = x(ofTick: beatTick)
-            let position = meter.position(ofTick: beatTick)
-            let isBar = position.beat == 0
+        let firstTick = max(0, tick(atX: ruler.minX))
+        let lastTick = tick(atX: ruler.maxX)
+        // From the bar the view starts in, so its beats are all there.
+        var next = map.beat(atOrAfterTick: map.barStart(atTick: firstTick))
+        while next.tick <= lastTick {
+            let position = next
+            next = map.beat(after: position)
+            guard next.tick >= firstTick else { continue }
+            let pixelsPerBeat = CGFloat(position.meter.ticksPerBeat) * ppt
+            let labelsBeats = pixelsPerBeat >= 40
+            let lineX = x(ofTick: position.tick)
+            let isBar = position.isBarStart
             guard isBar || pixelsPerBeat >= 8 else { continue }
             NSColor(white: isBar ? 0.6 : 0.35, alpha: 1).setFill()
             NSRect(x: lineX, y: isBar ? 4 : 12, width: 1, height: Self.rulerHeight - (isBar ? 4 : 12)).fill()
@@ -1198,7 +1202,7 @@ final class PianoRollCanvas: NSView {
         NSBezierPath(rect: band).stroke()
     }
 
-    private func drawVelocityLane(clip: MIDIClip, meter: MusicalMeter) {
+    private func drawVelocityLane(clip: MIDIClip, map: TempoMap) {
         let lane = velocityRect
         NSColor(calibratedRed: 0.11, green: 0.12, blue: 0.13, alpha: 1).setFill()
         NSRect(x: 0, y: lane.minY - Self.laneTabHeight, width: bounds.width, height: Self.laneTabHeight).fill()
@@ -1206,7 +1210,7 @@ final class PianoRollCanvas: NSView {
         NSColor(calibratedRed: 0.07, green: 0.08, blue: 0.09, alpha: 1).setFill()
         lane.fill()
         guard controller.lane == .velocity else {
-            drawControllerLane(clip: clip, meter: meter)
+            drawControllerLane(clip: clip, map: map)
             return
         }
         let labelFont = NSFont.monospacedDigitSystemFont(ofSize: 8, weight: .regular)
@@ -1219,7 +1223,7 @@ final class PianoRollCanvas: NSView {
         }
         NSGraphicsContext.saveGraphicsState()
         NSBezierPath(rect: lane).addClip()
-        drawTimeLines(in: lane, meter: meter)
+        drawTimeLines(in: lane, map: map)
         let selection = controller.selection
         for index in shownNotes(in: clip) {
             let note = clip.notes[index]
@@ -1440,7 +1444,7 @@ final class PianoRollCanvas: NSView {
     /// A dot at each event joined by lines (by steps on a pedal's or
     /// switch's lane, which is on or off); after the last, a fainter line
     /// holds its value to the clip's end.
-    private func drawControllerLane(clip: MIDIClip, meter: MusicalMeter) {
+    private func drawControllerLane(clip: MIDIClip, map: TempoMap) {
         let lane = velocityRect
         let kind = controller.lane
         let labelFont = NSFont.monospacedDigitSystemFont(ofSize: 8, weight: .regular)
@@ -1458,7 +1462,7 @@ final class PianoRollCanvas: NSView {
         }
         NSGraphicsContext.saveGraphicsState()
         NSBezierPath(rect: lane).addClip()
-        drawTimeLines(in: lane, meter: meter)
+        drawTimeLines(in: lane, map: map)
         // The track's other clips first, grey and under the open clip's graph
         // (only to see: clicks and frames do not take their dots).
         for other in controller.otherClips {
@@ -1632,7 +1636,7 @@ final class PianoRollCanvas: NSView {
 
     private var playheadTick: Int? {
         guard let engine = projectState?.audioEngine else { return nil }
-        return MIDITiming.ticks(seconds: engine.currentTime, bpm: engine.bpm)
+        return engine.tempoMap.tick(atSeconds: engine.currentTime)
     }
 
     private func drawPlayhead(projectState: ProjectState) {
@@ -1652,8 +1656,8 @@ final class PianoRollCanvas: NSView {
         marker.fill()
     }
 
-    /// The meter of the last drawing: a change in the transport bar redraws.
-    private var drawnMeter: MusicalMeter?
+    /// The tempo map of the last drawing: a change redraws.
+    private var drawnTempoMap: TempoMap?
     /// The other clips as last drawn.
     private var drawnOtherClips: [Int] = []
 
@@ -1661,7 +1665,7 @@ final class PianoRollCanvas: NSView {
         playheadTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
             onMainThread {
                 guard let self, let tick = self.playheadTick else { return }
-                if self.followArranger() || self.drawnMeter != self.projectState?.audioEngine.meter
+                if self.followArranger() || self.drawnTempoMap != self.projectState?.tempoMap
                     || self.drawnOtherClips != self.otherClipsState {
                     self.needsDisplay = true
                 } else if abs(self.x(ofTick: tick) - self.lastPlayheadX) >= 0.5 {
@@ -1675,14 +1679,13 @@ final class PianoRollCanvas: NSView {
     /// width. True when the view moved.
     private func followArranger() -> Bool {
         guard controller.followsArranger, let projectState else { return false }
-        let bpm = projectState.audioEngine.bpm
+        let map = projectState.tempoMap
         let visibleSeconds = Double(projectState.timelineViewportWidth) / Double(max(0.001, projectState.pixelsPerSecond))
-        let visibleTicks = Double(max(1, MIDITiming.ticks(seconds: visibleSeconds, bpm: bpm)))
+        // The beats at both edges are the arranger's.
+        let newScroll = map.ticks(atSeconds: projectState.timelineScrollTime)
+        let visibleTicks = max(1, map.ticks(atSeconds: projectState.timelineScrollTime + visibleSeconds) - newScroll)
         let newPPT = min(PianoRollController.zoomRange.upperBound,
                          max(PianoRollController.zoomRange.lowerBound, Double(gridRect.width) / visibleTicks))
-        let newScroll = MIDITiming.seconds(ticks: 1, bpm: bpm) > 0
-            ? projectState.timelineScrollTime / MIDITiming.seconds(ticks: 1, bpm: bpm)
-            : 0
         guard abs(newPPT - controller.pixelsPerTick) > 1e-9 || abs(newScroll - scrollTick) >= 0.5 else { return false }
         if abs(newPPT - controller.pixelsPerTick) > 1e-9 {
             controller.pixelsPerTick = newPPT
@@ -2160,7 +2163,7 @@ final class PianoRollCanvas: NSView {
 
     private func locatePlayhead(atX x: CGFloat) {
         guard let projectState, !projectState.audioEngine.isRecording else { return }
-        let seconds = MIDITiming.seconds(ticks: max(0, tick(atX: x)), bpm: projectState.audioEngine.bpm)
+        let seconds = projectState.tempoMap.seconds(atTick: max(0, tick(atX: x)))
         projectState.audioEngine.seek(to: seconds, tracks: projectState.tracks, fxChannels: projectState.fxChannels)
         needsDisplay = true
     }
@@ -2309,13 +2312,21 @@ final class PianoRollCanvas: NSView {
     /// (MainDAWView's key monitor asks).
     var takesArrowKeys: Bool { !isLocked && (controller.hasSelection || !controller.selectedLanePoints.isEmpty) }
 
+    /// One bar of the meter where the selection starts.
+    private func barStep(direction: Int) -> Int {
+        guard let projectState, let clip else { return MusicalMeter.common.ticksPerBar }
+        let first = controller.selection.filter { clip.notes.indices.contains($0) }
+            .map { clip.timelineTick(ofContentTick: clip.notes[$0].startTick) }.min() ?? clip.startTick
+        return projectState.tempoMap.meter(atTick: direction < 0 ? first - 1 : first).ticksPerBar
+    }
+
     /// ← →: one grid step, with Shift a bar, with Option a fine step.
     private func moveSelection(direction: Int, modifiers: NSEvent.ModifierFlags) {
         let step: Int
         if modifiers.contains(.option) {
             step = PianoRollController.fineMoveTicks
         } else if modifiers.contains(.shift) {
-            step = (projectState?.audioEngine.meter ?? .common).ticksPerBar
+            step = barStep(direction: direction)
         } else {
             step = controller.gridTicks
         }

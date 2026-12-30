@@ -171,7 +171,7 @@ enum AnalyzeViewCommands {
             }
             var output = StandardMIDIFile.OutputTrack(name: track.name)
             output.add(clip, origin: try context.params.bool("keep_position") == true ? 0 : clip.startTick)
-            let data = StandardMIDIFile.data(output, format: 0, bpm: state.audioEngine.bpm, meter: state.audioEngine.meter)
+            let data = StandardMIDIFile.data(output, format: 0, bpm: state.tempoMap.startBPM, meter: state.tempoMap.startMeter)
             do {
                 try data.write(to: url, options: .atomic)
             } catch {

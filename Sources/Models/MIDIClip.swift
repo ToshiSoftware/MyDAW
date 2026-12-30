@@ -14,17 +14,9 @@ public enum MIDITiming {
     static func clamped(_ ticks: Int) -> Int {
         max(-maximumTicks, min(maximumTicks, ticks))
     }
-
-    public static func seconds(ticks: Int, bpm: Double) -> Double {
-        Double(ticks) / Double(ticksPerBeat) * 60.0 / max(20.0, min(400.0, bpm))
-    }
-
-    public static func ticks(seconds: Double, bpm: Double) -> Int {
-        clamped(Int(Int64(saturating: (seconds * max(20.0, min(400.0, bpm)) / 60.0 * Double(ticksPerBeat)).rounded())))
-    }
 }
 
-/// The project's time signature, one for the whole timeline. The tempo stays
+/// A time signature (`TempoMap` says where each one starts). The tempo stays
 /// in quarter notes whatever the meter, so changing it moves nothing: only
 /// the bars, the beats and the clicks fall elsewhere.
 public struct MusicalMeter: Hashable, Sendable, Codable {
@@ -51,20 +43,6 @@ public struct MusicalMeter: Hashable, Sendable, Codable {
         Self.selectableBeatsPerBar.contains(beatsPerBar) && Self.selectableBeatUnits.contains(beatUnit)
     }
     public var text: String { "\(beatsPerBar)/\(beatUnit)" }
-
-    public func secondsPerBeat(bpm: Double) -> Double {
-        60.0 / max(20.0, min(400.0, bpm)) * 4.0 / Double(beatUnit)
-    }
-
-    public func secondsPerBar(bpm: Double) -> Double {
-        secondsPerBeat(bpm: bpm) * Double(beatsPerBar)
-    }
-
-    /// Zero-based bar, beat in the bar, and tick in the beat of `tick`.
-    public func position(ofTick tick: Int) -> (bar: Int, beat: Int, tick: Int) {
-        let tick = max(0, tick)
-        return (tick / ticksPerBar, tick % ticksPerBar / ticksPerBeat, tick % ticksPerBeat)
-    }
 }
 
 /// One note, its start counted from the clip's content origin.

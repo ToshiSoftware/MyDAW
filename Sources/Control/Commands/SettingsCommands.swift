@@ -18,7 +18,7 @@ enum SettingsCommands {
                 }
                 try ClipCommands.notRecording(context.state)
                 context.state.audioEngine.commitBPM((bpm * 100).rounded() / 100)
-                return ["bpm": context.state.audioEngine.bpm]
+                return ["bpm": context.state.tempoMap.startBPM]
             },
             ControlCommand(
                 "project.set_meter",
@@ -30,13 +30,13 @@ enum SettingsCommands {
                 attributes: [.needsProject, .mutating]
             ) { context in
                 let engine = context.state.audioEngine
-                let beats = try context.params.int("beats_per_bar") ?? engine.meter.beatsPerBar
-                let unit = try context.params.int("beat_unit") ?? engine.meter.beatUnit
+                let beats = try context.params.int("beats_per_bar") ?? engine.tempoMap.startMeter.beatsPerBar
+                let unit = try context.params.int("beat_unit") ?? engine.tempoMap.startMeter.beatUnit
                 let meter = MusicalMeter(beatsPerBar: beats, beatUnit: unit)
                 guard MusicalMeter.selectableBeatsPerBar.contains(beats) else { throw ControlError.invalid("beats_per_bar", "from 1 to 16") }
                 guard MusicalMeter.selectableBeatUnits.contains(unit) else { throw ControlError.invalid("beat_unit", "4 or 8") }
                 try ClipCommands.notRecording(context.state)
-                engine.meter = meter
+                engine.commitMeter(meter)
                 return ["meter": meter.text]
             },
             ControlCommand(

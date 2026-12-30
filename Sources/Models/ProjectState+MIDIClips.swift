@@ -24,7 +24,7 @@ extension ProjectState {
 
     /// Timeline ticks of a time in seconds, on the beat grid while snapping.
     func snappedTick(seconds: Double) -> Int {
-        MIDITiming.ticks(seconds: snappedTimelineTime(seconds), bpm: audioEngine.bpm)
+        tempoMap.tick(atSeconds: snappedTimelineTime(seconds))
     }
 
     // MARK: Selection
@@ -63,7 +63,7 @@ extension ProjectState {
     /// one bar long, from the start of the bar clicked (as a MIDI recording
     /// starts one), selected and opened in the piano roll. One undo step.
     public func createMIDIClip(trackId: UUID, atTime time: Double) {
-        createMIDIClip(trackId: trackId, atTick: MIDITiming.ticks(seconds: max(0.0, time), bpm: audioEngine.bpm))
+        createMIDIClip(trackId: trackId, atTick: tempoMap.tick(atSeconds: max(0.0, time)))
     }
 
     /// Double-click outside the open clip in the piano roll: the track's
@@ -85,9 +85,8 @@ extension ProjectState {
         guard !audioEngine.isRecording,
               let track = tracks.first(where: { $0.id == trackId }),
               track.kind == .instrument else { return }
-        let ticksPerBar = audioEngine.meter.ticksPerBar
-        let startTick = max(0, tick) / ticksPerBar * ticksPerBar
-        let clip = MIDIClip(startTick: startTick, lengthTicks: ticksPerBar)
+        let bar = tempoMap.bar(atTick: tick)
+        let clip = MIDIClip(startTick: bar.startTick, lengthTicks: bar.meter.ticksPerBar)
         beginClipEdit()
         track.restoreMIDIClip(clip)
         endClipEdit()
@@ -208,7 +207,7 @@ extension ProjectState {
     public func duplicateMIDIClips(trackId: UUID, clipId: UUID) {
         let targets = midiMenuTargets(trackId: trackId, clipId: clipId)
         guard let blockStart = targets.map(\.clip.startTick).min() else { return }
-        let offset = MIDITiming.ticks(seconds: audioEngine.currentTime, bpm: audioEngine.bpm) - blockStart
+        let offset = tempoMap.tick(atSeconds: audioEngine.currentTime) - blockStart
         beginClipEdit()
         clearSelection()
         for (track, clip) in targets {
@@ -223,12 +222,12 @@ extension ProjectState {
     /// Splits the clips the playhead crosses at the playhead.
     public func splitMIDIClips(trackId: UUID, clipId: UUID) {
         let targets = midiMenuTargets(trackId: trackId, clipId: clipId)
-        splitMIDIClips(targets, at: MIDITiming.ticks(seconds: audioEngine.currentTime, bpm: audioEngine.bpm))
+        splitMIDIClips(targets, at: tempoMap.tick(atSeconds: audioEngine.currentTime))
     }
 
     /// Splits the selected MIDI clips at the playhead.
     public func splitSelectedMIDIClips() {
-        splitMIDIClips(selectedMIDIClips, at: MIDITiming.ticks(seconds: audioEngine.currentTime, bpm: audioEngine.bpm))
+        splitMIDIClips(selectedMIDIClips, at: tempoMap.tick(atSeconds: audioEngine.currentTime))
     }
 
     private func splitMIDIClips(_ targets: [(track: AudioTrack, clip: MIDIClip)], at tick: Int) {
@@ -379,7 +378,7 @@ extension ProjectState {
     /// end in the next clip.
     func sustainConversion() -> SustainConversion? {
         var result = SustainConversion()
-        let ticksPerBar = audioEngine.meter.ticksPerBar
+        let map = tempoMap
         var hasPedal = false
         for track in tracks where !track.selectedMIDIClipIDs.isEmpty {
             let playing = track.midiClips.filter { !$0.isMuted }
@@ -396,18 +395,19 @@ extension ProjectState {
                 }
                 for key in strikes.keys { strikes[key]?.sort() }
 
+                let twoBars = 2 * map.meter(atTick: clip.endTick).ticksPerBar
                 let visible = clip.contentOffsetTicks..<(clip.contentOffsetTicks + clip.lengthTicks)
                 // A press the track does not end soon after the clip: a release
                 // hidden behind the clip's end (a trim or split) ends it.
                 for position in presses.indices where presses[position].startTick < clip.endTick {
                     let end = presses[position].endTick
-                    if let end, end - clip.endTick <= 2 * ticksPerBar { continue }
+                    if let end, end - clip.endTick <= twoBars { continue }
                     let channel = presses[position].channel
                     guard let hidden = clip.events.lazy.filter({
                         $0.isSustain && $0.channel == channel && $0.data2 < 64 && $0.tick >= visible.upperBound
                     }).map(\.tick).min() else { continue }
                     let release = clip.timelineTick(ofContentTick: hidden)
-                    if end == nil || release - clip.endTick <= 2 * ticksPerBar { presses[position].endTick = release }
+                    if end == nil || release - clip.endTick <= twoBars { presses[position].endTick = release }
                 }
                 var ends: [Int: Int] = [:]
                 var held: Set<Int> = []
@@ -428,7 +428,7 @@ extension ProjectState {
                     guard end != off else { continue }
                     ends[index] = end
                     held.insert(index)
-                    if press.endTick.map({ $0 - clip.endTick > 2 * ticksPerBar }) ?? true {
+                    if press.endTick.map({ $0 - clip.endTick > twoBars }) ?? true {
                         longPresses[position] = .init(trackName: track.name, startTick: press.startTick,
                                                       clipEndTick: clip.endTick, endTick: press.endTick)
                     }
@@ -529,7 +529,7 @@ extension ProjectState {
             guard let end = press.endTick else {
                 return String(localized: "• \(press.trackName): from \(position), never released")
             }
-            let bars = String(format: "%.1f", Double(end - press.clipEndTick) / Double(audioEngine.meter.ticksPerBar))
+            let bars = String(format: "%.1f", Double(end - press.clipEndTick) / Double(tempoMap.meter(atTick: press.clipEndTick).ticksPerBar))
             return String(localized: "• \(press.trackName): from \(position), released \(bars) bars after the clip")
         }
         if presses.count > shown {
@@ -640,7 +640,7 @@ extension ProjectState {
     /// clip edit already begun).
     func pasteMIDIClipboard(lanes: [AudioTrack], baseIndex: Int) {
         guard !lanes.isEmpty else { return }
-        let pasteTick = MIDITiming.ticks(seconds: audioEngine.currentTime, bpm: audioEngine.bpm)
+        let pasteTick = tempoMap.tick(atSeconds: audioEngine.currentTime)
         for item in midiClipboard {
             let track = lanes[min(lanes.count - 1, baseIndex + item.trackOffset)]
             guard track.kind == .instrument else { continue }

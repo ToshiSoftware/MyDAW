@@ -16,8 +16,8 @@ enum StateSerializer {
         var project: [String: Any] = [
             "name": state.openProjectName as Any,
             "path": state.currentProjectURL?.path as Any,
-            "bpm": engine.bpm,
-            "meter": engine.meter.text,
+            "bpm": engine.tempoMap.startBPM,
+            "meter": engine.tempoMap.startMeter.text,
             "sampleRate": engine.deviceSampleRate,
             "metronome": engine.metronomeEnabled,
         ]

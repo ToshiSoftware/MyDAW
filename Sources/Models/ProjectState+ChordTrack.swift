@@ -7,30 +7,23 @@ import Foundation
 extension ProjectState {
     // MARK: Units
 
-    /// Seconds in one quarter-note beat (the unit of chord positions).
-    var secondsPerQuarterBeat: Double {
-        60.0 / max(20.0, min(400.0, audioEngine.bpm))
+    /// Chord positions are quarter-note beats.
+    private func chordTick(_ beat: Double) -> Int {
+        Int(saturating: (max(0, beat) * Double(MIDITiming.ticksPerBeat)).rounded(.down))
     }
 
-    /// One beat of the meter, in quarter-note beats (the snap step).
-    var chordGridBeats: Double {
-        4.0 / Double(max(1, audioEngine.meter.beatUnit))
-    }
-
-    var chordBarBeats: Double {
-        audioEngine.meter.quarterNotesPerBar
-    }
-
-    /// Shortest chord: one beat of the meter with snap, else a sixteenth.
-    var chordMinimumLength: Double {
-        snapToGrid ? chordGridBeats : ChordTrack.minimumLengthBeats
+    /// Shortest chord at `beat`: one beat of the meter there with snap, else
+    /// a sixteenth.
+    func chordMinimumLength(atBeat beat: Double) -> Double {
+        snapToGrid
+            ? 4.0 / Double(tempoMap.meter(atTick: chordTick(beat)).beatUnit)
+            : ChordTrack.minimumLengthBeats
     }
 
     func snappedChordBeat(_ beat: Double) -> Double {
         let beat = max(0, beat)
         guard snapToGrid else { return beat }
-        let grid = chordGridBeats
-        return (beat / grid).rounded() * grid
+        return Double(tempoMap.nearestBeat(toTick: beat * Double(MIDITiming.ticksPerBeat))) / Double(MIDITiming.ticksPerBeat)
     }
 
     // MARK: Track
@@ -68,8 +61,9 @@ extension ProjectState {
     /// is no room (a chord is already there).
     func chordSlot(atBeat beat: Double) -> (start: Double, length: Double)? {
         guard let chordTrack, chordTrack.chord(atBeat: beat) == nil else { return nil }
-        let bar = chordBarBeats
-        var start = snapToGrid ? (max(0, beat) / bar).rounded(.down) * bar : max(0, beat)
+        let barHere = tempoMap.bar(atTick: chordTick(beat))
+        let bar = barHere.meter.quarterNotesPerBar
+        var start = snapToGrid ? Double(barHere.startTick) / Double(MIDITiming.ticksPerBeat) : max(0, beat)
         let gap = chordTrack.gap(around: beat)
         start = max(start, gap.start)
         let end = min(start + bar, gap.end)

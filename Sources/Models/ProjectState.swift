@@ -393,7 +393,7 @@ public final class ProjectState: ObservableObject {
     /// clip.
     public var masterExportDefaultRange: (start: Double, end: Double) {
         if punchRange.enabled {
-            return (punchRange.startBeat * currentBeatDuration, punchRange.endBeat * currentBeatDuration)
+            return (tempoMap.seconds(atBeat: punchRange.startBeat), tempoMap.seconds(atBeat: punchRange.endBeat))
         }
         return (songStartTime ?? 0.0, songEndTime ?? audioContentEndTime)
     }
@@ -401,7 +401,7 @@ public final class ProjectState: ObservableObject {
     /// Where the last clip ends, audio or MIDI (the export's default end).
     /// Takes do not count unless their S is on: only then are they in the mix.
     public var audioContentEndTime: Double {
-        let bpm = audioEngine.bpm
+        let map = tempoMap
         return max(
             tracks
                 .filter { $0.kind != .take }
@@ -410,7 +410,7 @@ public final class ProjectState: ObservableObject {
                 .max() ?? 0.0,
             tracks
                 .flatMap { $0.midiClips }
-                .map { MIDITiming.seconds(ticks: $0.endTick, bpm: bpm) }
+                .map { map.seconds(atTick: $0.endTick) }
                 .max() ?? 0.0
         )
     }
@@ -439,10 +439,9 @@ public final class ProjectState: ObservableObject {
             endBeat: punchRange.endBeat,
             enabled: enabled
         )
-        let beatDuration = 60.0 / max(20.0, min(400.0, audioEngine.bpm))
         audioEngine.setPunchRange(
-            startTime: punchRange.startBeat * beatDuration,
-            endTime: punchRange.endBeat * beatDuration,
+            startTime: tempoMap.seconds(atBeat: punchRange.startBeat),
+            endTime: tempoMap.seconds(atBeat: punchRange.endBeat),
             enabled: enabled
         )
     }
@@ -452,34 +451,33 @@ public final class ProjectState: ObservableObject {
     /// Smallest distance kept between the start and end flags, in beats.
     public static let minimumSongLengthBeats = 1.0
 
-    private var currentBeatDuration: Double {
-        60.0 / max(20.0, min(400.0, audioEngine.bpm))
-    }
+    /// The song's tempos and time signatures.
+    var tempoMap: TempoMap { audioEngine.tempoMap }
 
     public var songStartTime: Double? {
-        songRange.startBeat.map { $0 * currentBeatDuration }
+        songRange.startBeat.map { tempoMap.seconds(atBeat: $0) }
     }
 
     public var songEndTime: Double? {
-        songRange.endBeat.map { $0 * currentBeatDuration }
+        songRange.endBeat.map { tempoMap.seconds(atBeat: $0) }
     }
 
     /// Whether a start flag may go at `time` (it must stay before the end flag).
     public func canPlaceSongStart(at time: Double) -> Bool {
         guard let endBeat = songRange.endBeat else { return true }
-        return time / currentBeatDuration <= endBeat - Self.minimumSongLengthBeats
+        return tempoMap.beat(atSeconds: time) <= endBeat - Self.minimumSongLengthBeats
     }
 
     /// Whether an end flag may go at `time` (it must stay after the start flag).
     public func canPlaceSongEnd(at time: Double) -> Bool {
         let startBeat = songRange.startBeat ?? 0.0
-        return time / currentBeatDuration >= startBeat + Self.minimumSongLengthBeats
+        return tempoMap.beat(atSeconds: time) >= startBeat + Self.minimumSongLengthBeats
     }
 
     /// Places (or with nil removes) the start flag, kept before the end flag.
     public func setSongStart(time: Double?) {
         let beat = time.map { t -> Double in
-            let requested = max(0.0, t / currentBeatDuration)
+            let requested = max(0.0, tempoMap.beat(atSeconds: t))
             guard let endBeat = songRange.endBeat else { return requested }
             return max(0.0, min(requested, endBeat - Self.minimumSongLengthBeats))
         }
@@ -490,7 +488,7 @@ public final class ProjectState: ObservableObject {
     public func setSongEnd(time: Double?) {
         let beat = time.map { t -> Double in
             let lowest = (songRange.startBeat ?? 0.0) + Self.minimumSongLengthBeats
-            return max(lowest, t / currentBeatDuration)
+            return max(lowest, tempoMap.beat(atSeconds: t))
         }
         songRange = SongRangeDocument(startBeat: songRange.startBeat, endBeat: beat)
     }
@@ -501,17 +499,20 @@ public final class ProjectState: ObservableObject {
     /// (external control).
     public func toggleTransport(recordArmedTracks: Bool, onRecordingStartFailed: ((String) -> Void)? = nil) {
         recordingStartFailureHandler = onRecordingStartFailed
-        let beatDuration = currentBeatDuration
         audioEngine.setPunchRange(
-            startTime: punchRange.startBeat * beatDuration,
-            endTime: punchRange.endBeat * beatDuration,
+            startTime: tempoMap.seconds(atBeat: punchRange.startBeat),
+            endTime: tempoMap.seconds(atBeat: punchRange.endBeat),
             enabled: punchRange.enabled
         )
         audioEngine.songEndTime = songEndTime
-        // Bars of the project's meter, as on the ruler.
-        audioEngine.recordRollbackDuration = recordRollbackEnabled
-            ? Double(recordRollbackBars) * audioEngine.meter.secondsPerBar(bpm: audioEngine.bpm)
-            : 0.0
+        // Bars as on the ruler before the playhead.
+        if recordRollbackEnabled {
+            let time = audioEngine.currentTime
+            let start = tempoMap.ticks(tempoMap.ticks(atSeconds: time), movedByBars: -recordRollbackBars)
+            audioEngine.recordRollbackDuration = time - tempoMap.seconds(atTick: start)
+        } else {
+            audioEngine.recordRollbackDuration = 0.0
+        }
         audioEngine.startPlayOrRecord(
             tracks: tracks,
             fxChannels: fxChannels,
@@ -1069,22 +1070,23 @@ public final class ProjectState: ObservableObject {
         }
         if let tempo = file.tempo {
             let rounded = (tempo * 100.0).rounded() / 100.0
-            if abs(rounded - audioEngine.bpm) > 0.005, confirmAdoptMIDIFileTempo(rounded) {
+            if abs(rounded - tempoMap.startBPM) > 0.005, confirmAdoptMIDIFileTempo(rounded) {
                 audioEngine.commitBPM(rounded)
             }
         }
         // A meter MyDAW cannot select stays out, without asking.
-        if let meter = file.meter, meter.isSelectable, meter != audioEngine.meter,
+        if let meter = file.meter, meter.isSelectable, meter != tempoMap.startMeter,
            confirmAdoptMIDIFileMeter(meter) {
-            audioEngine.meter = meter
+            audioEngine.commitMeter(meter)
         }
-        let ticksPerBar = audioEngine.meter.ticksPerBar
+        let map = tempoMap
         var target = tracks.first { $0.id == trackId && $0.kind == .instrument }
         var firstTrack: AudioTrack?
         for fileTrack in file.tracks {
             guard let first = fileTrack.firstTick, let last = fileTrack.lastTick else { continue }
-            let clipStart = first / ticksPerBar * ticksPerBar
-            let clipEnd = max(clipStart + ticksPerBar, (last + ticksPerBar - 1) / ticksPerBar * ticksPerBar)
+            let firstBar = map.bar(atTick: first)
+            let clipStart = firstBar.startTick
+            let clipEnd = max(firstBar.endTick, map.barEnd(atTick: last))
             let clip = MIDIClip(
                 startTick: clipStart,
                 lengthTicks: clipEnd - clipStart,
@@ -1137,7 +1139,7 @@ public final class ProjectState: ObservableObject {
             let name = Self.midiFileName(number: index + 1, folder: folder(withID: track.folderID)?.name, track: track.name)
             files.append((
                 folderURL.appendingPathComponent(name),
-                StandardMIDIFile.data(output, format: 1, bpm: audioEngine.bpm, meter: audioEngine.meter)
+                StandardMIDIFile.data(output, format: 1, bpm: tempoMap.startBPM, meter: tempoMap.startMeter)
             ))
         }
         guard !files.isEmpty else {
@@ -1189,7 +1191,7 @@ public final class ProjectState: ObservableObject {
     private func confirmAdoptMIDIFileTempo(_ tempo: Double) -> Bool {
         let alert = NSAlert()
         alert.messageText = String(localized: "Use the MIDI file's tempo?")
-        alert.informativeText = String(localized: "The file is at \(Self.tempoText(tempo)) BPM; the project is at \(Self.tempoText(audioEngine.bpm)) BPM.")
+        alert.informativeText = String(localized: "The file is at \(Self.tempoText(tempo)) BPM; the project is at \(Self.tempoText(tempoMap.startBPM)) BPM.")
         alert.addButton(withTitle: String(localized: "Use File Tempo"))
         alert.addButton(withTitle: String(localized: "Keep Project Tempo"))
         return alert.runModal() == .alertFirstButtonReturn
@@ -1198,7 +1200,7 @@ public final class ProjectState: ObservableObject {
     private func confirmAdoptMIDIFileMeter(_ meter: MusicalMeter) -> Bool {
         let alert = NSAlert()
         alert.messageText = String(localized: "Use the MIDI file's time signature?")
-        alert.informativeText = String(localized: "The file is in \(meter.text); the project is in \(audioEngine.meter.text).")
+        alert.informativeText = String(localized: "The file is in \(meter.text); the project is in \(tempoMap.startMeter.text).")
         alert.addButton(withTitle: String(localized: "Use File Time Signature"))
         alert.addButton(withTitle: String(localized: "Keep Project Time Signature"))
         return alert.runModal() == .alertFirstButtonReturn
@@ -1927,8 +1929,8 @@ public final class ProjectState: ObservableObject {
             currentTime: audioEngine.currentTime,
             timelineScrollTime: timelineScrollTime,
             showsBeats: showsBeats,
-            bpm: audioEngine.bpm,
-            meter: audioEngine.meter,
+            bpm: tempoMap.startBPM,
+            meter: tempoMap.startMeter,
             metronomeEnabled: audioEngine.metronomeEnabled,
             metronomeTimingOffsetMs: audioEngine.metronomeTimingOffsetMs,
             metronomeVolume: audioEngine.metronomeVolume,
@@ -2630,10 +2632,10 @@ public final class ProjectState: ObservableObject {
                 $0 == "." ? projectFolderURL : resolveClipURL($0, relativeTo: projectFolderURL)
             }
             audioEngine.setSavedPluginStates(document.pluginStates)
-            let beatDuration = 60.0 / max(20.0, min(400.0, document.bpm))
+            let map = TempoMap(bpm: document.bpm, meter: document.meter)
             audioEngine.setPunchRange(
-                startTime: punchRange.startBeat * beatDuration,
-                endTime: punchRange.endBeat * beatDuration,
+                startTime: map.seconds(atBeat: punchRange.startBeat),
+                endTime: map.seconds(atBeat: punchRange.endBeat),
                 enabled: punchRange.enabled
             )
 
@@ -2645,8 +2647,7 @@ public final class ProjectState: ObservableObject {
             isRestoringScrollPosition = true
             timelineScrollTime = max(0.0, document.timelineScrollTime)
             scrollRestoreRevision += 1
-            audioEngine.bpm = max(20.0, min(400.0, document.bpm))
-            audioEngine.meter = document.meter
+            audioEngine.tempoMap = map
             audioEngine.metronomeEnabled = document.metronomeEnabled
             audioEngine.metronomeTimingOffsetMs = document.metronomeTimingOffsetMs
             audioEngine.metronomeVolume = document.metronomeVolume
@@ -3287,9 +3288,8 @@ public final class ProjectState: ObservableObject {
     public func snappedTimelineTime(_ time: Double) -> Double {
         let clampedTime = max(0.0, time)
         guard snapToGrid else { return clampedTime }
-        let beatDuration = audioEngine.meter.secondsPerBeat(bpm: audioEngine.bpm)
-        guard beatDuration.isFinite, beatDuration > 0.0 else { return clampedTime }
-        return max(0.0, (clampedTime / beatDuration).rounded() * beatDuration)
+        let map = tempoMap
+        return map.seconds(atTick: map.nearestBeat(toTick: map.ticks(atSeconds: clampedTime)))
     }
 }
 

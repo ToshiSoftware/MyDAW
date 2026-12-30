@@ -14,8 +14,7 @@ struct ChordTrackLane: View {
     let laneWidth: CGFloat
     /// Values the drawing depends on, passed so the lane redraws with them.
     let pixelsPerSecond: CGFloat
-    let bpm: Double
-    let meter: MusicalMeter
+    let tempoMap: TempoMap
     let snapToGrid: Bool
 
     var body: some View {
@@ -52,8 +51,7 @@ struct ChordTrackLane: View {
                     projectState: projectState,
                     scrollOffset: scroll.trackOffset ?? CGFloat(scroll.time) * pixelsPerSecond,
                     pixelsPerSecond: pixelsPerSecond,
-                    bpm: bpm,
-                    meter: meter,
+                    tempoMap: tempoMap,
                     snapToGrid: snapToGrid
                 )
                 .frame(width: laneWidth, height: height)
@@ -90,8 +88,7 @@ struct ChordLaneCanvasView: NSViewRepresentable {
     let projectState: ProjectState
     let scrollOffset: CGFloat
     let pixelsPerSecond: CGFloat
-    let bpm: Double
-    let meter: MusicalMeter
+    let tempoMap: TempoMap
     let snapToGrid: Bool
 
     func makeNSView(context: Context) -> ChordLaneCanvas {
@@ -106,8 +103,7 @@ struct ChordLaneCanvasView: NSViewRepresentable {
         view.chordTrack = chordTrack
         view.scrollOffset = scrollOffset
         view.pixelsPerSecond = pixelsPerSecond
-        view.secondsPerQuarter = 60.0 / max(20.0, min(400.0, bpm))
-        view.barBeats = meter.quarterNotesPerBar
+        view.tempoMap = tempoMap
         view.chordsChanged()
     }
 }
@@ -123,8 +119,7 @@ final class ChordLaneCanvas: NSView, NSTextFieldDelegate {
     weak var chordTrack: ChordTrack?
     var scrollOffset: CGFloat = 0
     var pixelsPerSecond: CGFloat = 80
-    var secondsPerQuarter: Double = 0.5
-    var barBeats: Double = 4
+    var tempoMap = TempoMap()
 
     private enum DragMode { case move, resizeStart, resizeEnd }
     private struct Drag {
@@ -183,11 +178,11 @@ final class ChordLaneCanvas: NSView, NSTextFieldDelegate {
     // MARK: Geometry
 
     private func x(ofBeat beat: Double) -> CGFloat {
-        CGFloat(beat * secondsPerQuarter) * pixelsPerSecond - scrollOffset
+        CGFloat(tempoMap.seconds(atBeat: beat)) * pixelsPerSecond - scrollOffset
     }
 
     private func beat(atX x: CGFloat) -> Double {
-        Double((x + scrollOffset) / pixelsPerSecond) / secondsPerQuarter
+        tempoMap.beat(atSeconds: Double((x + scrollOffset) / pixelsPerSecond))
     }
 
     private func rect(of chord: ChordEvent) -> NSRect {
@@ -215,15 +210,14 @@ final class ChordLaneCanvas: NSView, NSTextFieldDelegate {
         bounds.fill()
 
         // Bar lines.
-        let barSeconds = barBeats * secondsPerQuarter
-        if barSeconds > 0, pixelsPerSecond > 0 {
+        if pixelsPerSecond > 0 {
             NSColor.white.withAlphaComponent(0.08).setFill()
-            var bar = (Double(scrollOffset / pixelsPerSecond) / barSeconds).rounded(.down)
+            var bar = tempoMap.bar(atTick: tempoMap.tick(atSeconds: Double(scrollOffset / pixelsPerSecond)))
             while true {
-                let lineX = CGFloat(bar * barSeconds) * pixelsPerSecond - scrollOffset
+                let lineX = CGFloat(tempoMap.seconds(atTick: bar.startTick)) * pixelsPerSecond - scrollOffset
                 if lineX > bounds.maxX { break }
                 if lineX >= 0 { NSRect(x: lineX, y: 0, width: 1, height: bounds.height).fill() }
-                bar += 1
+                bar = tempoMap.bar(bar.index + 1)
             }
         }
 
@@ -307,7 +301,6 @@ final class ChordLaneCanvas: NSView, NSTextFieldDelegate {
     override func mouseDragged(with event: NSEvent) {
         guard var drag, let projectState, let chordTrack else { return }
         let point = convert(event.locationInWindow, from: nil)
-        let delta = Double((point.x - drag.startX) / pixelsPerSecond) / secondsPerQuarter
         guard drag.changed || abs(point.x - drag.startX) >= 2 else { return }
         if !drag.changed {
             drag.changed = true
@@ -316,21 +309,23 @@ final class ChordLaneCanvas: NSView, NSTextFieldDelegate {
         self.drag = drag
 
         let original = drag.original
+        // The dragged edge follows the pointer, whatever the tempo there.
+        let moved = point.x - drag.startX
         let gap = chordTrack.gap(around: original.startBeat + original.lengthBeats / 2, excluding: original.id)
-        let minimum = min(projectState.chordMinimumLength, original.lengthBeats)
+        let minimum = min(projectState.chordMinimumLength(atBeat: original.startBeat), original.lengthBeats)
         var chord = original
         switch drag.mode {
         case .move:
-            var start = projectState.snappedChordBeat(original.startBeat + delta)
+            var start = projectState.snappedChordBeat(beat(atX: x(ofBeat: original.startBeat) + moved))
             start = min(max(start, gap.start), gap.end - original.lengthBeats)
             chord.startBeat = max(0, start)
         case .resizeStart:
-            var start = projectState.snappedChordBeat(original.startBeat + delta)
+            var start = projectState.snappedChordBeat(beat(atX: x(ofBeat: original.startBeat) + moved))
             start = min(max(start, gap.start), original.endBeat - minimum)
             chord.startBeat = max(0, start)
             chord.lengthBeats = original.endBeat - chord.startBeat
         case .resizeEnd:
-            var end = projectState.snappedChordBeat(original.endBeat + delta)
+            var end = projectState.snappedChordBeat(beat(atX: x(ofBeat: original.endBeat) + moved))
             end = max(min(end, gap.end), original.startBeat + minimum)
             chord.lengthBeats = end - original.startBeat
         }

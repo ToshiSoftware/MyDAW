@@ -429,18 +429,18 @@ public final class PianoRollController: ObservableObject {
     /// notes where they are.
     private func fit(_ clip: MIDIClip, toHold notes: [MIDINote]) {
         guard !notes.isEmpty else { return }
-        let ticksPerBar = (project?.audioEngine.meter ?? .common).ticksPerBar
+        let map = project?.tempoMap ?? TempoMap()
         let first = notes.map { clip.timelineTick(ofContentTick: $0.startTick) }.min() ?? clip.startTick
         let last = notes.map { clip.timelineTick(ofContentTick: $0.endTick) }.max() ?? clip.endTick
         if first < clip.startTick {
-            let start = max(0, first / ticksPerBar * ticksPerBar)
+            let start = map.barStart(atTick: first)
             let delta = clip.startTick - start
             clip.startTick = start
             clip.contentOffsetTicks -= delta
             clip.lengthTicks += delta
         }
         if last > clip.endTick {
-            clip.lengthTicks = (last + ticksPerBar - 1) / ticksPerBar * ticksPerBar - clip.startTick
+            clip.lengthTicks = map.barEnd(atTick: last) - clip.startTick
         }
     }
 
@@ -544,7 +544,7 @@ public final class PianoRollController: ObservableObject {
         let sources = validSelection(in: clip).map { clip.notes[$0] }
         guard let first = sources.map({ clip.timelineTick(ofContentTick: $0.startTick) }).min(),
               let last = sources.map({ clip.timelineTick(ofContentTick: $0.endTick) }).max() else { return }
-        let meter = project.audioEngine.meter
+        let meter = project.tempoMap.meter(atTick: first)
         // A played note may start or end a little past its line.
         let slack = 60
         let span = last - first - slack
@@ -805,7 +805,7 @@ public final class PianoRollController: ObservableObject {
     /// Pastes at the playhead (on the grid); the pasted notes are selected.
     public func paste() {
         guard let clip, let project, !clipboard.isEmpty else { return }
-        let origin = snappedDown(MIDITiming.ticks(seconds: project.audioEngine.currentTime, bpm: project.audioEngine.bpm))
+        let origin = snappedDown(project.tempoMap.tick(atSeconds: project.audioEngine.currentTime))
         beginEdit()
         var added: Set<Int> = []
         for note in clipboard {

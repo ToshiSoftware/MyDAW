@@ -234,7 +234,7 @@ enum MIDICommands {
         }
         let countChanged = notes.count != clip.notes.count
         clip.notes = notes
-        fit(clip, toHold: touched, meter: state.audioEngine.meter)
+        fit(clip, toHold: touched, tempoMap: state.tempoMap)
         state.endClipEdit()
         state.audioEngine.syncAfterClipEdit(state.tracks, fxChannels: state.fxChannels)
         if state.pianoRoll.clipID == clip.id {
@@ -244,20 +244,19 @@ enum MIDICommands {
     }
 
     /// As the piano roll: widens the clip to whole bars around `notes`.
-    static func fit(_ clip: MIDIClip, toHold notes: [MIDINote], meter: MusicalMeter) {
+    static func fit(_ clip: MIDIClip, toHold notes: [MIDINote], tempoMap map: TempoMap) {
         guard !notes.isEmpty else { return }
-        let ticksPerBar = meter.ticksPerBar
         let first = notes.map { clip.timelineTick(ofContentTick: $0.startTick) }.min() ?? clip.startTick
         let last = notes.map { clip.timelineTick(ofContentTick: $0.endTick) }.max() ?? clip.endTick
         if first < clip.startTick {
-            let start = max(0, first / ticksPerBar * ticksPerBar)
+            let start = map.barStart(atTick: first)
             let delta = clip.startTick - start
             clip.startTick = start
             clip.contentOffsetTicks -= delta
             clip.lengthTicks += delta
         }
         if last > clip.endTick {
-            clip.lengthTicks = (last + ticksPerBar - 1) / ticksPerBar * ticksPerBar - clip.startTick
+            clip.lengthTicks = map.barEnd(atTick: last) - clip.startTick
         }
     }
 
@@ -342,11 +341,11 @@ enum MIDICommands {
                 try notRecording(state)
                 let track = try instrumentTrack(params.raw("track")!, in: state, field: "track")
                 guard let start = try tick(params, "at", in: state) else { throw ControlError.missing("at") }
-                let ticksPerBar = state.audioEngine.meter.ticksPerBar
-                var lengthTicks = ticksPerBar
+                var lengthTicks = state.tempoMap.meter(atTick: start).ticksPerBar
                 if let bars = try params.int("bars") {
                     guard bars >= 1, bars <= 10_000 else { throw ControlError.invalid("bars", "from 1") }
-                    lengthTicks = bars * ticksPerBar
+                    // The same place that many bars on.
+                    lengthTicks = Int(state.tempoMap.ticks(Double(start), movedByBars: bars)) - start
                 } else if let value = params.raw("length") {
                     lengthTicks = max(ProjectState.minimumMIDIClipTicks, try length(value, field: "length"))
                 }
@@ -360,7 +359,7 @@ enum MIDICommands {
                 if !specs.isEmpty {
                     let notes = specs.map { makeNote($0, in: clip) }
                     clip.notes = notes
-                    fit(clip, toHold: notes, meter: state.audioEngine.meter)
+                    fit(clip, toHold: notes, tempoMap: state.tempoMap)
                 }
                 state.endClipEdit()
                 state.audioEngine.syncAfterClipEdit(state.tracks, fxChannels: state.fxChannels)
@@ -537,13 +536,14 @@ enum MIDICommands {
                     state.audioEngine.commitBPM((tempo * 100).rounded() / 100)
                 }
                 if try params.bool("use_meter") == true, let meter = file.meter, meter.isSelectable {
-                    state.audioEngine.meter = meter
+                    state.audioEngine.commitMeter(meter)
                 }
-                let ticksPerBar = state.audioEngine.meter.ticksPerBar
+                let map = state.tempoMap
                 let first = parts.compactMap(\.firstTick).min() ?? 0
                 let last = parts.compactMap(\.lastTick).max() ?? first
-                let fileStart = first / ticksPerBar * ticksPerBar
-                let fileEnd = max(fileStart + ticksPerBar, (last + ticksPerBar - 1) / ticksPerBar * ticksPerBar)
+                let firstBar = map.bar(atTick: first)
+                let fileStart = firstBar.startTick
+                let fileEnd = max(firstBar.endTick, map.barEnd(atTick: last))
                 let clipStart = at ?? fileStart
                 let notes = parts.flatMap(\.notes).map { note -> MIDINote in
                     var note = note
@@ -559,7 +559,7 @@ enum MIDICommands {
                 ClipCommands.edit(state) { track.restoreMIDIClip(clip) }
                 var result = clipJSON(clip, on: track, in: state)
                 result["parts"] = partList
-                result["bpm"] = state.audioEngine.bpm
+                result["bpm"] = state.tempoMap.startBPM
                 if let tempo = file.tempo { result["fileTempo"] = tempo }
                 if let meter = file.meter { result["fileMeter"] = meter.text }
                 return result
@@ -609,9 +609,8 @@ enum MIDICommands {
                     if let existing = track.midiClips.last(where: { firstStart >= $0.startTick && firstStart < $0.endTick }) {
                         target = (track, existing)
                     } else {
-                        let ticksPerBar = state.audioEngine.meter.ticksPerBar
-                        let start = firstStart / ticksPerBar * ticksPerBar
-                        let clip = MIDIClip(startTick: start, lengthTicks: ticksPerBar)
+                        let bar = state.tempoMap.bar(atTick: firstStart)
+                        let clip = MIDIClip(startTick: bar.startTick, lengthTicks: bar.meter.ticksPerBar)
                         state.beginClipEdit()
                         track.restoreMIDIClip(clip)
                         target = (track, clip)

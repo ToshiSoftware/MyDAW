@@ -11,19 +11,16 @@ import SwiftUI
 /// `{"tick": t}`.
 @MainActor
 enum ControlUnits {
-    static func meter(_ state: ProjectState) -> MusicalMeter { state.audioEngine.meter }
-    static func bpm(_ state: ProjectState) -> Double { max(20.0, min(400.0, state.audioEngine.bpm)) }
-
     static func seconds(ticks: Double, in state: ProjectState) -> Double {
-        ticks / Double(MIDITiming.ticksPerBeat) * 60.0 / bpm(state)
+        state.tempoMap.seconds(atTick: ticks)
     }
 
     static func ticks(seconds: Double, in state: ProjectState) -> Double {
-        seconds * bpm(state) / 60.0 * Double(MIDITiming.ticksPerBeat)
+        state.tempoMap.ticks(atSeconds: seconds)
     }
 
     /// Past what `seconds(from:)` accepts in any meter and tempo.
-    private static let maximumBar = 1_000_000_000
+    private static let maximumBar = 10_000_000
 
     /// Ticks from the start for a `bar:beat:tick` string.
     static func ticks(bbt text: String, in state: ProjectState, field: String) throws -> Double {
@@ -33,7 +30,8 @@ enum ControlUnits {
               let bar = Int(parts[0]), bar >= 1, bar <= maximumBar else {
             throw ControlError.invalid(field, "a position like \"5:1:0\" (bar:beat:tick, bar and beat from 1)")
         }
-        let meter = meter(state)
+        let barHere = state.tempoMap.bar(bar - 1)
+        let meter = barHere.meter
         let beat = parts.count > 1 ? Int(parts[1]) : 1
         let tick = parts.count > 2 ? Double(parts[2]) : 0
         guard let beat, beat >= 1, beat <= meter.beatsPerBar,
@@ -43,7 +41,7 @@ enum ControlUnits {
                 "a position like \"5:1:0\": beat 1–\(meter.beatsPerBar) in \(meter.text), tick 0–\(meter.ticksPerBeat - 1)"
             )
         }
-        return Double((bar - 1) * meter.ticksPerBar + (beat - 1) * meter.ticksPerBeat) + tick
+        return Double(barHere.startTick + (beat - 1) * meter.ticksPerBeat) + tick
     }
 
     /// A position in seconds from any of the accepted forms.
@@ -88,8 +86,7 @@ enum ControlUnits {
     }
 
     static func bbtText(ticks: Double, in state: ProjectState) -> String {
-        let meter = meter(state)
-        let position = meter.position(ofTick: Int(saturating: ticks.rounded(.down)))
+        let position = state.tempoMap.position(ofTick: Int(saturating: ticks.rounded(.down)))
         return "\(position.bar + 1):\(position.beat + 1):\(position.tick)"
     }
 

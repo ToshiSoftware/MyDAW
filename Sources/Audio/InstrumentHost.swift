@@ -47,10 +47,10 @@ struct MIDIPlaybackPlan: Sendable {
     /// its clip's end; at one frame note-offs go first and note-ons last, so
     /// a repeated note is released before it sounds again.
     @MainActor
-    static func make(for track: AudioTrack, bpm: Double, sampleRate: Double) -> MIDIPlaybackPlan {
+    static func make(for track: AudioTrack, tempoMap: TempoMap, sampleRate: Double) -> MIDIPlaybackPlan {
         var items: [(frame: Int64, order: Int, message: UInt32)] = []
         let frame = { (tick: Int) -> Int64 in
-            Int64(saturating: (MIDITiming.seconds(ticks: tick, bpm: bpm) * sampleRate).rounded())
+            Int64(saturating: (tempoMap.seconds(atTick: tick) * sampleRate).rounded())
         }
         for clip in track.midiClips where !clip.isMuted {
             let contentEnd = clip.contentOffsetTicks + clip.lengthTicks
@@ -654,26 +654,26 @@ public enum MIDIRecordMode: String, CaseIterable, Sendable {
 struct MIDIRecordingTake {
     let track: AudioTrack
     let clip: MIDIClip
-    let ticksPerBar: Int
+    let tempoMap: TempoMap
     /// Held notes: index in the clip's notes by channel << 7 | pitch.
     private var held: [Int: Int] = [:]
 
-    init(track: AudioTrack, clip: MIDIClip, ticksPerBar: Int) {
+    init(track: AudioTrack, clip: MIDIClip, tempoMap: TempoMap) {
         self.track = track
         self.clip = clip
-        self.ticksPerBar = ticksPerBar
+        self.tempoMap = tempoMap
     }
 
     /// Adds a keyboard message played at timeline `seconds`. Notes start and
     /// other messages count only inside `range`; a held note's release is
     /// always taken.
-    mutating func receive(_ message: UInt32, at seconds: Double, range: Range<Double>, bpm: Double) {
+    mutating func receive(_ message: UInt32, at seconds: Double, range: Range<Double>) {
         let status = UInt8(message & 0xFF)
         let data1 = UInt8(message >> 8 & 0x7F)
         let data2 = UInt8(message >> 16 & 0x7F)
         let kind = status & 0xF0
         let key = Int(status & 0x0F) << 7 | Int(data1)
-        let tick = MIDITiming.ticks(seconds: max(0.0, seconds), bpm: bpm) - clip.startTick
+        let tick = tempoMap.tick(atSeconds: max(0.0, seconds)) - clip.startTick
         if kind == 0x90 && data2 > 0 {
             guard range.contains(seconds) else { return }
             if held[key] != nil {
@@ -694,8 +694,8 @@ struct MIDIRecordingTake {
     }
 
     /// Draws held notes up to `seconds` and keeps the clip a bar past them.
-    mutating func grow(to seconds: Double, bpm: Double) {
-        let tick = MIDITiming.ticks(seconds: max(0.0, seconds), bpm: bpm) - clip.startTick
+    mutating func grow(to seconds: Double) {
+        let tick = tempoMap.tick(atSeconds: max(0.0, seconds)) - clip.startTick
         if !held.isEmpty {
             var notes = clip.notes
             for index in held.values where notes.indices.contains(index) {
@@ -703,14 +703,19 @@ struct MIDIRecordingTake {
             }
             clip.notes = notes
         }
-        let length = max(ticksPerBar, (tick + ticksPerBar) / ticksPerBar * ticksPerBar)
+        let length = length(toHold: tick)
         if length > clip.lengthTicks {
             clip.lengthTicks = length
         }
     }
 
-    mutating func closeHeldNotes(at seconds: Double, bpm: Double) {
-        let tick = MIDITiming.ticks(seconds: max(0.0, seconds), bpm: bpm) - clip.startTick
+    /// The clip's length up to the bar line after `tick` (from its start).
+    func length(toHold tick: Int) -> Int {
+        tempoMap.bar(atTick: clip.startTick + max(0, tick)).endTick - clip.startTick
+    }
+
+    mutating func closeHeldNotes(at seconds: Double) {
+        let tick = tempoMap.tick(atSeconds: max(0.0, seconds)) - clip.startTick
         for key in Array(held.keys) {
             release(key, at: tick)
         }

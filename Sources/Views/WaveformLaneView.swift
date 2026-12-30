@@ -274,11 +274,11 @@ public struct WaveformLaneView: View {
 
     /// The topmost MIDI clip drawn at `x`.
     private func midiClip(atX x: CGFloat) -> MIDIClip? {
-        let pixelsPerTick = CGFloat(MIDITiming.seconds(ticks: 1_000_000, bpm: projectState.audioEngine.bpm) / 1_000_000)
-            * projectState.pixelsPerSecond
+        let map = projectState.tempoMap
+        let pps = projectState.pixelsPerSecond
         return track.midiClips.last { clip in
-            let start = CGFloat(clip.startTick) * pixelsPerTick
-            return x >= start && x <= start + max(4.0, CGFloat(clip.lengthTicks) * pixelsPerTick)
+            let start = CGFloat(map.seconds(atTick: clip.startTick)) * pps
+            return x >= start && x <= max(start + 4.0, CGFloat(map.seconds(atTick: clip.endTick)) * pps)
         }
     }
 
@@ -613,16 +613,15 @@ private struct MIDIClipView: View {
 
     private static let edgeWidth: CGFloat = 6
 
-    private var pixelsPerTick: CGFloat {
-        CGFloat(MIDITiming.seconds(ticks: 1_000_000, bpm: projectState.audioEngine.bpm) / 1_000_000)
-            * timelineGeometry.pixelsPerSecond
+    private func x(ofTick tick: Int) -> CGFloat {
+        CGFloat(projectState.tempoMap.seconds(atTick: tick)) * timelineGeometry.pixelsPerSecond
     }
 
     private var isSelected: Bool { track.selectedMIDIClipIDs.contains(clip.id) }
     private var canEdit: Bool { !projectState.audioEngine.isRecording }
 
     var body: some View {
-        let width = max(2, CGFloat(clip.lengthTicks) * pixelsPerTick)
+        let width = max(2, x(ofTick: clip.endTick) - x(ofTick: clip.startTick))
         MIDIClipPreview(clip: clip, color: track.color, isSelected: isSelected)
             .frame(width: width, height: height)
             .overlay(alignment: .topLeading) {
@@ -637,7 +636,7 @@ private struct MIDIClipView: View {
             // mouse-up, and a single tap next to a double tap also for the
             // double-click interval.
             .onPress(clickTolerance: 3, down: pressDown, up: pressUp)
-            .offset(x: CGFloat(clip.startTick) * pixelsPerTick, y: 2)
+            .offset(x: x(ofTick: clip.startTick), y: 2)
             // While dragged to another track the arranger draws it above
             // every lane (see ArrangerView.midiClipDragPreviews).
             .opacity(projectState.midiDragVerticalOffset != 0 && isSelected ? 0 : 1)
@@ -691,7 +690,7 @@ private struct MIDIClipView: View {
                     dragStartTick = clip.startTick
                 }
                 let startTick = dragStartTick ?? clip.startTick
-                let startSeconds = MIDITiming.seconds(ticks: startTick, bpm: projectState.audioEngine.bpm)
+                let startSeconds = projectState.tempoMap.seconds(atTick: startTick)
                 let rawSeconds = startSeconds + Double(value.translation.width / projectState.pixelsPerSecond)
                 // Shift keeps the time, as for audio clips.
                 let isTimeKept = NSEvent.modifierFlags.contains(.shift)
@@ -739,8 +738,7 @@ private struct MIDIClipView: View {
                             projectState.beginClipEdit()
                             trimStartTick = isStart ? clip.startTick : clip.endTick
                         }
-                        let bpm = projectState.audioEngine.bpm
-                        let edgeSeconds = MIDITiming.seconds(ticks: trimStartTick ?? 0, bpm: bpm)
+                        let edgeSeconds = projectState.tempoMap.seconds(atTick: trimStartTick ?? 0)
                         let tick = projectState.snappedTick(
                             seconds: edgeSeconds + Double(value.translation.width / projectState.pixelsPerSecond)
                         )

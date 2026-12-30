@@ -344,12 +344,12 @@ extension ProjectState {
         guard !audioEngine.isRecording else { return }
         let audio = selectedAudioClips
         let midi = selectedMIDIClips
-        let bpm = audioEngine.bpm
-        let starts = audio.map(\.clip.startTime) + midi.map { MIDITiming.seconds(ticks: $0.clip.startTick, bpm: bpm) }
+        let map = tempoMap
+        let starts = audio.map(\.clip.startTime) + midi.map { map.seconds(atTick: $0.clip.startTick) }
         guard let blockStart = starts.min() else { return }
         let offset = audioEngine.currentTime - blockStart
-        let tickOffset = MIDITiming.ticks(seconds: audioEngine.currentTime, bpm: bpm)
-            - MIDITiming.ticks(seconds: blockStart, bpm: bpm)
+        let tickOffset = map.tick(atSeconds: audioEngine.currentTime)
+            - map.tick(atSeconds: blockStart)
         beginClipEdit()
         clearSelection()
         for (track, clip) in audio {
@@ -425,7 +425,7 @@ extension ProjectState {
                 clipboard = []
                 let midi = selectedMIDIClips
                 copyAutomationPointsWithClips(
-                    origin: midi.map { MIDITiming.seconds(ticks: $0.clip.startTick, bpm: audioEngine.bpm) }.min() ?? 0,
+                    origin: midi.map { tempoMap.seconds(atTick: $0.clip.startTick) }.min() ?? 0,
                     topIndex: lanes.firstIndex { lane in midi.contains { $0.track === lane } } ?? 0)
             }
             return

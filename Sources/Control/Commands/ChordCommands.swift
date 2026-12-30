@@ -84,7 +84,7 @@ enum ChordCommands {
                     }
                     let lengthBeats = try params.raw("length").map {
                         Double(try MIDICommands.length($0, field: field + "length")) / Double(MIDITiming.ticksPerBeat)
-                    } ?? state.chordBarBeats
+                    } ?? state.tempoMap.meter(atTick: Int(saturating: start * Double(MIDITiming.ticksPerBeat))).quarterNotesPerBar
                     guard lengthBeats > 0 else { throw ControlError.invalid(field + "length", "longer than 0") }
                     return (start, lengthBeats, name)
                 }

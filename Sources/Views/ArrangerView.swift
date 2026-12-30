@@ -39,7 +39,7 @@ public struct ArrangerView: View {
     /// The song's length: its clips and end flag, at least a minute. Moving
     /// the playhead (clicking the ruler, playing on) does not lengthen it.
     private func songLength() -> Double {
-        let bpm = projectState.audioEngine.bpm
+        let map = projectState.tempoMap
         let clipEndTime = max(
             projectState.tracks
                 .flatMap { $0.clips }
@@ -47,7 +47,7 @@ public struct ArrangerView: View {
                 .max() ?? 0.0,
             projectState.tracks
                 .flatMap { $0.midiClips }
-                .map { MIDITiming.seconds(ticks: $0.endTick, bpm: bpm) }
+                .map { map.seconds(atTick: $0.endTick) }
                 .max() ?? 0.0
         )
         return max(60.0, clipEndTime + 5.0, (projectState.songEndTime ?? 0.0) + 5.0)
@@ -294,19 +294,20 @@ public struct ArrangerView: View {
     /// The selected MIDI clips being dragged to another track, each drawn
     /// from its own track moved by the pointer's vertical travel.
     private func midiClipDragPreviews(verticalOffset: CGFloat) -> some View {
-        let pixelsPerTick = CGFloat(MIDITiming.seconds(ticks: 1_000_000, bpm: audioEngine.bpm) / 1_000_000)
-            * projectState.pixelsPerSecond
+        let map = projectState.tempoMap
+        let pps = projectState.pixelsPerSecond
         let items = projectState.visibleTracks.flatMap { track in
             track.midiClips.filter { track.selectedMIDIClipIDs.contains($0.id) }.map { (clip: $0, track: track) }
         }
         return ZStack(alignment: .topLeading) {
             ForEach(items, id: \.clip.id) { item in
-                let width = max(4.0, CGFloat(item.clip.lengthTicks) * pixelsPerTick)
+                let x = CGFloat(map.seconds(atTick: item.clip.startTick)) * pps
+                let width = max(4.0, CGFloat(map.seconds(atTick: item.clip.endTick)) * pps - x)
                 let height = max(20.0, rowHeight(item.track) - 4.0)
                 MIDIClipDragImage(clip: item.clip, color: item.track.color)
                     .frame(width: width, height: height)
                     .position(
-                        x: CGFloat(item.clip.startTick) * pixelsPerTick + width / 2.0,
+                        x: x + width / 2.0,
                         y: projectState.trackTopY(for: item.track.id) + 2.0 + verticalOffset + height / 2.0
                     )
             }
@@ -782,8 +783,7 @@ public struct ArrangerView: View {
                         timelineWidth: timelineWidth,
                         laneWidth: max(0, viewport.size.width - ArrangerLayout.headerColumnWidth),
                         pixelsPerSecond: projectState.pixelsPerSecond,
-                        bpm: audioEngine.bpm,
-                        meter: audioEngine.meter,
+                        tempoMap: audioEngine.tempoMap,
                         snapToGrid: projectState.snapToGrid
                     )
                 }
@@ -1191,24 +1191,22 @@ private struct RulerTicks: View {
             border.addLine(to: CGPoint(x: size.width, y: size.height))
             context.stroke(border, with: .color(Color.white.opacity(0.1)), lineWidth: 1)
 
-            let meter = audioEngine.meter
-            let beatsPerBar = meter.beatsPerBar
-            let beatDuration = meter.secondsPerBeat(bpm: audioEngine.bpm)
-            let interval = projectState.showsBeats ? beatDuration : (pps > 120 ? 1.0 : (pps > 40 ? 5.0 : 10.0))
+            let map = audioEngine.tempoMap
+            let interval = pps > 120 ? 1.0 : (pps > 40 ? 5.0 : 10.0)
 
             var time: Double = 0.0
-            var markerIndex = 0
+            var beat = map.beat(atOrAfterTick: 0)
             var barLabelMaxX: CGFloat = -.greatestFiniteMagnitude
             while (time * Double(pps)) < size.width {
                 let x = CGFloat(time * Double(pps))
-                let isBarStart = projectState.showsBeats && markerIndex % beatsPerBar == 0
+                let isBarStart = projectState.showsBeats && beat.isBarStart
 
                 if isBarStart {
-                    let barWidth = CGFloat(beatDuration * Double(beatsPerBar) * Double(pps))
+                    let barWidth = CGFloat(map.seconds(atTick: beat.tick + beat.meter.ticksPerBar)) * pps - x
                     let barRect = CGRect(x: x, y: 0, width: barWidth, height: size.height)
                     context.fill(
                         Path(barRect),
-                        with: .color(Color.orange.opacity((markerIndex / beatsPerBar) % 2 == 0 ? 0.055 : 0.025))
+                        with: .color(Color.orange.opacity(beat.bar % 2 == 0 ? 0.055 : 0.025))
                     )
                 }
 
@@ -1225,9 +1223,7 @@ private struct RulerTicks: View {
                 // Time label: mm:ss
                 let timeStr: String
                 if projectState.showsBeats {
-                    let bar = markerIndex / beatsPerBar + 1
-                    let beat = markerIndex % beatsPerBar + 1
-                    timeStr = isBarStart ? "\(bar)" : "\(beat)"
+                    timeStr = isBarStart ? "\(beat.bar + 1)" : "\(beat.beat + 1)"
                 } else {
                     let minutes = Int(time) / 60
                     let seconds = Int(time) % 60
@@ -1252,8 +1248,12 @@ private struct RulerTicks: View {
                     barLabelMaxX = center.x + resolved.measure(in: size).width / 2
                 }
 
-                time += interval
-                markerIndex += 1
+                if projectState.showsBeats {
+                    beat = map.beat(after: beat)
+                    time = map.seconds(atTick: beat.tick)
+                } else {
+                    time += interval
+                }
             }
             }
     }
@@ -1365,10 +1365,11 @@ private struct PunchRangeOverlay: View {
     @State private var dragStartTime: Double?
 
     var body: some View {
-        let beatDuration = 60.0 / max(20.0, min(400.0, audioEngine.bpm))
+        let startTime = audioEngine.tempoMap.seconds(atBeat: projectState.punchRange.startBeat)
+        let endTime = audioEngine.tempoMap.seconds(atBeat: projectState.punchRange.endBeat)
         let pixelsPerSecond = max(0.001, projectState.pixelsPerSecond)
-        let startX = CGFloat(projectState.punchRange.startBeat * beatDuration) * pixelsPerSecond
-        let endX = CGFloat(projectState.punchRange.endBeat * beatDuration) * pixelsPerSecond
+        let startX = CGFloat(startTime) * pixelsPerSecond
+        let endX = CGFloat(endTime) * pixelsPerSecond
 
         ZStack(alignment: .topLeading) {
             // From the Record button until stop: blinks while standing by,
@@ -1391,17 +1392,15 @@ private struct PunchRangeOverlay: View {
 
             punchHandle(
                 x: startX,
-                initialTime: projectState.punchRange.startBeat * beatDuration,
+                initialTime: startTime,
                 pixelsPerSecond: pixelsPerSecond,
-                isStartHandle: true,
-                beatDuration: beatDuration
+                isStartHandle: true
             )
             punchHandle(
                 x: endX,
-                initialTime: projectState.punchRange.endBeat * beatDuration,
+                initialTime: endTime,
                 pixelsPerSecond: pixelsPerSecond,
-                isStartHandle: false,
-                beatDuration: beatDuration
+                isStartHandle: false
             )
         }
         .frame(width: width, height: 32, alignment: .topLeading)
@@ -1411,8 +1410,7 @@ private struct PunchRangeOverlay: View {
         x: CGFloat,
         initialTime: Double,
         pixelsPerSecond: CGFloat,
-        isStartHandle: Bool,
-        beatDuration: Double
+        isStartHandle: Bool
     ) -> some View {
         Capsule()
             .fill(projectState.punchRange.enabled ? Color.red : Color.gray)
@@ -1431,7 +1429,7 @@ private struct PunchRangeOverlay: View {
                             0.0,
                             (dragStartTime ?? initialTime) + Double(value.translation.width) / Double(pixelsPerSecond)
                         )
-                        let snappedBeat = projectState.snappedTimelineTime(rawTime) / beatDuration
+                        let snappedBeat = projectState.tempoMap.beat(atSeconds: projectState.snappedTimelineTime(rawTime))
                         if isStartHandle {
                             projectState.setPunchStartBeat(
                                 min(snappedBeat, projectState.punchRange.endBeat - 1.0)
@@ -1538,11 +1536,11 @@ private struct SongRangeOverlay: View {
     /// Bar:beat:tick (480 per beat) in beat mode, h:m:s.ms in time mode.
     private func positionText(_ time: Double) -> String {
         if projectState.showsBeats {
-            let meter = audioEngine.meter
-            let beatDuration = meter.secondsPerBeat(bpm: audioEngine.bpm)
-            let totalTicks = Int((max(0.0, time) / beatDuration * 480.0).rounded())
-            let beats = totalTicks / 480
-            return String(format: "%03d:%02d:%03d", beats / meter.beatsPerBar + 1, beats % meter.beatsPerBar + 1, totalTicks % 480)
+            let map = audioEngine.tempoMap
+            let tick = map.tick(atSeconds: max(0.0, time))
+            let position = map.position(ofTick: tick)
+            let ticksPerBeat = map.meter(atTick: tick).ticksPerBeat
+            return String(format: "%03d:%02d:%03d", position.bar + 1, position.beat + 1, position.tick * 480 / ticksPerBeat)
         }
         let totalMilliseconds = Int((max(0.0, time) * 1000.0).rounded())
         let seconds = totalMilliseconds / 1000
@@ -1592,8 +1590,10 @@ struct PlayheadBall: View {
         let x = CGFloat(clock.time) * pixelsPerSecond
         let lift: CGFloat
         if audioEngine.isPlaying || audioEngine.isRecording {
-            let beatDuration = audioEngine.meter.secondsPerBeat(bpm: audioEngine.bpm)
-            let phase = (max(0.0, clock.time) / beatDuration).truncatingRemainder(dividingBy: 1.0)
+            let map = audioEngine.tempoMap
+            let ticks = map.ticks(atSeconds: max(0.0, clock.time))
+            let bar = map.bar(atTick: Int(saturating: ticks))
+            let phase = ((ticks - Double(bar.startTick)) / Double(bar.meter.ticksPerBeat)).truncatingRemainder(dividingBy: 1.0)
             lift = Self.bounceHeight * CGFloat(sin(Double.pi * phase))
         } else {
             lift = 0

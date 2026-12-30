@@ -232,7 +232,7 @@ extension ProjectState {
                 clipboard[index].timeOffset += timeShift
                 clipboard[index].trackOffset += trackShift
             }
-            let tickShift = MIDITiming.ticks(seconds: timeShift, bpm: audioEngine.bpm)
+            let tickShift = tempoMap.tick(atSeconds: origin) - tempoMap.tick(atSeconds: origin - timeShift)
             for index in midiClipboard.indices {
                 midiClipboard[index].tickOffset += tickShift
                 midiClipboard[index].trackOffset += trackShift

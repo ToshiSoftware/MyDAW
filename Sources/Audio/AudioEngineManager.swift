@@ -66,22 +66,17 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
             }
         }
     }
-    @Published public var bpm: Double = 120.0 {
+    /// The song's tempos and time signatures. Everything that turns bars,
+    /// beats or ticks into seconds asks it.
+    @Published public var tempoMap = TempoMap() {
         didSet {
-            HostMusicalContext.shared.beatsPerMinute = bpm
-            if bpm != oldValue {
+            guard tempoMap != oldValue else { return }
+            HostMusicalContext.shared.beatsPerMinute = tempoMap.startBPM
+            HostMusicalContext.shared.meter = tempoMap.startMeter
+            if tempoMap.tempos != oldValue.tempos {
                 updateMIDIPlans()
             }
             if isPlaying || isRecording {
-                startMetronome()
-            }
-        }
-    }
-    /// The project's time signature.
-    @Published public var meter: MusicalMeter = .common {
-        didSet {
-            HostMusicalContext.shared.meter = meter
-            if meter != oldValue && (isPlaying || isRecording) {
                 startMetronome()
             }
         }
@@ -642,7 +637,6 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
     private var accentClickBuffer: AVAudioPCMBuffer?
     private var engineWarmupNode: AVAudioPlayerNode?
     private var engineWarmupBuffer: AVAudioPCMBuffer?
-    private var metronomeBeat: Int = 0
     private var metronomeNextSampleTime: AVAudioFramePosition = 0
     private var metronomeIntervalFrames: AVAudioFramePosition = 0
     private var metronomeGeneration = 0
@@ -674,7 +668,7 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
         tunerFeed = tunerHost.feed
         super.init()
         // Before any plug-in is allocated: MyFX units take its blocks then.
-        HostMusicalContext.shared.beatsPerMinute = bpm
+        HostMusicalContext.shared.beatsPerMinute = tempoMap.startBPM
         channelMeter.engine = self
         tunerHost.onClose = { [weak self] in self?.isTunerVisible = false }
         adoptInheritedOriginalDeviceSettings()
@@ -1333,8 +1327,14 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
         }
     }
 
+    /// Sets the tempo at the start of the song.
     public func commitBPM(_ value: Double) {
-        bpm = max(20.0, min(400.0, value))
+        tempoMap = tempoMap.withStart(bpm: value)
+    }
+
+    /// Sets the time signature at the start of the song.
+    public func commitMeter(_ meter: MusicalMeter) {
+        tempoMap = tempoMap.withStart(meter: meter)
     }
 
     public func applyAudioDevices(
@@ -1788,8 +1788,7 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
               let clickBuffer,
               let accentClickBuffer else { return }
 
-        let interval = meter.secondsPerBeat(bpm: bpm)
-        let beatsPerBar = meter.beatsPerBar
+        let map = tempoMap
         // With the transport starting, its start time and position are given.
         // Switched on (or re-armed) while it runs, the clicks start at the
         // next moment a player can start without losing its opening, at the
@@ -1804,24 +1803,23 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
             transportStartTime = AVAudioTime(hostTime: hostTime)
             startPosition = transportPosition(atHostTime: hostTime) ?? currentTime
         }
-        let beatPosition = startPosition / interval
-        let nearestBeat = round(beatPosition)
-        let isOnBeat = abs(beatPosition - nearestBeat) < 0.0001
-        let nextBeatPosition = isOnBeat ? nearestBeat : ceil(beatPosition)
+        // A tenth of a tick past a beat still counts as on it.
+        let startTick = map.ticks(atSeconds: startPosition)
+        var beat = map.beat(atOrAfterTick: Int(saturating: (startTick - 0.1).rounded(.up)))
+        let firstBeatTime = map.seconds(atTick: beat.tick)
         let timingOffset = metronomeTimingOffsetMs / 1000.0
-        let delay = max(0.0, (nextBeatPosition * interval) - startPosition + timingOffset)
-        metronomeBeat = Int(nextBeatPosition) % beatsPerBar
+        let delay = max(0.0, firstBeatTime - startPosition + timingOffset)
         metronomeGeneration += 1
         let generation = metronomeGeneration
 
-        let firstBeat = metronomeBeat
         // A player raises an exception when its connection failed or the
         // engine is not running (a device gone, say): no clicks then.
         guardedEngineCall("metronome start") {
             let beatCount = 256
             for beatIndex in 0..<beatCount {
-                let buffer = ((firstBeat + beatIndex) % beatsPerBar == 0) ? accentClickBuffer : clickBuffer
-                let offset = delay + Double(beatIndex) * interval
+                let buffer = beat.isBarStart ? accentClickBuffer : clickBuffer
+                let offset = delay + map.seconds(atTick: beat.tick) - firstBeatTime
+                beat = map.beat(after: beat)
                 let hostTime = transportStartTime.hostTime + AudioConvertNanosToHostTime(
                     UInt64(max(0.0, offset) * 1_000_000_000.0)
                 )
@@ -2410,7 +2408,7 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
             if track.kind == .instrument {
                 let feeder = instrumentFeeders[track.id] ?? InstrumentMIDIFeeder()
                 instrumentFeeders[track.id] = feeder
-                feeder.setPlan(MIDIPlaybackPlan.make(for: track, bpm: bpm, sampleRate: hardwareSampleRate))
+                feeder.setPlan(MIDIPlaybackPlan.make(for: track, tempoMap: tempoMap, sampleRate: hardwareSampleRate))
             }
             syncInstrument(for: track, output: outputNode, format: format)
             let chainHead: AVAudioNode = downmixNode
@@ -2772,7 +2770,7 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
     private func updateMIDIPlans() {
         for track in syncedTracks where track.kind == .instrument {
             instrumentFeeders[track.id]?.setPlan(
-                MIDIPlaybackPlan.make(for: track, bpm: bpm, sampleRate: hardwareSampleRate)
+                MIDIPlaybackPlan.make(for: track, tempoMap: tempoMap, sampleRate: hardwareSampleRate)
             )
         }
     }
@@ -5209,7 +5207,7 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
         }
         for track in tracks where track.kind == .instrument {
             guard let feeder = instrumentFeeders[track.id] else { continue }
-            let plan = MIDIPlaybackPlan.make(for: track, bpm: bpm, sampleRate: rate)
+            let plan = MIDIPlaybackPlan.make(for: track, tempoMap: tempoMap, sampleRate: rate)
             feeder.setPlan(plan)
             feeder.start(
                 anchorHost: transportStartTime.hostTime,
@@ -5585,12 +5583,12 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
         // Never upside down: an edited file can hold a punch-out before the
         // punch-in, and a Range with its ends swapped ends the app.
         midiTakeRange = start..<max(start, punchOutTime ?? .infinity)
-        let ticksPerBar = meter.ticksPerBar
-        let startTick = MIDITiming.ticks(seconds: max(0.0, start), bpm: bpm) / ticksPerBar * ticksPerBar
+        let map = tempoMap
+        let bar = map.bar(atTick: map.tick(atSeconds: max(0.0, start)))
         midiTakes = tracks.map { track in
-            let clip = MIDIClip(startTick: startTick, lengthTicks: ticksPerBar)
+            let clip = MIDIClip(startTick: bar.startTick, lengthTicks: bar.meter.ticksPerBar)
             track.restoreMIDIClip(clip)
-            return MIDIRecordingTake(track: track, clip: clip, ticksPerBar: ticksPerBar)
+            return MIDIRecordingTake(track: track, clip: clip, tempoMap: map)
         }
         punchArmedTrackIDs.formUnion(tracks.map(\.id))
         liveMIDILock.withLock {
@@ -5628,9 +5626,9 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
                 // Keys played before the transport clock started (during its
                 // start-up) count as played at its start.
                 let position = (transportPosition(atHostTime: item.hostTime) ?? playheadStartOffset) - compensation
-                take.receive(item.message, at: position, range: midiTakeRange, bpm: bpm)
+                take.receive(item.message, at: position, range: midiTakeRange)
             }
-            take.grow(to: now, bpm: bpm)
+            take.grow(to: now)
             midiTakes[index] = take
         }
     }
@@ -5650,18 +5648,17 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
         let stopTime = (transportPosition(atHostTime: mach_absolute_time()) ?? currentTime) - midiRecordingCompensation
         let recordedEnd = min(stopTime, midiTakeRange.upperBound)
         for var take in midiTakes {
-            take.closeHeldNotes(at: recordedEnd, bpm: bpm)
+            take.closeHeldNotes(at: recordedEnd)
             let clip = take.clip
             guard !clip.notes.isEmpty || !clip.events.isEmpty else {
                 take.track.removeMIDIClip(id: clip.id)
                 continue
             }
-            let ticksPerBar = meter.ticksPerBar
             let lastTick = max(clip.notes.map(\.endTick).max() ?? 0, clip.events.map(\.tick).max() ?? 0)
-            clip.lengthTicks = max(ticksPerBar, (lastTick + ticksPerBar) / ticksPerBar * ticksPerBar)
+            clip.lengthTicks = take.length(toHold: lastTick)
             if midiRecordMode == .replace {
-                let from = MIDITiming.ticks(seconds: midiTakeRange.lowerBound, bpm: bpm)
-                let to = MIDITiming.ticks(seconds: recordedEnd, bpm: bpm)
+                let from = tempoMap.tick(atSeconds: midiTakeRange.lowerBound)
+                let to = tempoMap.tick(atSeconds: recordedEnd)
                 for other in take.track.midiClips where other !== clip {
                     let kept = other.notes.filter { note in
                         let tick = other.timelineTick(ofContentTick: note.startTick)

@@ -18,6 +18,7 @@
 		DAWB00AF0000000000000001 /* PianoRollController.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00AF0000000000000001 /* PianoRollController.swift */; };
 		DAWB00B00000000000000001 /* PianoRollView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00B00000000000000001 /* PianoRollView.swift */; };
 		DAWB00AB0000000000000001 /* MIDIClip.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00AB0000000000000001 /* MIDIClip.swift */; };
+		DAWB01000000000000000001 /* TempoMap.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF01000000000000000001 /* TempoMap.swift */; };
 		DAWB00A20000000000000001 /* ProjectState+Editing.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00A20000000000000001 /* ProjectState+Editing.swift */; };
 		DAWB00AE0000000000000001 /* ProjectState+MIDIClips.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00AE0000000000000001 /* ProjectState+MIDIClips.swift */; };
 		DAWB00A30000000000000001 /* ProjectState+Folders.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00A30000000000000001 /* ProjectState+Folders.swift */; };
@@ -129,6 +130,7 @@
 		DAWF00AF0000000000000001 /* PianoRollController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PianoRollController.swift; sourceTree = "<group>"; };
 		DAWF00B00000000000000001 /* PianoRollView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PianoRollView.swift; sourceTree = "<group>"; };
 		DAWF00AB0000000000000001 /* MIDIClip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MIDIClip.swift; sourceTree = "<group>"; };
+		DAWF01000000000000000001 /* TempoMap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TempoMap.swift; sourceTree = "<group>"; };
 		DAWF00A20000000000000001 /* ProjectState+Editing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ProjectState+Editing.swift"; sourceTree = "<group>"; };
 		DAWF00AE0000000000000001 /* ProjectState+MIDIClips.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ProjectState+MIDIClips.swift"; sourceTree = "<group>"; };
 		DAWF00A30000000000000001 /* ProjectState+Folders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ProjectState+Folders.swift"; sourceTree = "<group>"; };
@@ -283,6 +285,7 @@
 				DAWF00A20000000000000001 /* ProjectState+Editing.swift */,
 				DAWF00A10000000000000001 /* TrackFolder.swift */,
 				DAWF00AB0000000000000001 /* MIDIClip.swift */,
+				DAWF01000000000000000001 /* TempoMap.swift */,
 				DAWF00AF0000000000000003 /* DrumMap.swift */,
 				DAWF00AF0000000000000002 /* DrumRollLayout.swift */,
 				DAWF00AF0000000000000001 /* PianoRollController.swift */,
@@ -534,6 +537,7 @@
 				DAWB00E50000000000000001 /* UpdateChecker.swift in Sources */,
 				DAWB00A10000000000000001 /* TrackFolder.swift in Sources */,
 				DAWB00AB0000000000000001 /* MIDIClip.swift in Sources */,
+				DAWB01000000000000000001 /* TempoMap.swift in Sources */,
 				DAWB00AF0000000000000003 /* DrumMap.swift in Sources */,
 				DAWB00AF0000000000000002 /* DrumRollLayout.swift in Sources */,
 				DAWB00AF0000000000000001 /* PianoRollController.swift in Sources */,

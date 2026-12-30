@@ -55,7 +55,7 @@ public struct TransportBarView: View {
     }
 
     private func commitBPMText() {
-        let parsedValue = Double(bpmText.trimmingCharacters(in: .whitespacesAndNewlines)) ?? audioEngine.bpm
+        let parsedValue = Double(bpmText.trimmingCharacters(in: .whitespacesAndNewlines)) ?? audioEngine.tempoMap.startBPM
         let clamped = max(20.0, min(400.0, parsedValue))
         audioEngine.commitBPM(clamped)
         bpmText = String(format: "%.0f", clamped)
@@ -359,8 +359,7 @@ public struct TransportBarView: View {
                     TransportTimeText(
                         clock: audioEngine.transportClock,
                         showsBeats: projectState.showsBeats,
-                        bpm: audioEngine.bpm,
-                        meter: audioEngine.meter
+                        tempoMap: audioEngine.tempoMap
                     )
                         .font(.system(size: 17, weight: .bold, design: .monospaced))
                         .foregroundColor(audioEngine.isRecording ? Color.red : Color.cyan)
@@ -389,9 +388,9 @@ public struct TransportBarView: View {
                             .multilineTextAlignment(.trailing)
                             .focused($focusedField, equals: .bpm)
                             .onAppear {
-                                bpmText = String(format: "%.0f", audioEngine.bpm)
+                                bpmText = String(format: "%.0f", audioEngine.tempoMap.startBPM)
                             }
-                            .onChange(of: audioEngine.bpm) { newValue in
+                            .onChange(of: audioEngine.tempoMap.startBPM) { newValue in
                                 bpmText = String(format: "%.0f", newValue)
                             }
                             .onChange(of: bpmText) { newValue in
@@ -789,8 +788,7 @@ private struct RightClickCatcher: NSViewRepresentable {
 private struct TransportTimeText: View {
     @ObservedObject var clock: TransportClock
     let showsBeats: Bool
-    let bpm: Double
-    let meter: MusicalMeter
+    let tempoMap: TempoMap
 
     var body: some View {
         Text(showsBeats ? barBeatString : timeString)
@@ -805,9 +803,9 @@ private struct TransportTimeText: View {
     }
 
     private var barBeatString: String {
-        let beatDuration = meter.secondsPerBeat(bpm: bpm)
-        let totalBeats = max(0, Int(floor(clock.time / beatDuration)))
-        return String(format: "%03d:%02d", totalBeats / meter.beatsPerBar + 1, totalBeats % meter.beatsPerBar + 1)
+        // The nearest tick, so a playhead on a beat never shows the one before.
+        let position = tempoMap.position(ofTick: tempoMap.tick(atSeconds: clock.time))
+        return String(format: "%03d:%02d", position.bar + 1, position.beat + 1)
     }
 }
 
@@ -817,14 +815,14 @@ private struct TimeSignaturePicker: View {
 
     var body: some View {
         HStack(spacing: 1) {
-            part(audioEngine.meter.beatsPerBar, choices: MusicalMeter.selectableBeatsPerBar) { value in
-                audioEngine.meter = MusicalMeter(beatsPerBar: value, beatUnit: audioEngine.meter.beatUnit)
+            part(audioEngine.tempoMap.startMeter.beatsPerBar, choices: MusicalMeter.selectableBeatsPerBar) { value in
+                audioEngine.commitMeter(MusicalMeter(beatsPerBar: value, beatUnit: audioEngine.tempoMap.startMeter.beatUnit))
             }
             Text(verbatim: "/")
                 .font(.system(size: 11, weight: .bold, design: .monospaced))
                 .foregroundColor(.white.opacity(0.5))
-            part(audioEngine.meter.beatUnit, choices: MusicalMeter.selectableBeatUnits) { value in
-                audioEngine.meter = MusicalMeter(beatsPerBar: audioEngine.meter.beatsPerBar, beatUnit: value)
+            part(audioEngine.tempoMap.startMeter.beatUnit, choices: MusicalMeter.selectableBeatUnits) { value in
+                audioEngine.commitMeter(MusicalMeter(beatsPerBar: audioEngine.tempoMap.startMeter.beatsPerBar, beatUnit: value))
             }
         }
     }
