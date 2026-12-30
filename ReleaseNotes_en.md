@@ -16,6 +16,7 @@ Released: 2026-12-30
 - The chord track is now **shown or hidden** instead of deleted. Hiding it keeps its chords.
 - MIDI files are read and written with their tempo and time signature changes.
 - Fixed: the shown time selection did not follow when the height of a track or take was changed.
+- Importing a MIDI file can be undone with ⌘Z.
 - Copying a range of a take to the track now **places the take's clips as they are** instead of making one clip of them. The copy stays the same as the take when the tempo changes. Only clips are copied, not the silence around or between them.
 - **Note**: MyDAW 5.6 and earlier do not read tempo and time signature changes during the song, and saving there loses them.
 

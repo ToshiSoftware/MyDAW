@@ -1101,6 +1101,8 @@ public final class ProjectState: ObservableObject {
     /// it is one); the others get new instrument tracks, named after the
     /// file's tracks, for which an instrument is then chosen. Each clip runs
     /// from the bar of its first event to the end of the bar of its last.
+    /// The clips are one undo step; the file's tempos and time signatures,
+    /// when used, are the step before it.
     public func importMIDIFile(_ url: URL, intoTrackId trackId: UUID? = nil) {
         guard canChangeInstrument else { return }
         let file: StandardMIDIFile
@@ -1126,7 +1128,7 @@ public final class ProjectState: ObservableObject {
         guard takenBackEditCount == takenBack else { return }
         let map = tempoMap
         var target = tracks.first { $0.id == trackId && $0.kind == .instrument }
-        var firstTrack: AudioTrack?
+        var imported: [(track: AudioTrack, clip: MIDIClip)] = []
         for fileTrack in file.tracks {
             guard let first = fileTrack.firstTick, let last = fileTrack.lastTick else { continue }
             let firstBar = map.bar(atTick: first)
@@ -1157,10 +1159,14 @@ public final class ProjectState: ObservableObject {
                     at: newTrackPlace()
                 )
             }
-            track.restoreMIDIClip(clip)
-            firstTrack = firstTrack ?? track
+            imported.append((track, clip))
         }
-        selectedTrackId = firstTrack?.id ?? selectedTrackId
+        // One undo step, with the new tracks already there: adding tracks is
+        // not undone, so undo leaves them empty.
+        beginClipEdit()
+        for (track, clip) in imported { track.restoreMIDIClip(clip) }
+        endClipEdit()
+        selectedTrackId = imported.first?.track.id ?? selectedTrackId
         audioEngine.syncTracks(tracks, fxChannels: fxChannels)
     }
 
