@@ -700,3 +700,6 @@
 "If you apply it, the notes there become very long and may overlap in a blur. Where the pedal is never released, they last to the end of the clip." = "適用すると、そこのノートがとても長くなり、音が重なって濁ることがあります。最後まで離されない所では、クリップの終わりまで伸ばします。";
 "Apply anyway?" = "このまま適用しますか？";
 "Don't Apply" = "適用しない";
+"“%@” was saved by a newer version of MyDAW." = "「%@」は、より新しい版の MyDAW で保存されています。";
+"This version leaves out what it does not know. Saving the project here would lose it. Update MyDAW to open the project completely." = "この版が知らない内容は読み込まれず、ここで保存すると失われます。すべてを開くには MyDAW を更新してください。";
+"Open Anyway" = "このまま開く";

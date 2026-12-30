@@ -700,3 +700,6 @@
 "If you apply it, the notes there become very long and may overlap in a blur. Where the pedal is never released, they last to the end of the clip." = "If you apply it, the notes there become very long and may overlap in a blur. Where the pedal is never released, they last to the end of the clip.";
 "Apply anyway?" = "Apply anyway?";
 "Don't Apply" = "Don't Apply";
+"“%@” was saved by a newer version of MyDAW." = "“%@” was saved by a newer version of MyDAW.";
+"This version leaves out what it does not know. Saving the project here would lose it. Update MyDAW to open the project completely." = "This version leaves out what it does not know. Saving the project here would lose it. Update MyDAW to open the project completely.";
+"Open Anyway" = "Open Anyway";

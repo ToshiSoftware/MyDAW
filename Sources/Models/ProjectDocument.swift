@@ -73,6 +73,8 @@ public struct SongRangeDocument: Codable, Hashable {
 }
 
 public struct ProjectDocument: Codable {
+    /// The newest format this version writes and reads.
+    public static let currentVersion = 9
     public let version: Int
     public private(set) var pixelsPerSecond: Double
     public private(set) var selectedTrackId: UUID?
@@ -81,6 +83,8 @@ public struct ProjectDocument: Codable {
     public let showsBeats: Bool
     public let bpm: Double
     public let meter: MusicalMeter
+    /// Absent when the song has one tempo and one time signature.
+    public let tempoMap: TempoMapDocument?
     public let metronomeEnabled: Bool
     public let metronomeTimingOffsetMs: Double
     public let metronomeVolume: Double
@@ -116,7 +120,7 @@ public struct ProjectDocument: Codable {
 
     private enum CodingKeys: String, CodingKey {
         case version, pixelsPerSecond, selectedTrackId, currentTime, timelineScrollTime
-        case showsBeats, bpm, meter, metronomeEnabled, metronomeTimingOffsetMs, metronomeVolume, masterVolume, isMasterVolumeAutomationEnabled, masterVolumeAutomation, manualRecordingCompensationMs, waveformVerticalScale, trackHeightScale, tracks, folders, fxChannels, masterPlugins, pluginStates, punchRange, songRange, chordTrack, masterExportFileName, masterExportSettings, masterExportFolderPath, sampleRate, autosaveOf
+        case showsBeats, bpm, meter, tempoMap, metronomeEnabled, metronomeTimingOffsetMs, metronomeVolume, masterVolume, isMasterVolumeAutomationEnabled, masterVolumeAutomation, manualRecordingCompensationMs, waveformVerticalScale, trackHeightScale, tracks, folders, fxChannels, masterPlugins, pluginStates, punchRange, songRange, chordTrack, masterExportFileName, masterExportSettings, masterExportFolderPath, sampleRate, autosaveOf
     }
 
     public init(
@@ -125,8 +129,7 @@ public struct ProjectDocument: Codable {
         currentTime: Double,
         timelineScrollTime: Double,
         showsBeats: Bool,
-        bpm: Double,
-        meter: MusicalMeter = .common,
+        tempoMap: TempoMap,
         metronomeEnabled: Bool,
         metronomeTimingOffsetMs: Double,
         metronomeVolume: Double,
@@ -149,14 +152,16 @@ public struct ProjectDocument: Codable {
         masterExportFolderPath: String? = nil,
         sampleRate: Double? = nil
     ) {
-        self.version = 8
+        self.tempoMap = TempoMapDocument(tempoMap)
+        // Only what older versions cannot read makes it a newer file.
+        self.version = self.tempoMap == nil ? 8 : Self.currentVersion
         self.pixelsPerSecond = pixelsPerSecond
         self.selectedTrackId = selectedTrackId
         self.currentTime = currentTime
         self.timelineScrollTime = timelineScrollTime
         self.showsBeats = showsBeats
-        self.bpm = bpm
-        self.meter = meter
+        self.bpm = tempoMap.startBPM
+        self.meter = tempoMap.startMeter
         self.metronomeEnabled = metronomeEnabled
         self.metronomeTimingOffsetMs = metronomeTimingOffsetMs
         self.metronomeVolume = metronomeVolume
@@ -191,6 +196,8 @@ public struct ProjectDocument: Codable {
         bpm = try values.decodeIfPresent(Double.self, forKey: .bpm) ?? 120.0
         // Projects from before V4.1 have none: they were all in 4/4.
         meter = (try values.decodeIfPresent(MusicalMeter.self, forKey: .meter)).flatMap { $0.isSelectable ? $0 : nil } ?? .common
+        // Damaged changes do not keep the project from opening.
+        tempoMap = (try? values.decodeIfPresent(TempoMapDocument.self, forKey: .tempoMap)) ?? nil
         metronomeEnabled = try values.decodeIfPresent(Bool.self, forKey: .metronomeEnabled) ?? false
         metronomeTimingOffsetMs = try values.decodeIfPresent(Double.self, forKey: .metronomeTimingOffsetMs) ?? 0.0
         metronomeVolume = try values.decodeIfPresent(Double.self, forKey: .metronomeVolume) ?? 1.0

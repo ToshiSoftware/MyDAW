@@ -71,8 +71,7 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
     @Published public var tempoMap = TempoMap() {
         didSet {
             guard tempoMap != oldValue else { return }
-            HostMusicalContext.shared.beatsPerMinute = tempoMap.startBPM
-            HostMusicalContext.shared.meter = tempoMap.startMeter
+            HostMusicalContext.shared.setTempoMap(tempoMap)
             if tempoMap.tempos != oldValue.tempos {
                 updateMIDIPlans()
             }
@@ -668,7 +667,7 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
         tunerFeed = tunerHost.feed
         super.init()
         // Before any plug-in is allocated: MyFX units take its blocks then.
-        HostMusicalContext.shared.beatsPerMinute = tempoMap.startBPM
+        HostMusicalContext.shared.setTempoMap(tempoMap)
         channelMeter.engine = self
         tunerHost.onClose = { [weak self] in self?.isTunerVisible = false }
         adoptInheritedOriginalDeviceSettings()
@@ -6489,6 +6488,12 @@ public final class MasterVolumeState: ObservableObject {
 /// tempo-synced plug-ins (MyDelay, MyChorusPan's SYNC) follow the BPM and
 /// lock to the bars.
 ///
+@_silgen_name("MyDAWAtomicLoad64")
+private func atomicLoad(_ pointer: UnsafePointer<Int64>) -> Int64
+
+@_silgen_name("MyDAWAtomicStore64")
+private func atomicStore(_ pointer: UnsafeMutablePointer<Int64>, _ value: Int64)
+
 /// AVAudioEngine clears every unit's `musicalContextBlock` and
 /// `transportStateBlock` when it stops, and MyDAW stops and restarts it
 /// often. So the MyFX units take the blocks from `MyFXHostContext` (set
@@ -6505,10 +6510,12 @@ public final class HostMusicalContext: @unchecked Sendable {
     public static let shared = HostMusicalContext()
 
     private enum Field: Int, CaseIterable {
-        case tempo, songSeconds, reportHostTicks, stoppedSeconds, sampleRate, beatsPerBar, beatUnit
+        case songSeconds, reportHostTicks, stoppedSeconds, sampleRate
     }
     private let fields = UnsafeMutablePointer<Double>.allocate(capacity: Field.allCases.count)
     private let ticksPerSecond: Double
+    /// Address of the current `RenderTempoTable`.
+    private let tempoTable: UnsafeMutablePointer<Int64>
     /// Reports older than this mean the transport stopped.
     private static let stoppedAfterSeconds = 0.25
     private let musicalContextBlock: AUHostMusicalContextBlock
@@ -6516,10 +6523,10 @@ public final class HostMusicalContext: @unchecked Sendable {
 
     private init() {
         fields.initialize(repeating: 0, count: Field.allCases.count)
-        fields[Field.tempo.rawValue] = 120
         fields[Field.sampleRate.rawValue] = 44100
-        fields[Field.beatsPerBar.rawValue] = Double(MusicalMeter.common.beatsPerBar)
-        fields[Field.beatUnit.rawValue] = Double(MusicalMeter.common.beatUnit)
+        let tempoTable = UnsafeMutablePointer<Int64>.allocate(capacity: 1)
+        tempoTable.initialize(to: RenderTempoTable(TempoMap()).address)
+        self.tempoTable = tempoTable
         var timebase = mach_timebase_info_data_t()
         mach_timebase_info(&timebase)
         let ticksPerSecond = 1_000_000_000.0 * Double(timebase.denom) / Double(timebase.numer)
@@ -6533,18 +6540,14 @@ public final class HostMusicalContext: @unchecked Sendable {
             fields[(moving ? Field.songSeconds : Field.stoppedSeconds).rawValue]
         }
         musicalContextBlock = { currentTempo, numerator, denominator, beatPosition, sampleOffset, downbeat in
-            let tempo = fields[Field.tempo.rawValue]
-            let beat = songSeconds(isMoving()) * tempo / 60
-            let beatsPerBar = fields[Field.beatsPerBar.rawValue]
-            let beatUnit = fields[Field.beatUnit.rawValue]
             // The beat position counts quarter notes in any meter.
-            let quarterNotesPerBar = beatsPerBar * 4 / beatUnit
-            currentTempo?.pointee = tempo
-            numerator?.pointee = beatsPerBar
-            denominator?.pointee = Int(beatUnit)
-            beatPosition?.pointee = beat
+            let now = RenderTempoTable.position(atSeconds: songSeconds(isMoving()), in: atomicLoad(tempoTable))
+            currentTempo?.pointee = now.bpm
+            numerator?.pointee = now.beatsPerBar
+            denominator?.pointee = Int(now.beatUnit)
+            beatPosition?.pointee = now.beat
             sampleOffset?.pointee = 0
-            downbeat?.pointee = (beat / quarterNotesPerBar).rounded(.down) * quarterNotesPerBar
+            downbeat?.pointee = now.downbeat
             return true
         }
         transportStateBlock = { flags, samplePosition, cycleStart, cycleEnd in
@@ -6559,19 +6562,14 @@ public final class HostMusicalContext: @unchecked Sendable {
         MyFXHostContext.transportStateBlock = transportStateBlock
     }
 
-    public var beatsPerMinute: Double {
-        get { fields[Field.tempo.rawValue] }
-        set { fields[Field.tempo.rawValue] = newValue }
-    }
-
-    public var meter: MusicalMeter {
-        get {
-            MusicalMeter(beatsPerBar: Int(fields[Field.beatsPerBar.rawValue]),
-                         beatUnit: Int(fields[Field.beatUnit.rawValue]))
-        }
-        set {
-            fields[Field.beatsPerBar.rawValue] = Double(newValue.beatsPerBar)
-            fields[Field.beatUnit.rawValue] = Double(newValue.beatUnit)
+    /// Main thread. The replaced table is freed after a while: a render
+    /// thread may be reading it now, for some microseconds at most.
+    @MainActor
+    public func setTempoMap(_ map: TempoMap) {
+        let old = atomicLoad(tempoTable)
+        atomicStore(tempoTable, RenderTempoTable(map).address)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+            RenderTempoTable.free(address: old)
         }
     }
 

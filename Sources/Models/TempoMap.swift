@@ -120,6 +120,9 @@ public struct TempoMap: Hashable, Sendable {
         return (next.bpm - point.bpm) * Double(MIDITiming.ticksPerBeat) / Double(next.tick - point.tick)
     }
 
+    /// BPM gained per beat after tempo `index`.
+    func slope(ofTempo index: Int) -> Double { Self.slope(from: tempos[index], to: next(index)) }
+
     /// Seconds that `beats` after `point` take.
     private static func sectionSeconds(beats: Double, from point: TempoPoint, to next: TempoPoint?) -> Double {
         let slope = slope(from: point, to: next)
@@ -321,5 +324,112 @@ public struct TempoMap: Hashable, Sendable {
         if let bpm { tempos[0].bpm = Self.clampedBPM(bpm) }
         if let meter { meters[0].meter = meter }
         return TempoMap(tempos: tempos, meters: meters)
+    }
+}
+
+// MARK: - On the render thread
+
+/// A tempo map as plain memory, for the render thread: made and freed on the
+/// main thread, never changed in between, and read without locks, reference
+/// counts or allocations.
+struct RenderTempoTable {
+    /// Numbers per section.
+    private static let tempoFields = 4
+    private static let meterFields = 3
+
+    let address: Int64
+
+    /// [tempo count, meter count, then per tempo: start in seconds, start in
+    /// quarter notes, BPM, BPM gained per quarter note; per meter: start in
+    /// quarter notes, beats per bar, beat unit].
+    init(_ map: TempoMap) {
+        let count = 2 + map.tempos.count * Self.tempoFields + map.meters.count * Self.meterFields
+        let values = UnsafeMutablePointer<Double>.allocate(capacity: count)
+        values[0] = Double(map.tempos.count)
+        values[1] = Double(map.meters.count)
+        var offset = 2
+        for (index, point) in map.tempos.enumerated() {
+            values[offset] = map.seconds(atTick: point.tick)
+            values[offset + 1] = Double(point.tick) / Double(MIDITiming.ticksPerBeat)
+            values[offset + 2] = point.bpm
+            values[offset + 3] = map.slope(ofTempo: index)
+            offset += Self.tempoFields
+        }
+        for change in map.meters {
+            values[offset] = Double(map.bar(change.bar).startTick) / Double(MIDITiming.ticksPerBeat)
+            values[offset + 1] = Double(change.meter.beatsPerBar)
+            values[offset + 2] = Double(change.meter.beatUnit)
+            offset += Self.meterFields
+        }
+        address = Int64(Int(bitPattern: values))
+    }
+
+    static func free(address: Int64) {
+        UnsafeMutablePointer<Double>(bitPattern: Int(address))?.deallocate()
+    }
+
+    struct Position {
+        var bpm = 120.0
+        /// Quarter notes from the start of the song.
+        var beat = 0.0
+        var beatsPerBar = 4.0
+        var beatUnit = 4.0
+        /// Where the bar starts, in quarter notes.
+        var downbeat = 0.0
+    }
+
+    static func position(atSeconds seconds: Double, in address: Int64) -> Position {
+        var result = Position()
+        guard let values = UnsafePointer<Double>(bitPattern: Int(address)) else { return result }
+        let tempoCount = Int(values[0])
+        let meterCount = Int(values[1])
+
+        /// The last section starting at or before `value`.
+        func section(_ base: UnsafePointer<Double>, _ count: Int, _ stride: Int, _ value: Double) -> UnsafePointer<Double> {
+            var low = 0
+            var high = count
+            while high - low > 1 {
+                let middle = (low + high) / 2
+                if base[middle * stride] <= value { low = middle } else { high = middle }
+            }
+            return base + low * stride
+        }
+
+        let tempo = section(values + 2, tempoCount, tempoFields, seconds)
+        let elapsed = seconds - tempo[0]
+        if tempo[3] == 0 || elapsed <= 0 {
+            result.bpm = tempo[2]
+            result.beat = tempo[1] + elapsed * tempo[2] / 60
+        } else {
+            let gain = expm1(tempo[3] * elapsed / 60)
+            result.bpm = tempo[2] * (1 + gain)
+            result.beat = tempo[1] + tempo[2] / tempo[3] * gain
+        }
+        let meter = section(values + 2 + tempoCount * tempoFields, meterCount, meterFields, result.beat)
+        result.beatsPerBar = meter[1]
+        result.beatUnit = meter[2]
+        let bar = meter[1] * 4 / meter[2]
+        result.downbeat = meter[0] + ((result.beat - meter[0]) / bar).rounded(.down) * bar
+        return result
+    }
+}
+
+// MARK: - In the project file
+
+/// The song's tempo and time signature changes. Left out of a project that
+/// has none: its `bpm` and `meter` say it all, as before V6.0.
+public struct TempoMapDocument: Codable {
+    public let tempos: [TempoPoint]
+    public let meters: [MeterChange]
+
+    public init?(_ map: TempoMap) {
+        guard !map.isConstant else { return nil }
+        tempos = map.tempos
+        meters = map.meters
+    }
+
+    public var map: TempoMap {
+        // An edited file can hold a time signature MyDAW cannot select.
+        TempoMap(tempos: tempos, meters: meters.filter { $0.meter.isSelectable })
     }
 }

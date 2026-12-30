@@ -1921,6 +1921,18 @@ public final class ProjectState: ObservableObject {
         }
     }
 
+    /// A file from a newer MyDAW: what this version does not know is not
+    /// loaded, and would be gone once saved.
+    private func confirmOpenNewerProject(_ url: URL) -> Bool {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = String(localized: "“\(url.lastPathComponent)” was saved by a newer version of MyDAW.")
+        alert.informativeText = String(localized: "This version leaves out what it does not know. Saving the project here would lose it. Update MyDAW to open the project completely.")
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        alert.addButton(withTitle: String(localized: "Open Anyway"))
+        return alert.runModal() == .alertSecondButtonReturn
+    }
+
     /// The open project as a project file holds it, for saves and autosaves.
     func makeProjectDocument(projectFolderURL: URL) -> ProjectDocument {
         ProjectDocument(
@@ -1929,8 +1941,7 @@ public final class ProjectState: ObservableObject {
             currentTime: audioEngine.currentTime,
             timelineScrollTime: timelineScrollTime,
             showsBeats: showsBeats,
-            bpm: tempoMap.startBPM,
-            meter: tempoMap.startMeter,
+            tempoMap: tempoMap,
             metronomeEnabled: audioEngine.metronomeEnabled,
             metronomeTimingOffsetMs: audioEngine.metronomeTimingOffsetMs,
             metronomeVolume: audioEngine.metronomeVolume,
@@ -2516,6 +2527,7 @@ public final class ProjectState: ObservableObject {
             try FileManager.default.createDirectory(at: recordingsURL, withIntermediateDirectories: true)
 
             let document = try JSONDecoder().decode(ProjectDocument.self, from: Data(contentsOf: autosaveURL ?? url))
+            guard document.version <= ProjectDocument.currentVersion || confirmOpenNewerProject(url) else { return }
             guard prepareSampleRate(for: document, at: url, autosaveURL: autosaveURL) else { return }
             // Before anything that a plug-in or a file could make fail.
             session.begin(projectURL: url, activity: .opening, recoveredFrom: autosaveURL)
@@ -2632,7 +2644,7 @@ public final class ProjectState: ObservableObject {
                 $0 == "." ? projectFolderURL : resolveClipURL($0, relativeTo: projectFolderURL)
             }
             audioEngine.setSavedPluginStates(document.pluginStates)
-            let map = TempoMap(bpm: document.bpm, meter: document.meter)
+            let map = document.tempoMap?.map ?? TempoMap(bpm: document.bpm, meter: document.meter)
             audioEngine.setPunchRange(
                 startTime: map.seconds(atBeat: punchRange.startBeat),
                 endTime: map.seconds(atBeat: punchRange.endBeat),
