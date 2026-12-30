@@ -154,7 +154,9 @@ Attributes: **M** mutating (undoable), **D** destructive (needs `confirm`), **S*
 | `project.save` / `project.save_as` | M | Save / Save As (path given) |
 | `project.close` | D | Close |
 | `project.list_recent` | | Recent projects |
-| `project.set_tempo` / `project.set_meter` | M | BPM, meter (1–16 over 4 or 8) |
+| `project.get_tempo_map` | | Every tempo and time signature of the song |
+| `project.set_tempo` / `project.set_meter` | M | BPM (optionally from `at`, `gradual`), meter (1–16 over 4 or 8, optionally from `bar`) |
+| `project.delete_tempo` / `project.delete_meter` | M S | Remove a change |
 | `project.set_song_range` | M | Song start and end flags |
 | `project.set_punch_range` | M | Punch range and on/off |
 | `project.optimize_recordings` | D L | Optimize recordings (same as the menu) |

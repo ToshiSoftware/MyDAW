@@ -154,7 +154,9 @@ AI は UUID を覚えにくいので、どのコマンドも次のどれでも�
 | `project.save` / `project.save_as` | M | 保存／別名保存（パス指定） |
 | `project.close` | D | 閉じる |
 | `project.list_recent` | | 最近のプロジェクト |
-| `project.set_tempo` / `project.set_meter` | M | BPM、拍子（1〜16 / 4・8） |
+| `project.get_tempo_map` | | 曲のすべてのテンポと拍子 |
+| `project.set_tempo` / `project.set_meter` | M | BPM（`at` の位置から、`gradual` で連続変化）、拍子（1〜16 / 4・8、`bar` の小節から） |
+| `project.delete_tempo` / `project.delete_meter` | M S | 変更点を削除 |
 | `project.set_song_range` | M | 曲の開始・終了フラグ |
 | `project.set_punch_range` | M | パンチの範囲と ON／OFF |
 | `project.optimize_recordings` | D L | 録音の最適化（今のメニューと同じ） |
