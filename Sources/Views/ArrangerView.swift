@@ -304,7 +304,7 @@ public struct ArrangerView: View {
                 let x = CGFloat(map.seconds(atTick: item.clip.startTick)) * pps
                 let width = max(4.0, CGFloat(map.seconds(atTick: item.clip.endTick)) * pps - x)
                 let height = max(20.0, rowHeight(item.track) - 4.0)
-                MIDIClipDragImage(clip: item.clip, color: item.track.color)
+                MIDIClipDragImage(clip: item.clip, color: item.track.color, tempoMap: map)
                     .frame(width: width, height: height)
                     .position(
                         x: x + width / 2.0,
@@ -692,7 +692,8 @@ public struct ArrangerView: View {
             // lane do not scroll with them.
             PanelVerticalScrollBar(
                 position: trackRowsScroll,
-                top: 32 + (projectState.chordTrack == nil ? 0 : ChordTrack.laneHeight),
+                top: 32 + (projectState.showsTempoTrack ? TempoTrackLane.height : 0)
+                    + (projectState.chordTrack == nil ? 0 : ChordTrack.laneHeight),
                 bottom: PanelScrollBar.height + masterLaneHeight
             )
         }
@@ -738,6 +739,9 @@ public struct ArrangerView: View {
                             // One per project.
                             Button("Add Chord Track") { projectState.addChordTrack() }
                                 .disabled(projectState.chordTrack != nil)
+                            Button(projectState.showsTempoTrack ? "Hide Tempo Track" : "Show Tempo Track") {
+                                projectState.showsTempoTrack.toggle()
+                            }
                         } label: {
                             Image(systemName: "plus")
                                 .font(.system(size: 9, weight: .bold))
@@ -773,6 +777,19 @@ public struct ArrangerView: View {
                 }
 
                 // Under the ruler, outside the vertical scroll: always in view.
+                if projectState.showsTempoTrack {
+                    TempoTrackLane(
+                        scroll: projectState.timelineScroll,
+                        projectState: projectState,
+                        clock: audioEngine.transportClock,
+                        playheadColor: PlayheadBall.color(for: audioEngine),
+                        timelineWidth: timelineWidth,
+                        laneWidth: max(0, viewport.size.width - ArrangerLayout.headerColumnWidth),
+                        pixelsPerSecond: projectState.pixelsPerSecond,
+                        tempoMap: audioEngine.tempoMap,
+                        snapToGrid: projectState.snapToGrid
+                    )
+                }
                 if let chordTrack = projectState.chordTrack {
                     ChordTrackLane(
                         chordTrack: chordTrack,

@@ -186,8 +186,9 @@ public final class PianoRollController: ObservableObject {
         let targets = Array(selection)
         let step = gridTicks
         let strength = Double(max(1, min(100, quantizeStrength))) / 100
+        let map = project?.tempoMap ?? TempoMap()
         let nearest = { (tick: Int) -> Int in
-            let line = max(0, Int((Double(tick) / Double(step)).rounded()) * step)
+            let line = map.gridLine(nearestToTick: tick, step: step)
             return tick + Int((Double(line - tick) * strength).rounded())
         }
         beginEdit()
@@ -297,15 +298,13 @@ public final class PianoRollController: ObservableObject {
     /// `tick` on the grid while snapping is on.
     public func snapped(_ tick: Int) -> Int {
         guard project?.snapToGrid ?? true else { return max(0, tick) }
-        let step = gridTicks
-        return max(0, Int((Double(tick) / Double(step)).rounded()) * step)
+        return (project?.tempoMap ?? TempoMap()).gridLine(nearestToTick: tick, step: gridTicks)
     }
 
     /// The grid step at or before `tick` while snapping is on.
     public func snappedDown(_ tick: Int) -> Int {
         guard project?.snapToGrid ?? true else { return max(0, tick) }
-        let step = gridTicks
-        return max(0, Int(floor(Double(tick) / Double(step))) * step)
+        return (project?.tempoMap ?? TempoMap()).gridLine(atOrBeforeTick: tick, step: gridTicks)
     }
 
     // MARK: Points of the lower lane
@@ -550,8 +549,10 @@ public final class PianoRollController: ObservableObject {
         let span = last - first - slack
         let unit = span > meter.ticksPerBar ? meter.ticksPerBar : (span > meter.ticksPerBeat ? meter.ticksPerBeat : gridTicks)
         let play = min(slack, unit / 4)
-        let blockStart = (first + play) / unit * unit
-        let blockEnd = (last - play + unit - 1) / unit * unit
+        // Counted from where the time signature begins.
+        let origin = project.tempoMap.bar(project.tempoMap.meterChange(atTick: first + play).bar).startTick
+        let blockStart = (first + play - origin) / unit * unit
+        let blockEnd = (last - play - origin + unit - 1) / unit * unit
         let offset = max(unit, blockEnd - blockStart)
         beginEdit()
         let firstCopy = clip.notes.count

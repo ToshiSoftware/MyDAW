@@ -622,7 +622,7 @@ private struct MIDIClipView: View {
 
     var body: some View {
         let width = max(2, x(ofTick: clip.endTick) - x(ofTick: clip.startTick))
-        MIDIClipPreview(clip: clip, color: track.color, isSelected: isSelected)
+        MIDIClipPreview(clip: clip, color: track.color, tempoMap: projectState.tempoMap, isSelected: isSelected)
             .frame(width: width, height: height)
             .overlay(alignment: .topLeading) {
                 ClipLayerBadge(number: layerNumber, clipWidth: width)
@@ -818,9 +818,10 @@ private struct ClipTakeBadge: View {
 struct MIDIClipDragImage: View {
     @ObservedObject var clip: MIDIClip
     let color: Color
+    let tempoMap: TempoMap
 
     var body: some View {
-        MIDIClipPreview(clip: clip, color: color, isSelected: true)
+        MIDIClipPreview(clip: clip, color: color, tempoMap: tempoMap, isSelected: true)
             .opacity(clip.isMuted ? 0.35 : 0.85)
             .overlay(
                 RoundedRectangle(cornerRadius: 3)
@@ -836,6 +837,7 @@ private struct MIDIClipPreview: View {
 
     @ObservedObject var clip: MIDIClip
     let color: Color
+    let tempoMap: TempoMap
     var isSelected = false
 
     var body: some View {
@@ -849,11 +851,16 @@ private struct MIDIClipPreview: View {
             let rowHeight = max(1, min(Self.maximumNoteHeight, available / rows))
             // A narrow pitch range sits in the middle of the clip.
             let top = 3 + max(0, (available - rows * rowHeight) / 2)
-            let scale = size.width / CGFloat(clip.lengthTicks)
+            // Notes lie where they sound: closer together where it is faster.
+            let clipStart = tempoMap.seconds(atTick: clip.startTick)
+            let scale = size.width / CGFloat(max(1e-9, tempoMap.seconds(atTick: clip.endTick) - clipStart))
+            let place = { (contentTick: Int) in
+                CGFloat(tempoMap.seconds(atTick: clip.timelineTick(ofContentTick: contentTick)) - clipStart) * scale
+            }
             var path = Path()
             for note in notes where !note.isMuted {
-                let x = CGFloat(note.startTick - clip.contentOffsetTicks) * scale
-                let width = max(1, CGFloat(note.lengthTicks) * scale)
+                let x = place(note.startTick)
+                let width = max(1, place(note.endTick) - x)
                 let y = top + CGFloat(high - Int(note.pitch)) * rowHeight
                 path.addRect(CGRect(x: x, y: y, width: min(width, size.width - x), height: max(1, rowHeight - 0.5)))
             }

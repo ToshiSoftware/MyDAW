@@ -55,10 +55,18 @@ public struct TransportBarView: View {
     }
 
     private func commitBPMText() {
-        let parsedValue = Double(bpmText.trimmingCharacters(in: .whitespacesAndNewlines)) ?? audioEngine.tempoMap.startBPM
-        let clamped = max(20.0, min(400.0, parsedValue))
-        audioEngine.commitBPM(clamped)
-        bpmText = String(format: "%.0f", clamped)
+        // Untouched: the text may be rounded, the tempo is not.
+        guard bpmText != shownBPMText() else { return }
+        if let value = Double(bpmText.trimmingCharacters(in: .whitespacesAndNewlines)) {
+            projectState.setTempoAtPlayhead(TempoMap.clampedBPM(value))
+        }
+        bpmText = shownBPMText()
+    }
+
+    /// The tempo at the playhead.
+    private func shownBPMText(at time: Double? = nil) -> String {
+        let bpm = audioEngine.tempoMap.bpm(atSeconds: time ?? audioEngine.currentTime)
+        return bpm == bpm.rounded() ? String(format: "%.0f", bpm) : String(format: "%.1f", bpm)
     }
 
     public var body: some View {
@@ -388,10 +396,14 @@ public struct TransportBarView: View {
                             .multilineTextAlignment(.trailing)
                             .focused($focusedField, equals: .bpm)
                             .onAppear {
-                                bpmText = String(format: "%.0f", audioEngine.tempoMap.startBPM)
+                                bpmText = shownBPMText()
                             }
-                            .onChange(of: audioEngine.tempoMap.startBPM) { newValue in
-                                bpmText = String(format: "%.0f", newValue)
+                            .onChange(of: audioEngine.tempoMap.tempos) { _ in
+                                if focusedField != .bpm { bpmText = shownBPMText() }
+                            }
+                            // Follows the playhead where the tempo changes.
+                            .onReceive(audioEngine.transportClock.$time.map { shownBPMText(at: $0) }.removeDuplicates()) { text in
+                                if focusedField != .bpm, bpmText != text { bpmText = text }
                             }
                             .onChange(of: bpmText) { newValue in
                                 let sanitizedValue = newValue.filter { !$0.isWhitespace }
@@ -399,7 +411,9 @@ public struct TransportBarView: View {
                                     bpmText = sanitizedValue
                                     return
                                 }
-                                guard let value = Double(newValue),
+                                // A song with one tempo follows the typing.
+                                guard focusedField == .bpm, audioEngine.tempoMap.hasOneTempo,
+                                      let value = Double(newValue),
                                       value >= 20.0,
                                       value <= 400.0 else { return }
                                 audioEngine.commitBPM(value)
@@ -425,7 +439,7 @@ public struct TransportBarView: View {
                     Text("METER")
                         .font(.system(size: 8, weight: .black))
                         .foregroundColor(.white.opacity(0.4))
-                    TimeSignaturePicker(audioEngine: audioEngine)
+                    TimeSignaturePicker(audioEngine: audioEngine, projectState: projectState)
                 }
             }
 
@@ -812,19 +826,34 @@ private struct TransportTimeText: View {
 /// The project's time signature: beats per bar / note value of a beat.
 private struct TimeSignaturePicker: View {
     @ObservedObject var audioEngine: AudioEngineManager
+    let projectState: ProjectState
+    /// Bar of the time signature the playhead is in.
+    @State private var section = 0
+
+    private func change(at time: Double) -> MeterChange {
+        let map = audioEngine.tempoMap
+        return map.meterChange(atTick: map.tick(atSeconds: time))
+    }
+
+    private var meter: MusicalMeter {
+        let meters = audioEngine.tempoMap.meters
+        return (meters.last { $0.bar <= section } ?? meters[0]).meter
+    }
 
     var body: some View {
         HStack(spacing: 1) {
-            part(audioEngine.tempoMap.startMeter.beatsPerBar, choices: MusicalMeter.selectableBeatsPerBar) { value in
-                audioEngine.commitMeter(MusicalMeter(beatsPerBar: value, beatUnit: audioEngine.tempoMap.startMeter.beatUnit))
+            part(meter.beatsPerBar, choices: MusicalMeter.selectableBeatsPerBar) { value in
+                projectState.setMeterAtPlayhead(MusicalMeter(beatsPerBar: value, beatUnit: meter.beatUnit))
             }
             Text(verbatim: "/")
                 .font(.system(size: 11, weight: .bold, design: .monospaced))
                 .foregroundColor(.white.opacity(0.5))
-            part(audioEngine.tempoMap.startMeter.beatUnit, choices: MusicalMeter.selectableBeatUnits) { value in
-                audioEngine.commitMeter(MusicalMeter(beatsPerBar: audioEngine.tempoMap.startMeter.beatsPerBar, beatUnit: value))
+            part(meter.beatUnit, choices: MusicalMeter.selectableBeatUnits) { value in
+                projectState.setMeterAtPlayhead(MusicalMeter(beatsPerBar: meter.beatsPerBar, beatUnit: value))
             }
         }
+        .onReceive(audioEngine.transportClock.$time.map { change(at: $0).bar }.removeDuplicates()) { section = $0 }
+        .onChange(of: audioEngine.tempoMap.meters) { _ in section = change(at: audioEngine.currentTime).bar }
     }
 
     private func part(_ value: Int, choices: [Int], select: @escaping (Int) -> Void) -> some View {

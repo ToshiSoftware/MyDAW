@@ -85,6 +85,11 @@ public final class ProjectState: ObservableObject {
         let masterVolumeAutomation: [VolumeAutomationPoint]
         /// Nil when there was no chord track.
         let chords: [ChordEvent]?
+        let tempoMap: TempoMap
+        /// Set when the step changed the tempo map: only then does undoing it
+        /// bring the old one back (a tempo typed in the transport bar is not
+        /// undone by undoing an edit from before it).
+        var restoresTempoMap = false
     }
 
     /// Tracks and folder headers in display order; a folder's tracks follow
@@ -216,6 +221,11 @@ public final class ProjectState: ObservableObject {
     @Published public var punchRange = PunchRangeDocument()
     /// The chord track under the ruler; nil when the project has none.
     @Published public internal(set) var chordTrack: ChordTrack?
+    /// The tempo track's row under the ruler.
+    @Published public var showsTempoTrack = false
+    /// Whether audio clips move with the bars when the tempo changes (nil:
+    /// not asked yet; they stay).
+    @Published public var audioFollowsTempo: Bool?
     @Published public var songRange = SongRangeDocument() {
         didSet { audioEngine.songEndTime = songEndTime }
     }
@@ -725,7 +735,8 @@ public final class ProjectState: ObservableObject {
                 result[track.id] = track.volumeAutomation
             },
             masterVolumeAutomation: audioEngine.masterAutomation.volumeAutomation,
-            chords: chordTrack?.chords
+            chords: chordTrack?.chords,
+            tempoMap: tempoMap
         )
     }
 
@@ -735,13 +746,15 @@ public final class ProjectState: ObservableObject {
     }
 
     public func endClipEdit() {
-        guard clipEditHoldDepth == 0, let snapshot = activeClipEditSnapshot else { return }
+        guard clipEditHoldDepth == 0, var snapshot = activeClipEditSnapshot else { return }
         activeClipEditSnapshot = nil
         addSeamFades(since: snapshot)
         // A press on a handle without moving it leaves the clips unchanged;
         // don't push an undo step for it.
         let current = makeClipEditSnapshot()
-        guard snapshot.clipsByTrack != current.clipsByTrack
+        snapshot.restoresTempoMap = snapshot.tempoMap != current.tempoMap
+        guard snapshot.restoresTempoMap
+            || snapshot.clipsByTrack != current.clipsByTrack
             || snapshot.midiClipsByTrack != current.midiClipsByTrack
             || snapshot.volumeAutomationByTrack != current.volumeAutomationByTrack
             || snapshot.masterVolumeAutomation != current.masterVolumeAutomation
@@ -804,6 +817,11 @@ public final class ProjectState: ObservableObject {
     }
 
     private func restoreClipEditSnapshot(_ snapshot: ClipEditSnapshot) {
+        if snapshot.restoresTempoMap {
+            let old = tempoMap
+            audioEngine.tempoMap = snapshot.tempoMap
+            keepView(from: old, to: snapshot.tempoMap)
+        }
         // A track added after the snapshot is left as it is (adding tracks
         // is not undone), rather than emptied.
         for track in tracks where snapshot.clipsByTrack[track.id] != nil {
@@ -859,7 +877,9 @@ public final class ProjectState: ObservableObject {
         // Not until the takes are finalized: the snapshot has no take yet.
         guard !audioEngine.isPlaying && !audioEngine.isRecordingLocked,
               let snapshot = undoStack.popLast() else { return }
-        redoStack.append(makeClipEditSnapshot())
+        var current = makeClipEditSnapshot()
+        current.restoresTempoMap = snapshot.restoresTempoMap
+        redoStack.append(current)
         restoreClipEditSnapshot(snapshot)
         updateHistoryAvailability()
     }
@@ -867,7 +887,9 @@ public final class ProjectState: ObservableObject {
     public func redo() {
         guard !audioEngine.isPlaying && !audioEngine.isRecordingLocked,
               let snapshot = redoStack.popLast() else { return }
-        undoStack.append(makeClipEditSnapshot())
+        var current = makeClipEditSnapshot()
+        current.restoresTempoMap = snapshot.restoresTempoMap
+        undoStack.append(current)
         restoreClipEditSnapshot(snapshot)
         updateHistoryAvailability()
     }
@@ -1204,10 +1226,6 @@ public final class ProjectState: ObservableObject {
         alert.addButton(withTitle: String(localized: "Use File Time Signature"))
         alert.addButton(withTitle: String(localized: "Keep Project Time Signature"))
         return alert.runModal() == .alertFirstButtonReturn
-    }
-
-    private static func tempoText(_ tempo: Double) -> String {
-        tempo == tempo.rounded() ? String(Int(tempo)) : String(format: "%.2f", tempo)
     }
 
     public func importAudioFile(_ url: URL, intoTrackId trackId: UUID) {
@@ -1942,6 +1960,8 @@ public final class ProjectState: ObservableObject {
             timelineScrollTime: timelineScrollTime,
             showsBeats: showsBeats,
             tempoMap: tempoMap,
+            showsTempoTrack: showsTempoTrack,
+            audioFollowsTempo: audioFollowsTempo,
             metronomeEnabled: audioEngine.metronomeEnabled,
             metronomeTimingOffsetMs: audioEngine.metronomeTimingOffsetMs,
             metronomeVolume: audioEngine.metronomeVolume,
@@ -2660,6 +2680,8 @@ public final class ProjectState: ObservableObject {
             timelineScrollTime = max(0.0, document.timelineScrollTime)
             scrollRestoreRevision += 1
             audioEngine.tempoMap = map
+            showsTempoTrack = document.showsTempoTrack ?? !map.isConstant
+            audioFollowsTempo = document.audioFollowsTempo
             audioEngine.metronomeEnabled = document.metronomeEnabled
             audioEngine.metronomeTimingOffsetMs = document.metronomeTimingOffsetMs
             audioEngine.metronomeVolume = document.metronomeVolume

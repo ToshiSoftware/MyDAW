@@ -1017,7 +1017,7 @@ final class PianoRollCanvas: NSView {
         let lastTick = tick(atX: rect.maxX) + 1
         let step = controller.gridTicks
         let showsGrid = CGFloat(step) * ppt >= 6
-        var lineTick = firstTick / step * step
+        var lineTick = map.gridLine(atOrBeforeTick: firstTick, step: step)
         while lineTick <= lastTick {
             let lineX = x(ofTick: lineTick)
             let shade: CGFloat
@@ -1029,12 +1029,12 @@ final class PianoRollCanvas: NSView {
             } else if showsGrid {
                 shade = 0.19
             } else {
-                lineTick += step
+                lineTick = map.gridLine(afterTick: lineTick, step: step)
                 continue
             }
             NSColor(white: shade, alpha: 1).setFill()
             NSRect(x: lineX, y: rect.minY, width: 1, height: rect.height).fill()
-            lineTick += step
+            lineTick = map.gridLine(afterTick: lineTick, step: step)
         }
     }
 

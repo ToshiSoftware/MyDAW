@@ -205,6 +205,9 @@ public struct TempoMap: Hashable, Sendable {
         ticks(atSeconds: seconds) / Double(MIDITiming.ticksPerBeat)
     }
 
+    /// The tempo point whose section holds `tick`.
+    public func tempoPoint(atTick tick: Int) -> TempoPoint { tempos[tempoIndex(atTick: Double(tick))] }
+
     public func bpm(atTick tick: Double) -> Double {
         let index = tempoIndex(atTick: tick)
         let point = tempos[index]
@@ -246,6 +249,34 @@ public struct TempoMap: Hashable, Sendable {
 
     public func meter(atTick tick: Int) -> MusicalMeter {
         meters[Self.index(of: max(0, tick), in: meterTicks)].meter
+    }
+
+    /// The time signature change whose section holds `tick`.
+    public func meterChange(atTick tick: Int) -> MeterChange {
+        meters[Self.index(of: max(0, tick), in: meterTicks)]
+    }
+
+    // MARK: Note grid
+
+    /// The grid of `step` ticks begins again where a time signature does, so
+    /// it stays on the bars after, say, a single bar of 7/8. This is its line
+    /// at or before `tick`.
+    public func gridLine(atOrBeforeTick tick: Int, step: Int) -> Int {
+        let origin = meterTicks[Self.index(of: max(0, tick), in: meterTicks)]
+        return origin + max(0, tick - origin) / step * step
+    }
+
+    public func gridLine(afterTick tick: Int, step: Int) -> Int {
+        let index = Self.index(of: max(0, tick), in: meterTicks)
+        let line = gridLine(atOrBeforeTick: tick, step: step) + step
+        return index + 1 < meterTicks.count ? min(line, meterTicks[index + 1]) : line
+    }
+
+    public func gridLine(nearestToTick tick: Int, step: Int) -> Int {
+        guard tick > 0 else { return 0 }
+        let before = gridLine(atOrBeforeTick: tick, step: step)
+        let after = gridLine(afterTick: tick, step: step)
+        return tick - before < after - tick ? before : after
     }
 
     /// The start of the bar that holds `tick`.
