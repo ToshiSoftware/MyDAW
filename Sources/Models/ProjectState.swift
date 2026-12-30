@@ -749,7 +749,9 @@ public final class ProjectState: ObservableObject {
         activeClipEditSnapshot = makeClipEditSnapshot()
     }
 
-    public func endClipEdit() {
+    /// `keepingSeamsWithin`: sets of clips whose cuts into one another are
+    /// wanted as they are.
+    func endClipEdit(keepingSeamsWithin sets: [[AudioClip]] = []) {
         guard clipEditHoldDepth == 0, var snapshot = activeClipEditSnapshot else { return }
         activeClipEditSnapshot = nil
         do {
@@ -763,7 +765,7 @@ public final class ProjectState: ObservableObject {
             }
             return
         }
-        addSeamFades(since: snapshot)
+        addSeamFades(since: snapshot, except: sets.map { Set($0.map(\.id)) })
         // A press on a handle without moving it leaves the clips unchanged;
         // don't push an undo step for it.
         let current = makeClipEditSnapshot()
@@ -782,7 +784,7 @@ public final class ProjectState: ObservableObject {
     /// Gives the clip edges that came to lie inside another clip through this
     /// edit a short crossfade, unless they have a fade: a hard cut can click.
     /// Belongs to the edit's undo step.
-    private func addSeamFades(since snapshot: ClipEditSnapshot) {
+    private func addSeamFades(since snapshot: ClipEditSnapshot, except wanted: [Set<UUID>]) {
         let current = makeClipEditSnapshot()
         var found: [(track: AudioTrack, clip: AudioClip, seam: ClipSeam)] = []
         for track in tracks {
@@ -790,7 +792,8 @@ public final class ProjectState: ObservableObject {
             let after = current.clipsByTrack[track.id] ?? []
             guard after.count > 1, before != after else { continue }
             let seams = ClipLayering.seamsNeedingFade(
-                before: before.map(\.seamSource), after: after.map(\.seamSource))
+                before: before.map(\.seamSource), after: after.map(\.seamSource),
+                wanted: wanted.map { set in after.filter { set.contains($0.id) }.map(\.seamSource) })
             for seam in seams {
                 if let clip = track.clips.first(where: { $0.id == seam.clipID }) { found.append((track, clip, seam)) }
             }

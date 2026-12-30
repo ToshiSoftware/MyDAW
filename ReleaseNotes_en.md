@@ -14,6 +14,7 @@ Release dates before 4.0 are estimated from the development records.
 - The chord track is now **shown or hidden** instead of deleted. Hiding it keeps its chords.
 - MIDI files are read and written with their tempo and time signature changes.
 - Fixed: the shown time selection did not follow when the height of a track or take was changed.
+- Copying a range of a take to the track now **places the take's clips as they are** instead of making one clip of them. The copy stays the same as the take when the tempo changes.
 
 ## Changes in 5.6 (Latest)
 

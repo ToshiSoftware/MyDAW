@@ -472,9 +472,10 @@ extension ClipLayering {
     }
 
     /// The seams of `after` that `before` did not have and whose edge has no
-    /// fade. A seam that was there keeps its hard cut: it may be wanted.
-    public static func seamsNeedingFade(before: [ClipSeamSource], after: [ClipSeamSource]) -> [ClipSeam] {
-        let known = seams(before)
+    /// fade. A seam that was there keeps its hard cut: it may be wanted. So
+    /// does one between clips of a `wanted` set.
+    public static func seamsNeedingFade(before: [ClipSeamSource], after: [ClipSeamSource], wanted: [[ClipSeamSource]] = []) -> [ClipSeam] {
+        let known = seams(before) + wanted.flatMap(seams)
         let spans = Dictionary(after.map { ($0.span.id, $0.span) }, uniquingKeysWith: { first, _ in first })
         return seams(after).filter { seam in
             guard let span = spans[seam.clipID],

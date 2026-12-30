@@ -186,7 +186,7 @@ enum TakeCommands {
             },
             ControlCommand(
                 "take.copy_to_track",
-                "Copies a time range of a take to its track, at the same time, as one new clip on top of the clips there (it replaces what is heard in the range, silence included). It sounds as the take does there (gain, fades, overlaps) and is independent of the take. One Undo step. Returns the new clip. It is heard once no take of the track is soloed. In a group folder the take with this number on every track is copied to its own track (a silent clip where it has nothing): send it for one track only.",
+                "Copies a time range of a take to its track, at the same time, on top of the clips there (it replaces what is heard in the range, silence included). The take's clips are copied as they are, cut to the range, with a silent clip below where the range has gaps or fades over older clips. They are independent of the take. One Undo step. Returns the first new clip that sounds, and all of them in 'clips' (bottom to top) when there are several. It is heard once no take of the track is soloed. In a group folder the take with this number on every track is copied to its own track (a silent clip where it has nothing): send it for one track only.",
                 properties: [
                     "track": ControlSchema.track, "take": takeSchema,
                     "start": ControlSchema.position, "end": ControlSchema.position,
@@ -203,16 +203,18 @@ enum TakeCommands {
                 guard state.groupLanes(of: take).contains(where: { ProjectState.hasSound(in: $0, from: start, to: end) }) else {
                     throw ControlError(.invalidParams, "Take \(take.takeNumber) has no unmuted clip in this range.", hint: "take.list shows its clips.")
                 }
-                let clip: AudioClip?
+                let clips: [AudioClip]
                 do {
-                    clip = try state.copyToTrack(from: take, start: start, end: end)
+                    clips = try state.copyToTrack(from: take, start: start, end: end)
                 } catch {
                     throw ControlError(.internalError, "The range could not be copied: \(error.localizedDescription)")
                 }
-                guard let clip, let parent = state.parentTrack(ofTake: take) else {
+                guard let clip = clips.first(where: { !$0.fileURL.lastPathComponent.hasPrefix("Silence_") }) ?? clips.first, let parent = state.parentTrack(ofTake: take) else {
                     throw ControlError(.internalError, "The take has no track.")
                 }
-                return ClipCommands.groupJSON(state.groupClips(of: clip, on: parent), in: state)
+                var result = ClipCommands.groupJSON(state.groupClips(of: clip, on: parent), in: state)
+                if clips.count > 1 { result["clips"] = clips.map { ClipCommands.clipJSON($0, on: parent, in: state) } }
+                return result
             },
         ]
     }

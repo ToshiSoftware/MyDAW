@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import SwiftUI
 
@@ -140,8 +141,8 @@ extension ProjectState {
         take.clips.contains { !$0.isMuted && $0.startTime < end && $0.startTime + $0.duration > start }
     }
 
-    /// Copies the selected range of `take` to its track as one new clip on
-    /// top of the clips there. The clip is independent of the take.
+    /// Copies the selected range of `take` to its track, on top of the clips
+    /// there. The copy is independent of the take.
     public func copySelectedRangeToTrack(from take: AudioTrack) {
         guard canCopyToTrack(from: take), let selection = timeSelection else { return }
         do {
@@ -155,39 +156,115 @@ extension ProjectState {
         }
     }
 
-    /// The copy itself, one undo step (also used by external control). In a
-    /// group folder each take with the same number is copied to its own track;
-    /// one without sound there gives a silent clip, so that nothing older is
-    /// heard. If one cannot be copied, none is.
-    /// Returns the new clip of `take`, nil when it has no track.
+    /// The copy itself, one undo step (also used by external control). The
+    /// take's clips are laid on the track as they are, cut to the range: they
+    /// play the same files, so take and copy stay the same when the tempo
+    /// changes and stretches them. Where the range is silent or fades, a
+    /// silent clip below keeps older clips of the track from being heard. In
+    /// a group folder each take with the same number is copied to its own
+    /// track; one without sound there gives a silent clip. If one cannot be
+    /// copied, none is.
+    /// Returns the new clips on the track of `take`, bottom to top.
     @discardableResult
-    func copyToTrack(from take: AudioTrack, start: Double, end: Double) throws -> AudioClip? {
-        var copies: [(take: AudioTrack, parent: AudioTrack, clip: AudioClip)] = []
-        do {
-            for take in groupLanes(of: take) {
-                guard let parent = parentTrack(ofTake: take) else { continue }
-                copies.append((take, parent, try Self.makeClip(
-                    from: take, start: start, end: end,
-                    rate: audioEngine.hardwareSampleRate,
-                    directory: audioEngine.recordingsDirectory,
-                    name: recordingName(for: take)
-                )))
-            }
-        } catch {
-            // Only files made here: an unedited range plays from the take's.
-            for copy in copies where !copy.take.clips.contains(where: { $0.fileURL == copy.clip.fileURL }) {
-                try? FileManager.default.removeItem(at: copy.clip.fileURL)
-            }
-            throw error
+    func copyToTrack(from take: AudioTrack, start: Double, end: Double) throws -> [AudioClip] {
+        var copies: [(take: AudioTrack, parent: AudioTrack, pieces: [AudioClip])] = []
+        for lane in groupLanes(of: take) {
+            guard let parent = parentTrack(ofTake: lane) else { continue }
+            copies.append((lane, parent, try Self.heardPieces(of: lane, from: start, to: end)))
         }
-        guard !copies.isEmpty else { return nil }
+        guard !copies.isEmpty else { return [] }
+
+        // The same on every track of a group, so that the clips go together.
+        let needsSilence = copies.contains { copy in
+            copy.pieces.isEmpty
+                || Self.hasSound(in: copy.parent, from: start, to: end) && !Self.fill(copy.pieces, from: start, to: end)
+        }
+        if needsSilence {
+            let directory = audioEngine.recordingsDirectory
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            let file = RecordingFileName.nextURL(in: directory, stem: "Silence")
+            do {
+                try Self.writeSilence(seconds: end - start, rate: audioEngine.hardwareSampleRate, to: file)
+            } catch {
+                try? FileManager.default.removeItem(at: file)
+                throw error
+            }
+            for index in copies.indices {
+                // Above silence a fade would now count as a crossfade.
+                let spans = ClipLayering.spans(for: copies[index].pieces)
+                for piece in copies[index].pieces {
+                    let curves = (ClipLayering.resolvedCurve(spans, clip: piece.id, atStart: true),
+                                  ClipLayering.resolvedCurve(spans, clip: piece.id, atStart: false))
+                    if piece.fadeInDuration > 0 { piece.fadeInCurve = curves.0 }
+                    if piece.fadeOutDuration > 0 { piece.fadeOutCurve = curves.1 }
+                }
+                let silence = AudioClip(startTime: start, fileURL: file)
+                silence.loadMetadata()
+                silence.setTrim(startTime: start, sourceStartTime: 0, duration: end - start)
+                copies[index].pieces.insert(silence, at: 0)
+            }
+        }
+
         beginClipEdit()
         for copy in copies {
-            copy.parent.restoreClip(copy.clip)
+            for clip in copy.pieces {
+                clip.sourceTakeNumber = copy.take.takeNumber
+                copy.parent.restoreClip(clip)
+            }
         }
-        endClipEdit()
+        // The take's own hard cuts are copied as they are.
+        endClipEdit(keepingSeamsWithin: copies.map(\.pieces))
         audioEngine.syncAfterClipEdit(tracks, fxChannels: fxChannels)
-        return copies.first { $0.take === take }?.clip
+        return copies.first { $0.take === take }?.pieces ?? []
+    }
+
+    /// Copies of the clips heard in the range, cut to it, in layer order.
+    private static func heardPieces(of take: AudioTrack, from start: Double, to end: Double) throws -> [AudioClip] {
+        let spans = ClipLayering.spans(for: take.clips)
+        return try take.clips.compactMap { clip in
+            guard !clip.isMuted, ClipLayering.segments(spans, clip: clip.id).contains(where: {
+                $0.kind != .hidden && $0.start < end && $0.end > start
+            }) else { return nil }
+            // Playback leaves missing files out; a copy without them would
+            // not be what the take holds.
+            guard !clip.isFileMissing else {
+                throw CocoaError(.fileReadNoSuchFile, userInfo: [NSFilePathErrorKey: clip.fileURL.path])
+            }
+            return clip.piece(from: start, to: end)
+        }
+    }
+
+    /// Whether the clips are at full level all through the range, so nothing
+    /// below them is heard.
+    private static func fill(_ clips: [AudioClip], from start: Double, to end: Double) -> Bool {
+        let tolerance = 0.0001
+        var reached = start
+        for clip in clips.sorted(by: { $0.startTime + $0.fadeInDuration < $1.startTime + $1.fadeInDuration }) {
+            guard clip.startTime + clip.fadeInDuration <= reached + tolerance else { return false }
+            reached = max(reached, clip.startTime + clip.duration - clip.fadeOutDuration)
+        }
+        return reached >= end - tolerance
+    }
+
+    private static func writeSilence(seconds: Double, rate: Double, to url: URL) throws {
+        let file = try AVAudioFile(forWriting: url, settings: [
+            AVFormatIDKey: kAudioFormatLinearPCM,
+            AVSampleRateKey: rate,
+            AVNumberOfChannelsKey: 1,
+            AVLinearPCMBitDepthKey: 16,
+            AVLinearPCMIsFloatKey: false,
+            AVLinearPCMIsBigEndianKey: false,
+        ])
+        guard let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 65_536),
+              let samples = buffer.floatChannelData else { throw CocoaError(.fileWriteUnknown) }
+        samples[0].update(repeating: 0, count: Int(buffer.frameCapacity))
+        // One frame more, so rounding never leaves the file too short.
+        var left = Int64(saturating: (seconds * rate).rounded(.up)) + 1
+        while left > 0 {
+            buffer.frameLength = AVAudioFrameCount(min(left, Int64(buffer.frameCapacity)))
+            try file.write(from: buffer)
+            left -= Int64(buffer.frameLength)
+        }
     }
 
     /// A clip that moves from `source` to `destination` shows the take it
