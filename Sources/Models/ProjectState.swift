@@ -1119,7 +1119,11 @@ public final class ProjectState: ObservableObject {
         // Time signatures MyDAW cannot select stay out, without asking.
         let fileMeters = file.selectableMeters
         let usesMeter = !fileMeters.isEmpty && fileMeters != tempoMap.meters && confirmAdoptMIDIFileMeter(fileMeters)
+        let takenBack = takenBackEditCount
         adopt(tempos: usesTempo ? file.tempos : nil, meters: usesMeter ? fileMeters : nil)
+        // Cancelled while recordings were fitted to the tempo, or failed: not
+        // the notes alone, at another tempo than asked for.
+        guard takenBackEditCount == takenBack else { return }
         let map = tempoMap
         var target = tracks.first { $0.id == trackId && $0.kind == .instrument }
         var firstTrack: AudioTrack?
