@@ -21,6 +21,8 @@ enum StateSerializer {
             "sampleRate": engine.deviceSampleRate,
             "metronome": engine.metronomeEnabled,
         ]
+        // Only when the song has more than the start's; see project.get_tempo_map.
+        if !engine.tempoMap.isConstant { project["tempoMap"] = SettingsCommands.tempoMapJSON(state) }
         var songRange: [String: Any] = [:]
         if let start = state.songStartTime { songRange["start"] = ControlUnits.positionJSON(seconds: start, in: state) }
         if let end = state.songEndTime { songRange["end"] = ControlUnits.positionJSON(seconds: end, in: state) }

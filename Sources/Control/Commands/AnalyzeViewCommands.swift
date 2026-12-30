@@ -149,7 +149,7 @@ enum AnalyzeViewCommands {
     static var exportSMF: ControlCommand {
         ControlCommand(
             "midiclip.export_smf",
-            "Writes a MIDI clip (what it plays: notes and controller events inside the clip) to a Standard MIDI File (format 0, the project's tempo and time signature). By default the file starts at the clip's start; with keep_position it starts at the song's start.",
+            "Writes a MIDI clip (what it plays: notes and controller events inside the clip) to a Standard MIDI File (format 0, with the project's tempos and time signatures there). By default the file starts at the clip's start; with keep_position it starts at the song's start.",
             properties: [
                 "clip": MIDICommands.clipSchema, "track": ControlSchema.track,
                 "path": ControlSchema.string("Output .mid file (absolute)."),
@@ -170,8 +170,9 @@ enum AnalyzeViewCommands {
                                    hint: "Ask the user, then send again with overwrite: true.")
             }
             var output = StandardMIDIFile.OutputTrack(name: track.name)
-            output.add(clip, origin: try context.params.bool("keep_position") == true ? 0 : clip.startTick)
-            let data = StandardMIDIFile.data(output, format: 0, bpm: state.tempoMap.startBPM, meter: state.tempoMap.startMeter)
+            let origin = try context.params.bool("keep_position") == true ? 0 : clip.startTick
+            output.add(clip, origin: origin)
+            let data = StandardMIDIFile.data(output, format: 0, tempoMap: state.tempoMap, origin: origin)
             do {
                 try data.write(to: url, options: .atomic)
             } catch {

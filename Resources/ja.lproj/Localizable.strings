@@ -724,3 +724,5 @@
 "Time Signature" = "拍子";
 "Time signature from bar %lld on" = "%lld 小節目からの拍子";
 "What should audio clips do when the tempo changes?" = "テンポを変えたとき、オーディオクリップをどうしますか？";
+"Tempos in the file: %lld, starting at %@ BPM. They replace all tempos of the project." = "ファイルのテンポは %1$lld 個で、最初は %2$@ BPM です。プロジェクトのテンポはすべて置き換わります。";
+"Time signatures in the file: %lld, starting with %@. They replace all time signatures of the project." = "ファイルの拍子は %1$lld 個で、最初は %2$@ です。プロジェクトの拍子はすべて置き換わります。";

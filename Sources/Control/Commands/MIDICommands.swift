@@ -501,8 +501,9 @@ enum MIDICommands {
                     "track": ControlSchema.track,
                     "at": ControlSchema.position,
                     "file_track": ControlSchema.integer("Only this part of the file (from 1, as the result's 'parts' lists them)."),
-                    "use_tempo": ControlSchema.boolean("Set the project tempo to the file's."),
-                    "use_meter": ControlSchema.boolean("Set the project time signature to the file's."),
+                    "use_tempo": ControlSchema.boolean("Replace all tempos of the project with the file's (with 'at': only its first)."),
+                    "use_meter": ControlSchema.boolean("Replace all time signatures of the project with the file's (with 'at': only its first)."),
+                    "audio": SettingsCommands.audioSchema,
                 ],
                 required: ["path", "track"],
                 attributes: [.needsProject, .mutating, .stoppedOnly, .core]
@@ -532,11 +533,16 @@ enum MIDICommands {
                     parts = [parts[number - 1]]
                 }
                 let at = try tick(params, "at", in: state)
-                if try params.bool("use_tempo") == true, let tempo = file.tempo {
-                    state.audioEngine.commitBPM((tempo * 100).rounded() / 100)
+                let audioMoves = try SettingsCommands.audioMoves(params, in: state)
+                var tempos = try params.bool("use_tempo") == true && !file.tempos.isEmpty ? file.tempos : nil
+                var meters = try params.bool("use_meter") == true && !file.selectableMeters.isEmpty ? file.selectableMeters : nil
+                if at != nil {
+                    // Moved, the file's changes would be at the wrong bars.
+                    tempos = tempos.map { [$0[0]] }
+                    meters = meters.map { [$0[0]] }
                 }
-                if try params.bool("use_meter") == true, let meter = file.meter, meter.isSelectable {
-                    state.audioEngine.commitMeter(meter)
+                if tempos != nil || meters != nil {
+                    state.adopt(tempos: tempos, meters: meters, audioMoves: audioMoves)
                 }
                 let map = state.tempoMap
                 let first = parts.compactMap(\.firstTick).min() ?? 0
@@ -562,6 +568,8 @@ enum MIDICommands {
                 result["bpm"] = state.tempoMap.startBPM
                 if let tempo = file.tempo { result["fileTempo"] = tempo }
                 if let meter = file.meter { result["fileMeter"] = meter.text }
+                result["fileTempoCount"] = file.tempos.count
+                result["fileMeterCount"] = file.meters.count
                 return result
             },
         ]

@@ -32,9 +32,16 @@ struct StandardMIDIFile {
     /// left out). A format-0 file using several channels is split into one
     /// track per channel.
     var tracks: [Track] = []
+    /// Every tempo in the file, in order, one per tick.
+    private(set) var tempos: [TempoPoint] = []
+    /// Every time signature in the file, each at the nearest bar line.
+    private(set) var meters: [MeterChange] = []
     /// The first tempo in the file (BPM), if any.
-    var tempo: Double?
-    var meter: MusicalMeter?
+    var tempo: Double? { tempos.first?.bpm }
+    var meter: MusicalMeter? { meters.first?.meter }
+    /// The time signatures for a project: up to the first that MyDAW cannot
+    /// select, as the bars after it would be wrong.
+    var selectableMeters: [MeterChange] { Array(meters.prefix { $0.meter.isSelectable }) }
 
     init(contentsOf url: URL) throws {
         try self.init(data: Data(contentsOf: url))
@@ -55,6 +62,7 @@ struct StandardMIDIFile {
             Int((Double(tick) * Double(MIDITiming.ticksPerBeat) / Double(division)).rounded())
         }
         var parsed: [Track] = []
+        var conductor = Conductor()
         for _ in 0..<trackCount {
             // Chunks other than MTrk are skipped, as the format requires.
             guard let tag = reader.readTag() else { break }
@@ -64,8 +72,11 @@ struct StandardMIDIFile {
                 continue
             }
             let chunk = try reader.slice(length)
-            parsed.append(try Self.readTrack(chunk, scale: scale, tempo: &tempo, meter: &meter))
+            parsed.append(try Self.readTrack(chunk, scale: scale, conductor: &conductor))
         }
+
+        tempos = conductor.orderedTempos
+        meters = conductor.orderedMeters
 
         if format == 0, let track = parsed.first {
             let channels = Set(track.notes.map(\.channel) + track.events.map(\.channel))
@@ -82,11 +93,49 @@ struct StandardMIDIFile {
         tracks = parsed.filter { !$0.isEmpty }
     }
 
+    /// The tempos and time signatures met while reading, at MyDAW's ticks.
+    private struct Conductor {
+        var tempos: [(tick: Int, bpm: Double)] = []
+        var meters: [(tick: Int, meter: MusicalMeter)] = []
+
+        /// A file is at 120 BPM and 4/4 until it says otherwise.
+        var orderedTempos: [TempoPoint] {
+            var points: [TempoPoint] = []
+            // Equal ticks keep the file's order; the later one counts.
+            for (_, tempo) in tempos.enumerated().sorted(by: { ($0.element.tick, $0.offset) < ($1.element.tick, $1.offset) }) {
+                if points.isEmpty, tempo.tick > 0 { points.append(TempoPoint(tick: 0, bpm: 120)) }
+                if points.last?.tick == tempo.tick { points.removeLast() }
+                if points.last?.bpm != tempo.bpm { points.append(TempoPoint(tick: tempo.tick, bpm: tempo.bpm)) }
+            }
+            return points
+        }
+
+        var orderedMeters: [MeterChange] {
+            var changes: [MeterChange] = []
+            // The last time signature met, also when it only repeats the one before.
+            var start = 0
+            var bar = 0
+            for (_, item) in meters.enumerated().sorted(by: { ($0.element.tick, $0.offset) < ($1.element.tick, $1.offset) }) {
+                if changes.isEmpty, item.tick > 0 { changes.append(MeterChange(bar: 0, meter: .common)) }
+                guard let last = changes.last else {
+                    changes.append(MeterChange(bar: 0, meter: item.meter))
+                    continue
+                }
+                let length = last.meter.ticksPerBar
+                let bars = (max(0, item.tick - start) + length / 2) / length
+                if bars == 0 { changes.removeLast() }
+                start += bars * length
+                bar += bars
+                if changes.last?.meter != item.meter { changes.append(MeterChange(bar: bar, meter: item.meter)) }
+            }
+            return changes
+        }
+    }
+
     private static func readTrack(
         _ bytes: ByteReader,
         scale: (Int) -> Int,
-        tempo: inout Double?,
-        meter: inout MusicalMeter?
+        conductor: inout Conductor
     ) throws -> Track {
         var reader = bytes
         var track = Track()
@@ -120,13 +169,19 @@ struct StandardMIDIFile {
                     let name = String(decoding: data.remaining, as: UTF8.self)
                         .trimmingCharacters(in: .whitespacesAndNewlines.union(.controlCharacters))
                     track.name = name.isEmpty ? nil : name
-                case 0x51 where tempo == nil && data.count >= 3:
+                case 0x51 where data.count >= 3:
                     let bytes = Array(data.remaining)
                     let microseconds = Int(bytes[0]) << 16 | Int(bytes[1]) << 8 | Int(bytes[2])
-                    if microseconds > 0 { tempo = 60_000_000.0 / Double(microseconds) }
-                case 0x58 where meter == nil && data.count >= 2:
+                    if microseconds > 0 {
+                        // 120.5 BPM is written as 497925 µs: read it back as it was.
+                        let exact = 60_000_000.0 / Double(microseconds)
+                        let rounded = (exact * 100).rounded() / 100
+                        let isSame = Int((60_000_000.0 / rounded).rounded()) == microseconds
+                        conductor.tempos.append((scale(tick), isSame ? rounded : exact))
+                    }
+                case 0x58 where data.count >= 2 && data.remaining.first != 0:
                     let bytes = Array(data.remaining)
-                    meter = MusicalMeter(beatsPerBar: Int(bytes[0]), beatUnit: 1 << min(6, Int(bytes[1])))
+                    conductor.meters.append((scale(tick), MusicalMeter(beatsPerBar: Int(bytes[0]), beatUnit: 1 << min(6, Int(bytes[1])))))
                 default:
                     break
                 }
@@ -205,10 +260,11 @@ extension StandardMIDIFile {
         }
     }
 
-    /// A file of the one track, with the tempo and meter in it. Format 1
-    /// keeps a track using several channels in one piece when read again.
-    static func data(_ track: OutputTrack, format: UInt8, bpm: Double, meter: MusicalMeter) -> Data {
-        header(format: format) + chunk(track, conductor: conductorEvents(bpm: bpm, meter: meter))
+    /// A file of the one track, with the tempos and time signatures up to its
+    /// end in it. The file starts at the song's tick `origin`. Format 1 keeps
+    /// a track using several channels in one piece when read again.
+    static func data(_ track: OutputTrack, format: UInt8, tempoMap: TempoMap, origin: Int = 0) -> Data {
+        header(format: format) + chunk(track, conductor: conductorEvents(tempoMap, origin: origin, length: track.endTick))
     }
 
     private static func header(format: UInt8) -> Data {
@@ -220,29 +276,65 @@ extension StandardMIDIFile {
         ])
     }
 
-    private static func conductorEvents(bpm: Double, meter: MusicalMeter) -> [UInt8] {
-        let tempo = Int((60_000_000.0 / max(20.0, min(400.0, bpm))).rounded())
-        return [0x00, 0xFF, 0x51, 0x03, UInt8(tempo >> 16 & 0xFF), UInt8(tempo >> 8 & 0xFF), UInt8(tempo & 0xFF)]
-            // The beat as a power of two, MIDI clocks per beat (24 to a
-            // quarter note), 32nd notes per quarter note.
-            + [0x00, 0xFF, 0x58, 0x04, UInt8(clamping: meter.beatsPerBar),
-               UInt8(meter.beatUnit.trailingZeroBitCount), UInt8(clamping: 96 / meter.beatUnit), 8]
+    /// A 1/16 note: a MIDI file has no gradual tempo, so one is written as
+    /// steps this long.
+    private static let rampStep = MIDITiming.ticksPerBeat / 4
+
+    private static func conductorEvents(_ map: TempoMap, origin: Int, length: Int) -> [(tick: Int, bytes: [UInt8])] {
+        let end = origin + max(1, length)
+        var events: [(tick: Int, bytes: [UInt8])] = []
+        for (index, point) in map.tempos.enumerated() {
+            let next = index + 1 < map.tempos.count ? map.tempos[index + 1].tick : Int.max
+            guard next > origin, point.tick < end else { continue }
+            let start = max(origin, point.tick)
+            guard map.slope(ofTempo: index) != 0 else {
+                events.append((start - origin, tempoEvent(point.bpm)))
+                continue
+            }
+            var tick = start
+            while tick < min(next, end) {
+                let stepEnd = min(next, tick + rampStep)
+                // The step's average, so every step ends when it does in MyDAW.
+                let seconds = map.seconds(atTick: stepEnd) - map.seconds(atTick: tick)
+                events.append((tick - origin, tempoEvent(Double(stepEnd - tick) / Double(MIDITiming.ticksPerBeat) * 60 / seconds)))
+                tick = stepEnd
+            }
+        }
+        events.append((0, meterEvent(map.meter(atTick: origin))))
+        for change in map.meters {
+            let tick = map.bar(change.bar).startTick
+            if tick > origin, tick < end { events.append((tick - origin, meterEvent(change.meter))) }
+        }
+        return events
     }
 
-    private static func chunk(_ track: OutputTrack, conductor: [UInt8]) -> Data {
+    private static func tempoEvent(_ bpm: Double) -> [UInt8] {
+        let tempo = Int((60_000_000.0 / max(20.0, min(400.0, bpm))).rounded())
+        return [0xFF, 0x51, 0x03, UInt8(tempo >> 16 & 0xFF), UInt8(tempo >> 8 & 0xFF), UInt8(tempo & 0xFF)]
+    }
+
+    /// The beat as a power of two, MIDI clocks per beat (24 to a quarter
+    /// note), 32nd notes per quarter note.
+    private static func meterEvent(_ meter: MusicalMeter) -> [UInt8] {
+        [0xFF, 0x58, 0x04, UInt8(clamping: meter.beatsPerBar),
+         UInt8(meter.beatUnit.trailingZeroBitCount), UInt8(clamping: 96 / meter.beatUnit), 8]
+    }
+
+    private static func chunk(_ track: OutputTrack, conductor: [(tick: Int, bytes: [UInt8])]) -> Data {
         var name = track.name
         while name.utf8.count > 120 { name.removeLast() }
         var bytes: [UInt8] = [0x00, 0xFF, 0x03] + variableLength(name.utf8.count) + Array(name.utf8)
-        bytes += conductor
-        // Messages at one tick and order keep the order they were added in
-        // (bank select before its program change).
-        let order = track.messages.indices.sorted {
-            let (a, b) = (track.messages[$0], track.messages[$1])
+        // Tempos and time signatures come first at their tick, then the
+        // messages; at one tick and order they keep the order they were added
+        // in (bank select before its program change).
+        let messages = conductor.map { (tick: $0.tick, order: -1, bytes: $0.bytes) } + track.messages
+        let order = messages.indices.sorted {
+            let (a, b) = (messages[$0], messages[$1])
             return (a.tick, a.order, $0) < (b.tick, b.order, $1)
         }
         var last = 0
         for index in order {
-            let message = track.messages[index]
+            let message = messages[index]
             bytes += variableLength(message.tick - last) + message.bytes
             last = max(last, message.tick)
         }

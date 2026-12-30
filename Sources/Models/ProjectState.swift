@@ -1090,17 +1090,12 @@ public final class ProjectState: ObservableObject {
             presentProjectError(String(localized: "The MIDI file has no notes."))
             return
         }
-        if let tempo = file.tempo {
-            let rounded = (tempo * 100.0).rounded() / 100.0
-            if abs(rounded - tempoMap.startBPM) > 0.005, confirmAdoptMIDIFileTempo(rounded) {
-                audioEngine.commitBPM(rounded)
-            }
-        }
-        // A meter MyDAW cannot select stays out, without asking.
-        if let meter = file.meter, meter.isSelectable, meter != tempoMap.startMeter,
-           confirmAdoptMIDIFileMeter(meter) {
-            audioEngine.commitMeter(meter)
-        }
+        let usesTempo = !file.tempos.isEmpty && !Self.areSameTempos(file.tempos, tempoMap.tempos)
+            && confirmAdoptMIDIFileTempo(file.tempos)
+        // Time signatures MyDAW cannot select stay out, without asking.
+        let fileMeters = file.selectableMeters
+        let usesMeter = !fileMeters.isEmpty && fileMeters != tempoMap.meters && confirmAdoptMIDIFileMeter(fileMeters)
+        adopt(tempos: usesTempo ? file.tempos : nil, meters: usesMeter ? fileMeters : nil)
         let map = tempoMap
         var target = tracks.first { $0.id == trackId && $0.kind == .instrument }
         var firstTrack: AudioTrack?
@@ -1161,7 +1156,7 @@ public final class ProjectState: ObservableObject {
             let name = Self.midiFileName(number: index + 1, folder: folder(withID: track.folderID)?.name, track: track.name)
             files.append((
                 folderURL.appendingPathComponent(name),
-                StandardMIDIFile.data(output, format: 1, bpm: tempoMap.startBPM, meter: tempoMap.startMeter)
+                StandardMIDIFile.data(output, format: 1, tempoMap: tempoMap)
             ))
         }
         guard !files.isEmpty else {
@@ -1210,19 +1205,25 @@ public final class ProjectState: ObservableObject {
         return alert.runModal() == .alertFirstButtonReturn
     }
 
-    private func confirmAdoptMIDIFileTempo(_ tempo: Double) -> Bool {
+    private func confirmAdoptMIDIFileTempo(_ tempos: [TempoPoint]) -> Bool {
         let alert = NSAlert()
         alert.messageText = String(localized: "Use the MIDI file's tempo?")
-        alert.informativeText = String(localized: "The file is at \(Self.tempoText(tempo)) BPM; the project is at \(Self.tempoText(tempoMap.startBPM)) BPM.")
+        let tempo = Self.tempoText(tempos[0].bpm)
+        alert.informativeText = tempos.count == 1 && tempoMap.hasOneTempo
+            ? String(localized: "The file is at \(tempo) BPM; the project is at \(Self.tempoText(tempoMap.startBPM)) BPM.")
+            : String(localized: "Tempos in the file: \(tempos.count), starting at \(tempo) BPM. They replace all tempos of the project.")
         alert.addButton(withTitle: String(localized: "Use File Tempo"))
         alert.addButton(withTitle: String(localized: "Keep Project Tempo"))
         return alert.runModal() == .alertFirstButtonReturn
     }
 
-    private func confirmAdoptMIDIFileMeter(_ meter: MusicalMeter) -> Bool {
+    private func confirmAdoptMIDIFileMeter(_ meters: [MeterChange]) -> Bool {
         let alert = NSAlert()
         alert.messageText = String(localized: "Use the MIDI file's time signature?")
-        alert.informativeText = String(localized: "The file is in \(meter.text); the project is in \(tempoMap.startMeter.text).")
+        let meter = meters[0].meter.text
+        alert.informativeText = meters.count == 1 && tempoMap.meters.count == 1
+            ? String(localized: "The file is in \(meter); the project is in \(tempoMap.startMeter.text).")
+            : String(localized: "Time signatures in the file: \(meters.count), starting with \(meter). They replace all time signatures of the project.")
         alert.addButton(withTitle: String(localized: "Use File Time Signature"))
         alert.addButton(withTitle: String(localized: "Keep Project Time Signature"))
         return alert.runModal() == .alertFirstButtonReturn
