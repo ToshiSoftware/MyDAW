@@ -1,6 +1,6 @@
 # Tempo and Time Signature Changes: Development Plan
 
-Written: 2026-12-30. Target version: V6.0. Status: direction decided (option B), stages 0–5 implemented (2026-12-30, local commits), with method A (Signalsmith Stretch) for all stretching; the user check and the Windows port remain.
+Written: 2026-12-30. Target version: V6.0. Status: direction decided (option B), stages 0–5 implemented (2026-12-30), with method A (Signalsmith Stretch) for all stretching. Released as V6.0 on 2026-12-30.
 
 ## 1. Purpose and use
 
