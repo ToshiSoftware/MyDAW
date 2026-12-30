@@ -592,7 +592,7 @@ AUv3 app-extension instruments always run out of process (`.loadInProcess` has n
 - **AU plug-in windows**: the close button only hides the window, so the window (and the plug-in's view) stays in memory until the plug-in is removed or the project is closed.
 - **Track meter stalls**: in the case where all track meters stopped (while sound, master and FX were fine), the splitter taps were no longer called after a plug-in insert on an FX channel (a third-party reverb), and reinstalling them did not help. The root cause is unknown and a standalone test does not reproduce it. Track meters no longer use taps; they are measured inside the dry path's delay unit as it renders. If such a unit stops rendering, it is logged to `~/Library/Logs/MyDAW/MeterRecovery.log`.
 - **Instruments** (V4.0): AU instruments (`aumu`) only; VST3 instruments and music effects (`aumf`) are not supported. Multiple outputs arrive on child channels (`.instrumentOutput`). A channel's destination is MASTER or a bus, changed only while stopped. FX sends of channels going to a bus arrive early by the latency of the bus's inserts. Instruments are replaced only while stopped.
-- **MIDI editing** (V4.0): only pitch bend, modulation (CC1) and aftertouch (channel pressure) can be edited; other CCs, polyphonic pressure and program changes are saved and played but have no editor. No editing of MIDI clips through a time range (Cmd-drag), no undo of an SMF import; SMF export only through external control (`midiclip.export_smf`, V5.0). One tempo and one meter per project (1–16 over 4 or 8), with no changes during a song.
+- **MIDI editing** (V4.0): only pitch bend, modulation (CC1) and aftertouch (channel pressure) can be edited; other CCs, polyphonic pressure and program changes are saved and played but have no editor. No editing of MIDI clips through a time range (Cmd-drag), no undo of an SMF import; SMF export is by track (File menu, V5.5) or, through external control, of one clip (`midiclip.export_smf`, V5.0). One tempo and one meter per project (1–16 over 4 or 8), with no changes during a song.
 - **MIDI recording timing** (V4.0): the correction comes from the output and master plug-in latency (there is no manual offset). Keyboard thru sounds at the start of the next render cycle (jitter of one buffer).
 - **Input monitoring latency**: depends on buffer size (about 25–30 ms round trip at 48 kHz / 512 frames). Use 128–256 for guitar. Using the interface's direct monitoring at the same time makes the signal sound doubled.
 - **Graph changes while playing**: inserting, removing, reordering and copying plug-ins is only allowed while stopped.
@@ -624,7 +624,7 @@ AUv3 app-extension instruments always run out of process (`.loadInProcess` has n
 5. Move the meters into their own views so transport bar tooltips also appear during playback.
 
 ### Low priority
-1. The rest of MIDI: VST3 instruments, editing lanes for CCs other than CC1, tempo and meter changes during a song, SMF export.
+1. The rest of MIDI: VST3 instruments, editing lanes for CCs other than CC1, tempo and meter changes during a song.
 2. Automation (other than volume, which tracks and MASTER have).
 3. Out-of-process plug-in hosting (resilience against collisions and crashes).
 

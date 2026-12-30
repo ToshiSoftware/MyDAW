@@ -1117,6 +1117,75 @@ public final class ProjectState: ObservableObject {
         audioEngine.syncTracks(tracks, fxChannels: fxChannels)
     }
 
+    // MARK: MIDI file export
+
+    /// File > Export MIDI Files: one Standard MIDI File for each instrument
+    /// track with something to play, like stems, in the `midi` folder of the
+    /// project folder. Every file starts at the song's start. Muted clips
+    /// and notes are left out; the tracks' M and S do not matter.
+    public func exportMIDIFiles() {
+        guard canChangeInstrument, let projectFolderURL else { return }
+        let folderURL = projectFolderURL.appendingPathComponent("midi", isDirectory: true)
+        var files: [(url: URL, data: Data)] = []
+        // Numbered from the top as in the track list; takes do not count.
+        for (index, track) in ControlReferences.arrangerTracks(self).enumerated() where track.kind == .instrument {
+            var output = StandardMIDIFile.OutputTrack(name: track.name)
+            for clip in track.midiClips where !clip.isMuted {
+                output.add(clip, origin: 0)
+            }
+            guard !output.messages.isEmpty else { continue }
+            let name = Self.midiFileName(number: index + 1, folder: folder(withID: track.folderID)?.name, track: track.name)
+            files.append((
+                folderURL.appendingPathComponent(name),
+                StandardMIDIFile.data(output, format: 1, bpm: audioEngine.bpm, meter: audioEngine.meter)
+            ))
+        }
+        guard !files.isEmpty else {
+            presentProjectError(String(localized: "There are no MIDI notes to export."))
+            return
+        }
+        let existing = files.filter { FileManager.default.fileExists(atPath: $0.url.path) }.count
+        if existing > 0, !confirmReplaceMIDIFiles(existing) { return }
+        do {
+            try FileManager.default.createDirectory(at: folderURL, withIntermediateDirectories: true)
+            for file in files {
+                try file.data.write(to: file.url, options: .atomic)
+            }
+        } catch {
+            presentProjectError(String(localized: "Could not write the MIDI files.\n\n\(error.localizedDescription)"))
+            return
+        }
+        let alert = NSAlert()
+        alert.messageText = String(localized: "MIDI files exported.")
+        alert.informativeText = String(localized: "Files: \(files.count)\nFolder: \(folderURL.path)")
+        alert.addButton(withTitle: String(localized: "OK"))
+        alert.addButton(withTitle: String(localized: "Show in Finder"))
+        if alert.runModal() == .alertSecondButtonReturn {
+            NSWorkspace.shared.activateFileViewerSelecting(files.map(\.url))
+        }
+    }
+
+    /// "3_Drums_Kick.mid": the track's number, its folder's name (NoFolder
+    /// outside any folder) and its own name.
+    static func midiFileName(number: Int, folder: String?, track: String) -> String {
+        let forbidden = CharacterSet(charactersIn: "/\\:*?\"<>|").union(.controlCharacters).union(.newlines)
+        var name = "\(number)_\(folder ?? "NoFolder")_\(track)"
+            .components(separatedBy: forbidden).joined(separator: "-")
+        // A file name holds 255 bytes, ".mid" (and a temporary suffix while
+        // it is written) included.
+        while name.utf8.count > 200 { name.removeLast() }
+        return name + ".mid"
+    }
+
+    private func confirmReplaceMIDIFiles(_ count: Int) -> Bool {
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Replace the exported MIDI files?")
+        alert.informativeText = String(localized: "Files with the same names in the midi folder: \(count)")
+        alert.addButton(withTitle: String(localized: "Replace"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+
     private func confirmAdoptMIDIFileTempo(_ tempo: Double) -> Bool {
         let alert = NSAlert()
         alert.messageText = String(localized: "Use the MIDI file's tempo?")

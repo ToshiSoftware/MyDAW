@@ -176,6 +176,11 @@ struct MyDAWApp: App {
                 }
                 .disabled(!projectState.canChangeInstrument)
 
+                Button("Export MIDI Files by Track") {
+                    projectState.exportMIDIFiles()
+                }
+                .disabled(!projectState.isProjectOpen || !projectState.canChangeInstrument)
+
                 Button("Export Master Mix…") {
                     projectState.beginMasterExportDialog()
                 }

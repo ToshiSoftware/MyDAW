@@ -270,6 +270,8 @@ GUI 言語（`english = "en"`／`japanese = "ja"`）。`displayName` は各言�
 ### `StandardMIDIFile.swift`（V4.0 新規）
 SMF（Format 0/1、拍単位の分解能）を読み、960 PPQ に直す。`tracks`（ノートかイベントのあるトラックだけ。複数チャンネルの Format 0 はチャンネルごとに分ける）、`tempo`（最初のテンポ、BPM）、`meter`（最初の拍子）。ランニングステータス、ベロシティ 0 のノートオン（ノートオフ扱い）、閉じていないノート（トラックの終わりで閉じる）に対応。SMPTE 時間のファイルは `ReadError.unsupportedTiming`。
 
+書き出し（V5.5）: `OutputTrack` にクリップを `add(_:origin:)` で加え（ミュートノートを除き、クリップの終わりでノートを切る。同じ tick ではノートオフ、コントローラー、ノートオンの順）、`data(_:format:bpm:meter:)` でテンポと拍子を含む 1 トラックのファイルにする。`ProjectState.exportMIDIFiles()`（ファイルメニュー）はインストゥルメントトラックごとに Format 1 で `midi/[番号]_[フォルダ名または NoFolder]_[トラック名].mid`（`midiFileName(number:folder:track:)`。ファイル名に使えない文字は `-`）へ、`midiclip.export_smf` は Format 0 で書く。番号は `ControlReferences.arrangerTracks` の順。
+
 ### `ProjectState+MIDIClips.swift`（V4.0 新規）
 アレンジャーでの MIDI クリップ操作。`selectMIDIClip(trackId:clipId:toggle:)`、`createMIDIClip(trackId:atTime:)`（インストゥルメントトラックのレーンの空き部分のダブルクリック。その小節から 1 小節の空のクリップを作って選択し、ピアノロールで開く。録音中は何もしない）、`openOrCreateMIDIClip(trackId:atTick:)`（ピアノロールのクリップの外のダブルクリック。そこにあるクリップを開き、なければ `createMIDIClip`）、ドラッグ（`beginMIDIClipDrag(copy:)`、`updateMIDIClipDrag(deltaTicks:)`、`endMIDIClipDrag(trackDelta:)`。上下の移動はインストゥルメントトラックの間だけ、`midiDragVerticalOffset` の間はアレンジャーが全レーンの上に描く）、トリム（`trimMIDIClipStart/End`、最短 1/16）、右クリックの対象（選択に入っていればその選択）に対する `toggleMuteMIDIClips`、`duplicateMIDIClips`（再生位置へ）、`splitMIDIClips`、`deleteMIDIClips`、`mergeSelectedMIDIClips()`（トラックごとに 1 つへ。鳴っている内容のまま、ミュートしたクリップのノートはミュートノートに）、クリップボード（`copySelectedMIDIClips`、`pasteMIDIClipboard`）。いずれも `beginClipEdit`／`endClipEdit` で UNDO に入る。
 

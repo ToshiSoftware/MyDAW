@@ -591,3 +591,10 @@ Your version: %@","最新のバージョン: %@
 600,録音できないときのメッセージ,Recording could not start: the audio device does not have the inputs set for these tracks. Choose their inputs again.\n\n%@,録音を始められませんでした。次のトラックに設定されている入力が、オーディオ機器にありません。入力を選び直してください。\n\n%@,Recording could not start: the audio device does not have the inputs set for these tracks. Choose their inputs again.\n\n%@,録音を始められませんでした。次のトラックに設定されている入力が、オーディオ機器にありません。入力を選び直してください。\n\n%@,V5.5,Sources/Models/ProjectState.swift
 601,トラックヘッダの入力チャンネルの説明,Input channel,入力チャンネル,Input channel,入力チャンネル,V5.5,Sources/Views/TrackHeaderView.swift
 602,トラックヘッダの入力チャンネルの説明（機器にない入力）,The audio device does not have this input. Choose another one to record.,オーディオ機器にこの入力がありません。録音するには、入力を選び直してください。,The audio device does not have this input. Choose another one to record.,オーディオ機器にこの入力がありません。録音するには、入力を選び直してください。,V5.5,Sources/Views/TrackHeaderView.swift
+603,ファイルメニュー,Export MIDI Files by Track,トラックごとに MIDI ファイルを書き出す,Export MIDI Files by Track,トラックごとに MIDI ファイルを書き出す,V5.5,Sources/MyDAWApp.swift
+604,MIDI 書き出し,There are no MIDI notes to export.,書き出す MIDI ノートがありません。,There are no MIDI notes to export.,書き出す MIDI ノートがありません。,V5.5,Sources/Models/ProjectState.swift
+605,MIDI 書き出し,Could not write the MIDI files.\n\n%@,MIDI ファイルを書き出せませんでした。\n\n%@,Could not write the MIDI files.\n\n%@,MIDI ファイルを書き出せませんでした。\n\n%@,V5.5,Sources/Models/ProjectState.swift
+606,MIDI 書き出し,MIDI files exported.,MIDI ファイルを書き出しました。,MIDI files exported.,MIDI ファイルを書き出しました。,V5.5,Sources/Models/ProjectState.swift
+607,MIDI 書き出し,Files: %lld\nFolder: %@,ファイル数：%lld\nフォルダ：%@,Files: %lld\nFolder: %@,ファイル数：%lld\nフォルダ：%@,V5.5,Sources/Models/ProjectState.swift
+608,MIDI 書き出し,Replace the exported MIDI files?,書き出し済みの MIDI ファイルを置き換えますか？,Replace the exported MIDI files?,書き出し済みの MIDI ファイルを置き換えますか？,V5.5,Sources/Models/ProjectState.swift
+609,MIDI 書き出し,Files with the same names in the midi folder: %lld,midi フォルダにある同じ名前のファイル：%lld 個,Files with the same names in the midi folder: %lld,midi フォルダにある同じ名前のファイル：%lld 個,V5.5,Sources/Models/ProjectState.swift

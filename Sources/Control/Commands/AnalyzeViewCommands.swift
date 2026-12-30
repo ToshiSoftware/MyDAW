@@ -169,68 +169,15 @@ enum AnalyzeViewCommands {
                 throw ControlError(.needsConfirmation, "\(url.lastPathComponent) already exists.", field: "path",
                                    hint: "Ask the user, then send again with overwrite: true.")
             }
-            let offset = try context.params.bool("keep_position") == true ? clip.startTick : 0
-            let data = smfData(clip: clip, name: track.name, offset: offset,
-                               bpm: state.audioEngine.bpm, meter: state.audioEngine.meter)
+            var output = StandardMIDIFile.OutputTrack(name: track.name)
+            output.add(clip, origin: try context.params.bool("keep_position") == true ? 0 : clip.startTick)
+            let data = StandardMIDIFile.data(output, format: 0, bpm: state.audioEngine.bpm, meter: state.audioEngine.meter)
             do {
                 try data.write(to: url, options: .atomic)
             } catch {
                 throw ControlError(.invalidParams, "Could not write \(url.path): \(error.localizedDescription)", field: "path")
             }
-            return ["path": url.path, "notes": clip.audibleNotes.count, "bytes": data.count]
+            return ["path": url.path, "notes": output.noteCount, "bytes": data.count]
         }
-    }
-
-    private static func variableLength(_ value: Int) -> [UInt8] {
-        var value = max(0, value)
-        var bytes = [UInt8(value & 0x7F)]
-        value >>= 7
-        while value > 0 {
-            bytes.insert(UInt8(value & 0x7F) | 0x80, at: 0)
-            value >>= 7
-        }
-        return bytes
-    }
-
-    static func smfData(clip: MIDIClip, name: String, offset: Int, bpm: Double, meter: MusicalMeter) -> Data {
-        // (tick, order, bytes): at one tick, note-offs before the rest.
-        var events: [(Int, Int, [UInt8])] = []
-        let visible = clip.contentOffsetTicks..<(clip.contentOffsetTicks + clip.lengthTicks)
-        let toFile = { (contentTick: Int) in clip.timelineTick(ofContentTick: contentTick) - clip.startTick + offset }
-        for note in clip.notes where visible.contains(note.startTick) && !note.isMuted {
-            let on = toFile(note.startTick)
-            let off = min(toFile(note.endTick), toFile(visible.upperBound))
-            events.append((on, 1, [0x90 | note.channel, note.pitch, note.velocity]))
-            events.append((max(on + 1, off), 0, [0x80 | note.channel, note.pitch, 0x40]))
-        }
-        for event in clip.events where visible.contains(event.tick) {
-            let bytes = [event.status, event.data1, event.data2]
-            events.append((toFile(event.tick), 2, Array(bytes.prefix(event.byteCount))))
-        }
-        events.sort { ($0.0, $0.1) < ($1.0, $1.1) }
-
-        var track: [UInt8] = []
-        let title = Array(name.utf8.prefix(120))
-        track += [0x00, 0xFF, 0x03] + variableLength(title.count) + title
-        let tempo = Int((60_000_000.0 / max(20, min(400, bpm))).rounded())
-        track += [0x00, 0xFF, 0x51, 0x03, UInt8((tempo >> 16) & 0xFF), UInt8((tempo >> 8) & 0xFF), UInt8(tempo & 0xFF)]
-        let denominatorPower = UInt8(meter.beatUnit == 8 ? 3 : 2)
-        track += [0x00, 0xFF, 0x58, 0x04, UInt8(meter.beatsPerBar), denominatorPower, 24, 8]
-        var last = 0
-        for (tick, _, bytes) in events {
-            track += variableLength(tick - last) + bytes
-            last = tick
-        }
-        track += [0x00, 0xFF, 0x2F, 0x00]
-
-        var data = Data("MThd".utf8)
-        data += [0, 0, 0, 6, 0, 0, 0, 1]
-        let division = MIDITiming.ticksPerBeat
-        data += [UInt8(division >> 8), UInt8(division & 0xFF)]
-        data += Data("MTrk".utf8)
-        let length = track.count
-        data += [UInt8((length >> 24) & 0xFF), UInt8((length >> 16) & 0xFF), UInt8((length >> 8) & 0xFF), UInt8(length & 0xFF)]
-        data += track
-        return data
     }
 }

@@ -72,6 +72,7 @@ The app is published on the [Releases](../../releases) page (`MyDAW.zip`). It is
 - **Instrument tracks**: choose an AU instrument from **Add Instrument Track** (the track list's + or a header's right-click menu). The header's 🎹 opens the instrument's window and ▼ switches it; its settings are saved in the project.
 - **MIDI keyboard**: plays the instruments of armed instrument tracks. Recording makes MIDI clips (overdub / replace, punch and rollback), also together with audio.
 - **MIDI file import** (SMF 0/1) from the File menu or by dropping on a lane.
+- **MIDI file export** from the File menu: one file per instrument track, into the `midi` folder of the project folder.
 - **MIDI clip editing**: move (also between tracks), Option-drag to copy, trim, split, duplicate, merge, mute, delete, copy/paste, undo.
 - **Piano roll** (in the bottom panel, switched with the mixer; double-click a clip to open it): arrow, pencil and eraser, a lower lane with tabs (velocity, and graphs of pitch bend, modulation and aftertouch, edited with pencil, eraser and arrow, Option for straight lines), horizontal and vertical scroll bars, audition, following the track view, right-click note mute. Quantize (start / end / start keeping length), fixed length, remove overlaps, velocity fixed / scale / offset, transpose, octave shift and swing.
 

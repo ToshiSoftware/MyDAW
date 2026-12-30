@@ -609,3 +609,10 @@
 "Recording could not start: the audio device does not have the inputs set for these tracks. Choose their inputs again.\n\n%@" = "録音を始められませんでした。次のトラックに設定されている入力が、オーディオ機器にありません。入力を選び直してください。\n\n%@";
 "Input channel" = "入力チャンネル";
 "The audio device does not have this input. Choose another one to record." = "オーディオ機器にこの入力がありません。録音するには、入力を選び直してください。";
+"There are no MIDI notes to export." = "書き出す MIDI ノートがありません。";
+"Export MIDI Files by Track" = "トラックごとに MIDI ファイルを書き出す";
+"Could not write the MIDI files.\n\n%@" = "MIDI ファイルを書き出せませんでした。\n\n%@";
+"MIDI files exported." = "MIDI ファイルを書き出しました。";
+"Files: %lld\nFolder: %@" = "ファイル数：%lld\nフォルダ：%@";
+"Replace the exported MIDI files?" = "書き出し済みの MIDI ファイルを置き換えますか？";
+"Files with the same names in the midi folder: %lld" = "midi フォルダにある同じ名前のファイル：%lld 個";

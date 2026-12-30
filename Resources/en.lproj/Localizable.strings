@@ -609,3 +609,10 @@
 "Recording could not start: the audio device does not have the inputs set for these tracks. Choose their inputs again.\n\n%@" = "Recording could not start: the audio device does not have the inputs set for these tracks. Choose their inputs again.\n\n%@";
 "Input channel" = "Input channel";
 "The audio device does not have this input. Choose another one to record." = "The audio device does not have this input. Choose another one to record.";
+"There are no MIDI notes to export." = "There are no MIDI notes to export.";
+"Export MIDI Files by Track" = "Export MIDI Files by Track";
+"Could not write the MIDI files.\n\n%@" = "Could not write the MIDI files.\n\n%@";
+"MIDI files exported." = "MIDI files exported.";
+"Files: %lld\nFolder: %@" = "Files: %lld\nFolder: %@";
+"Replace the exported MIDI files?" = "Replace the exported MIDI files?";
+"Files with the same names in the midi folder: %lld" = "Files with the same names in the midi folder: %lld";
