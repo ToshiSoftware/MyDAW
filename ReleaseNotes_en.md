@@ -13,6 +13,7 @@ Release dates before 4.0 are estimated from the development records.
 - When the tempo changes, audio clips and automation now move with their bars.
 - The chord track is now **shown or hidden** instead of deleted. Hiding it keeps its chords.
 - MIDI files are read and written with their tempo and time signature changes.
+- Fixed: the shown time selection did not follow when the height of a track or take was changed.
 
 ## Changes in 5.6 (Latest)
 

@@ -598,32 +598,6 @@ public struct ArrangerView: View {
         )
     }
 
-    /// Shaded band over each track in the time selection; a take's range is
-    /// shown inverted.
-    private func timeSelectionHighlight(_ selection: TimeSelection) -> some View {
-        let x = CGFloat(selection.start) * projectState.pixelsPerSecond
-        let width = max(1.0, CGFloat(selection.end - selection.start) * projectState.pixelsPerSecond)
-        let selectedTracks = projectState.visibleTracks.filter { selection.trackIDs.contains($0.id) }
-        return ZStack(alignment: .topLeading) {
-            ForEach(selectedTracks) { track in
-                let isTake = track.kind == .take
-                Rectangle()
-                    .fill(isTake ? Color(white: 0.9) : Color.white.opacity(0.14))
-                    .overlay(
-                        Rectangle()
-                            .stroke(Color.white.opacity(isTake ? 0 : 0.6), lineWidth: 1)
-                    )
-                    .blendMode(isTake ? .difference : .normal)
-                    .frame(
-                        width: width,
-                        height: TrackHeaderView.rowHeight(for: track, scale: projectState.trackHeightScale)
-                    )
-                    .offset(x: x, y: projectState.trackTopY(for: track.id))
-            }
-        }
-        .allowsHitTesting(false)
-    }
-
     /// Scrolls the tracks to a new `timelineScrollTime`, unless the change
     /// came from the tracks' own scrolling.
     private func followScrollTime(_ time: Double, proxy horizontalProxy: ScrollViewProxy) {
@@ -893,7 +867,7 @@ public struct ArrangerView: View {
                                     }
 
                                     if let selection = projectState.timeSelection {
-                                        timeSelectionHighlight(selection)
+                                        TimeSelectionHighlight(selection: selection, projectState: projectState)
                                     }
 
                                     if let marquee = projectState.marqueeRect {
@@ -2254,6 +2228,45 @@ private struct ArrangerWheelMonitor: NSViewRepresentable {
                 NSEvent.removeMonitor(monitor)
                 self.monitor = nil
             }
+        }
+    }
+}
+
+/// Shaded band over each track in the time selection; a take's range is
+/// shown inverted.
+private struct TimeSelectionHighlight: View {
+    let selection: TimeSelection
+    @ObservedObject var projectState: ProjectState
+    @EnvironmentObject var timelineGeometry: TimelineGeometry
+    /// Counts height changes of single tracks: the project does not publish
+    /// them, and a track's place depends on those above it, too.
+    @State private var heightChanges = 0
+
+    var body: some View {
+        let _ = heightChanges
+        let x = CGFloat(selection.start) * projectState.pixelsPerSecond
+        let width = max(1.0, CGFloat(selection.end - selection.start) * projectState.pixelsPerSecond)
+        let tracks = projectState.visibleTracks
+        ZStack(alignment: .topLeading) {
+            ForEach(tracks.filter { selection.trackIDs.contains($0.id) }) { track in
+                let isTake = track.kind == .take
+                Rectangle()
+                    .fill(isTake ? Color(white: 0.9) : Color.white.opacity(0.14))
+                    .overlay(
+                        Rectangle()
+                            .stroke(Color.white.opacity(isTake ? 0 : 0.6), lineWidth: 1)
+                    )
+                    .blendMode(isTake ? .difference : .normal)
+                    .frame(
+                        width: width,
+                        height: TrackHeaderView.rowHeight(for: track, scale: projectState.trackHeightScale)
+                    )
+                    .offset(x: x, y: projectState.trackTopY(for: track.id))
+            }
+        }
+        .allowsHitTesting(false)
+        .onReceive(Publishers.MergeMany(tracks.map { $0.$trackHeight.dropFirst() })) { _ in
+            heightChanges += 1
         }
     }
 }
