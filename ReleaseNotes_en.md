@@ -6,7 +6,9 @@ Download: [Releases](https://github.com/ToshiSoftware/MyDAW/releases) (`MyDAW.zi
 
 Release dates before 4.0 are estimated from the development records.
 
-## Changes in 5.6 (not released yet)
+## Changes in 5.6 (Latest)
+
+Released: 2026-12-30
 
 - **MIDI files can be exported**, one for each instrument track (File → Export MIDI Files by Track). They are saved in the `midi` folder of the project folder.
 - The piano roll's lower lane has a **Sustain** tab, and can show and edit other MIDI controls (CC) such as expression. Choose them with the three lines at the left end of the tabs. Controls found in the track get a tab marked ＊ by themselves.
@@ -17,7 +19,7 @@ Release dates before 4.0 are estimated from the development records.
 - In the piano roll's pitch bend and CC graphs, drag a frame with the arrow tool to select dots, then move them together sideways (time) or up and down (value). ← → and Delete work on them too.
 - The pitch bend and CC lanes show the graphs of the track's other clips in grey, and what a clip's trimmed edges hide as a faint dashed line (not editable there).
 
-## Changes in 5.5 (Latest)
+## Changes in 5.5
 
 Released: 2026-12-29
 
