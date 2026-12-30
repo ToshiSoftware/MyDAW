@@ -534,6 +534,7 @@
 "Copy to Track" = "Copy to Track";
 "Copy the Selected Range to the Track" = "Copy the Selected Range to the Track";
 "The range could not be copied to the track." = "The range could not be copied to the track.";
+"A recording is too long for one audio file (4 GB) at this tempo." = "A recording is too long for one audio file (4 GB) at this tempo.";
 "The range is too long for one audio file (4 GB)." = "The range is too long for one audio file (4 GB).";
 "Channel Meter" = "Channel Meter";
 "Click to reset the maximum" = "Click to reset the maximum";

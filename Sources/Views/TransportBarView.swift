@@ -777,7 +777,7 @@ private struct RightClickCatcher: NSViewRepresentable {
         }
 
         private func handle(_ event: NSEvent) -> NSEvent? {
-            guard let window, event.window === window, window.attachedSheet == nil else { return event }
+            guard let window, event.window === window, window.attachedSheet == nil, !ClipStretcher.isRunning else { return event }
             if event.type == .leftMouseDown && !event.modifierFlags.contains(.control) { return event }
             let point = convert(event.locationInWindow, from: nil)
             guard visibleRect.contains(point) else { return event }
@@ -1249,6 +1249,7 @@ private struct DoubleClickMonitor: NSViewRepresentable {
             monitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
                 guard let self,
                       event.clickCount == 2,
+                      !ClipStretcher.isRunning,
                       let view = self.view,
                       let window = view.window,
                       event.window === window,

@@ -1168,6 +1168,7 @@ private struct RulerTicks: View {
     /// Zoom and track height: observed so this view follows them (see
     /// `ProjectState.timelineGeometry`).
     @EnvironmentObject var timelineGeometry: TimelineGeometry
+    @EnvironmentObject var waveformDrawWindow: DrawWindowState
     @ObservedObject var audioEngine: AudioEngineManager
     @ObservedObject var projectState: ProjectState
 
@@ -1187,10 +1188,20 @@ private struct RulerTicks: View {
             let map = audioEngine.tempoMap
             let interval = pps > 120 ? 1.0 : (pps > 40 ? 5.0 : 10.0)
 
-            var time: Double = 0.0
-            var beat = map.beat(atOrAfterTick: 0)
+            // Only around the visible part: the whole width can be hours.
+            // The draw window follows a zoom only once it is over, so it is
+            // widened to the zoom of now.
+            let window = waveformDrawWindow.range
+            let middle = window.lowerBound / 2 + window.upperBound / 2
+            let reach = 3 * Double(max(1, projectState.timelineViewportWidth) / max(0.001, pps))
+            let start = min(window.lowerBound, middle - reach)
+            let endX = min(size.width, CGFloat(max(window.upperBound, middle + reach)) * pps)
+            var beat = map.beat(atOrAfterTick: map.barStart(atTick: map.tick(atSeconds: start)))
+            var time = projectState.showsBeats
+                ? map.seconds(atTick: beat.tick)
+                : max(0, (start / interval).rounded(.down) * interval)
             var barLabelMaxX: CGFloat = -.greatestFiniteMagnitude
-            while (time * Double(pps)) < size.width {
+            while CGFloat(time) * pps < endX {
                 let x = CGFloat(time * Double(pps))
                 let isBarStart = projectState.showsBeats && beat.isBarStart
 

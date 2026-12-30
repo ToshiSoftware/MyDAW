@@ -117,6 +117,12 @@ extension ProjectState {
             }
         }
         try ClipStretcher.run(jobs.sorted { $0.key < $1.key }.map(\.value))
+        // Nothing should change the clips during the wait; if something did,
+        // the whole edit is taken back rather than half of it kept.
+        if !jobs.isEmpty {
+            let present = Set(tracks.flatMap(\.clips).map(ObjectIdentifier.init))
+            guard plans.allSatisfy({ present.contains(ObjectIdentifier($0.clip)) }) else { throw CancellationError() }
+        }
 
         for (plan, url) in changes {
             var tempo = plan.tempo

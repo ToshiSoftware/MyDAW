@@ -534,6 +534,7 @@
 "Copy to Track" = "トラックへコピー";
 "Copy the Selected Range to the Track" = "選択範囲をトラックへコピー";
 "The range could not be copied to the track." = "選択範囲をトラックへコピーできませんでした。";
+"A recording is too long for one audio file (4 GB) at this tempo." = "このテンポでは録音が長くなりすぎて、1つのオーディオファイル（4 GBまで）に収まりません。";
 "The range is too long for one audio file (4 GB)." = "範囲が長すぎて、1つのオーディオファイル（4 GBまで）に収まりません。";
 "Channel Meter" = "チャンネルメーター";
 "Click to reset the maximum" = "クリックで最大値をリセット";

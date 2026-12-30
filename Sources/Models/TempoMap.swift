@@ -241,7 +241,9 @@ public struct TempoMap: Hashable, Sendable {
     }
 
     public func bar(_ number: Int) -> Bar {
-        let number = max(0, min(Self.maximumBar * 100, number))
+        // More bars than `maximumTicks` holds, so a loop over the bars always
+        // gets on.
+        let number = max(0, min(MIDITiming.maximumTicks, number))
         let index = Self.index(of: number, in: meters.map(\.bar))
         let meter = meters[index].meter
         return Bar(index: number, startTick: meterTicks[index] + (number - meters[index].bar) * meter.ticksPerBar, meter: meter)

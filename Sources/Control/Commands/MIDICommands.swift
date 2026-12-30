@@ -540,7 +540,10 @@ enum MIDICommands {
                     meters = meters.map { [$0[0]] }
                 }
                 if tempos != nil || meters != nil {
+                    let takenBack = state.takenBackEditCount
                     state.adopt(tempos: tempos, meters: meters)
+                    // Not the clip alone, at another tempo than asked for.
+                    try CommandRegistry.failIfTakenBack(state, since: takenBack)
                 }
                 let map = state.tempoMap
                 let first = parts.compactMap(\.firstTick).min() ?? 0

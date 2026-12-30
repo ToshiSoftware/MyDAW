@@ -968,7 +968,7 @@ struct LaneMenuMonitor: NSViewRepresentable {
                 removeMonitor()
             } else if monitor == nil {
                 monitor = NSEvent.addLocalMonitorForEvents(matching: [.rightMouseDown, .leftMouseDown]) { [weak self] event in
-                    guard let self else { return event }
+                    guard let self, !ClipStretcher.isRunning else { return event }
                     if self.usesPress(event) { return nil }
                     return self.handle(event) ?? event
                 }

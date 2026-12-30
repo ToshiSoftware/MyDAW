@@ -136,9 +136,12 @@ public struct ClipTempoDocument: Codable, Hashable {
         guard !tempos.isEmpty, origin.isFinite, abs(origin) < 1e7 else { return nil }
         var result = ClipTempo(tempos: tempos, origin: origin, follows: follows ?? true)
         if let rendered {
-            guard !rendered.tempos.isEmpty, rendered.offset.isFinite, rendered.duration > 0, rendered.duration < 1e7 else { return nil }
+            let together = rendered.together ?? [rendered.original]
+            guard !rendered.tempos.isEmpty, abs(rendered.offset) < Double(MIDITiming.maximumTicks),
+                  rendered.duration > 0, rendered.duration < 1e7,
+                  together.contains(rendered.original), Set(together).count == together.count else { return nil }
             result.rendered = ClipTempo.Rendered(
-                original: url(rendered.original), together: (rendered.together ?? [rendered.original]).map(url),
+                original: url(rendered.original), together: together.map(url),
                 duration: rendered.duration, tempos: rendered.tempos, offset: rendered.offset)
         }
         return result

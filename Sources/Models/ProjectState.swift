@@ -743,6 +743,9 @@ public final class ProjectState: ObservableObject {
         )
     }
 
+    /// Edits taken back because recordings could not be fitted to the tempo.
+    private(set) var takenBackEditCount = 0
+
     public func beginClipEdit() {
         guard activeClipEditSnapshot == nil else { return }
         noteRecordedTempos()
@@ -758,6 +761,7 @@ public final class ProjectState: ObservableObject {
             try refreshStretchedClips()
         } catch {
             // Taken back as a whole: the clips would be off the beat.
+            takenBackEditCount += 1
             snapshot.restoresTempoMap = snapshot.tempoMap != tempoMap
             restoreClipEditSnapshot(snapshot)
             if !(error is CancellationError) {

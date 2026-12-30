@@ -149,7 +149,7 @@ final class ChordLaneCanvas: NSView, NSTextFieldDelegate {
         // A click anywhere else drops the chord selection, so Delete then
         // acts on clips again.
         mouseMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] event in
-            guard let self, let window = self.window, event.window === window else { return event }
+            guard let self, let window = self.window, event.window === window, !ClipStretcher.isRunning else { return event }
             let point = self.convert(event.locationInWindow, from: nil)
             if !self.bounds.contains(point) {
                 onMainThread {

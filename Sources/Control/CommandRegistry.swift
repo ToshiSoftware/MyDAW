@@ -251,7 +251,28 @@ public final class CommandRegistry {
                 )
             }
         }
-        return try await command.handler(context)
+        // An edit whose recordings could not be fitted to the tempo is taken
+        // back when it ends, unseen by the command: it must not report what
+        // is gone.
+        let takenBack = state.takenBackEditCount
+        let result: Any
+        do {
+            result = try await command.handler(context)
+        } catch {
+            try Self.failIfTakenBack(state, since: takenBack)
+            throw error
+        }
+        try Self.failIfTakenBack(state, since: takenBack)
+        return result
+    }
+
+    static func failIfTakenBack(_ state: ProjectState, since count: Int) throws {
+        guard state.takenBackEditCount != count else { return }
+        throw ControlError(
+            .internalError,
+            "The recordings could not be fitted to the tempo, or the user cancelled it, so the change was taken back.",
+            hint: "Ask the user before trying again."
+        )
     }
 
     /// Whether the user is in the middle of a drag (a clip, a marquee, a

@@ -77,13 +77,17 @@ final class ClipStretcher: @unchecked Sendable {
 
         init(_ job: StretchJob, partURLs: [URL], advance: @escaping (Int) -> Bool) throws {
             let files = try job.originals.map { try AVAudioFile(forReading: $0) }
-            let sampleRate = files[0].processingFormat.sampleRate
+            guard let sampleRate = files.first?.processingFormat.sampleRate, files.count == partURLs.count else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
             self.files = files
             self.sampleRate = sampleRate
             warp = job.warp
             self.advance = advance
-            guard files.allSatisfy({ $0.processingFormat.sampleRate == sampleRate }) else {
-                throw CocoaError(.fileReadCorruptFile)
+            // Below this a file is written as if at 8000 Hz, and at a few Hz
+            // the stretching has no samples to work with.
+            guard sampleRate >= 8000, files.allSatisfy({ $0.processingFormat.sampleRate == sampleRate }) else {
+                throw CocoaError(.fileReadCorruptFile, userInfo: [NSFilePathErrorKey: job.originals.first?.path ?? ""])
             }
             readBuffers = try files.map { file in
                 guard let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 16_384) else { throw CocoaError(.fileReadUnknown) }
@@ -160,10 +164,12 @@ final class ClipStretcher: @unchecked Sendable {
         for url in job.destinations {
             try manager.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         }
+        let length = job.warp.heardTime(atRecording: job.duration)
+        guard length.isFinite else { throw CocoaError(.fileReadCorruptFile) }
+        var frameCount: Int64 = 0
         do {
             var reported = 0.0
             var written = 0
-            let length = job.warp.heardTime(atRecording: job.duration)
             var rate = 48000.0
             let session = try Session(job, partURLs: parts) { [self] frames in
                 written += frames
@@ -175,11 +181,13 @@ final class ClipStretcher: @unchecked Sendable {
                 return !shouldStop
             }
             rate = session.sampleRate
+            frameCount = max(1, Int64(saturating: (length * session.sampleRate).rounded(.up)))
+            try checkSpace(for: session.files, frameCount: frameCount, in: job.destinations)
             let channels = session.files.reduce(0) { $0 + Int($1.processingFormat.channelCount) }
             let context = Unmanaged.passUnretained(session).toOpaque()
             let done = withExtendedLifetime(session) {
                 stretchRender(
-                    Int32(channels), session.sampleRate, max(1, Int64((length * session.sampleRate).rounded(.up))), context,
+                    Int32(channels), session.sampleRate, frameCount, context,
                     { context, frame in
                         let session = Unmanaged<Session>.fromOpaque(context!).takeUnretainedValue()
                         return session.warp.recordingTime(atHeard: frame / session.sampleRate) * session.sampleRate
@@ -199,9 +207,33 @@ final class ClipStretcher: @unchecked Sendable {
             try session.finish()
             lock.withLock { doneSeconds += job.duration - reported }
         }
+        // What a full disk refused at closing shows only in the length.
+        for part in parts {
+            guard try AVAudioFile(forReading: part).length == frameCount else {
+                throw CocoaError(.fileWriteUnknown, userInfo: [NSFilePathErrorKey: part.path])
+            }
+        }
         for (part, destination) in zip(parts, job.destinations) {
             _ = try? manager.removeItem(at: destination)
             try manager.moveItem(at: part, to: destination)
+        }
+    }
+}
+
+private extension ClipStretcher {
+    /// Before writing: a copy that cannot be finished would only fill the disk.
+    func checkSpace(for files: [AVAudioFile], frameCount: Int64, in destinations: [URL]) throws {
+        let frameBytes = files.map { 4 * Int64($0.processingFormat.channelCount) }
+        // A WAV file holds 4 GB.
+        guard frameBytes.allSatisfy({ frameCount < Int64(UInt32.max - 65_536) / $0 }) else {
+            throw NSError(domain: "MyDAW.Audio", code: 1, userInfo: [
+                NSLocalizedDescriptionKey: String(localized: "A recording is too long for one audio file (4 GB) at this tempo.")
+            ])
+        }
+        guard let folder = destinations.first?.deletingLastPathComponent(),
+              let free = try? FileManager.default.attributesOfFileSystem(forPath: folder.path)[.systemFreeSize] as? Int64 else { return }
+        guard frameBytes.reduce(0, +) * frameCount < free else {
+            throw CocoaError(.fileWriteOutOfSpace, userInfo: [NSFilePathErrorKey: folder.path])
         }
     }
 }
@@ -236,6 +268,9 @@ extension ClipStretcher {
     @MainActor
     static func run(_ jobs: [StretchJob]) throws {
         guard !jobs.isEmpty else { return }
+        // Not from within the wait for another edit: that one goes on, and
+        // this one is taken back as if cancelled.
+        guard !isRunning else { throw CancellationError() }
         isRunning = true
         defer { finishRunning() }
         let stretcher = ClipStretcher(jobs)

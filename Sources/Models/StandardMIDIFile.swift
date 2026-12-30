@@ -292,8 +292,10 @@ extension StandardMIDIFile {
                 continue
             }
             var tick = start
+            // Over a length no song has, longer steps keep the file small.
+            let step = max(rampStep, (min(next, end) - start) / 100_000)
             while tick < min(next, end) {
-                let stepEnd = min(next, tick + rampStep)
+                let stepEnd = min(next, tick + step)
                 // The step's average, so every step ends when it does in MyDAW.
                 let seconds = map.seconds(atTick: stepEnd) - map.seconds(atTick: tick)
                 events.append((tick - origin, tempoEvent(Double(stepEnd - tick) / Double(MIDITiming.ticksPerBeat) * 60 / seconds)))
