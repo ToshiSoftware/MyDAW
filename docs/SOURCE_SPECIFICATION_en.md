@@ -725,7 +725,7 @@ One `enum` per domain with `register(in:)`; `ControlCommands.registerAll` regist
 | `TrackCommands.swift` | `track.*`, `folder.*`, `bus.*`, `fx.*`, `send.set`, `mixer.get` / `get_levels`, `master.set_volume` |
 | `ClipCommands.swift` | `clip.*` (import_audio, move, trim, split, delete, duplicate, set, normalize, reverse), `range.*`, `edit.undo` / `redo` / `can_undo` |
 | `MIDICommands.swift` | `midiclip.*` (create, move, trim, split, delete, duplicate, set_mute, import_smf), `midi.*` (notes: get, add, set, edit, delete, transpose, quantize, set_velocity, set_length, drum_map) |
-| `ChordCommands.swift` | `chordtrack.add` / `remove`, `chord.list` / `add` (several at once with a `chords` array; creates the track if missing) / `set` / `delete` |
+| `ChordCommands.swift` | `chordtrack.show` (show or hide; the chords stay), `chord.list` / `add` (several at once with a `chords` array; creates the track if missing) / `set` / `delete` |
 | `TakeCommands.swift` | `take.list` / `enable` / `add` / `delete` / `set_record_arm` / `set_solo` / `copy_to_track` (addressed by `track` and `take`, its number; `clip.*` and `range.*` accept `take` too) |
 | `SettingsCommands.swift` | `project.set_tempo` / `set_meter` / `set_song_range` / `set_punch_range`, `transport.set_metronome` / `set_record_options` |
 | `PluginCommands.swift` | `plugin.*` (list_available, list, insert, remove, move, set_enabled, open_ui, close_ui, list_params, get_param, set_param, list_presets, load_preset, get_state, set_state) |

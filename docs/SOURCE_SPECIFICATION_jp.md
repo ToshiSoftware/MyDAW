@@ -725,7 +725,7 @@ CMake（`VST3Host/CMakeLists.txt`）で `MyDAWVST3Bridge` 静的ライブラリ�
 | `TrackCommands.swift` | `track.*`、`folder.*`、`bus.*`、`fx.*`、`send.set`、`mixer.get`／`get_levels`、`master.set_volume` |
 | `ClipCommands.swift` | `clip.*`（import_audio、move、trim、split、delete、duplicate、set、normalize、reverse）、`range.*`、`edit.undo`／`redo`／`can_undo` |
 | `MIDICommands.swift` | `midiclip.*`（create、move、trim、split、delete、duplicate、set_mute、import_smf）、`midi.*`（ノート: get、add、set、edit、delete、transpose、quantize、set_velocity、set_length、drum_map） |
-| `ChordCommands.swift` | `chordtrack.add`／`remove`、`chord.list`／`add`（`chords` の配列で一度に。トラックが無ければ作る）／`set`／`delete` |
+| `ChordCommands.swift` | `chordtrack.show`（表示／非表示。コードは残る）、`chord.list`／`add`（`chords` の配列で一度に。トラックが無ければ作る）／`set`／`delete` |
 | `TakeCommands.swift` | `take.list`／`enable`／`add`／`delete`／`set_record_arm`／`set_solo`／`copy_to_track`（`track` と `take`＝番号で指定。`clip.*` と `range.*` も `take` を受け取る） |
 | `SettingsCommands.swift` | `project.set_tempo`／`set_meter`／`set_song_range`／`set_punch_range`、`transport.set_metronome`／`set_record_options` |
 | `PluginCommands.swift` | `plugin.*`（list_available、list、insert、remove、move、set_enabled、open_ui、close_ui、list_params、get_param、set_param、list_presets、load_preset、get_state、set_state） |

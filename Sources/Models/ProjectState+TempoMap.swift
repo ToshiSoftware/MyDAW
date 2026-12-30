@@ -12,23 +12,24 @@ extension ProjectState {
         !audioEngine.isPlaying && !audioEngine.isRecording && !audioEngine.isRecordingLocked
     }
 
-    private var hasAudioClips: Bool { tracks.contains { !$0.clips.isEmpty } }
+    /// Whether something is kept in seconds, so a tempo change has to move
+    /// it. A song without any follows a tempo as it is typed, also while
+    /// playing.
+    var hasTimedContent: Bool {
+        tracks.contains { !$0.clips.isEmpty || !$0.volumeAutomation.isEmpty }
+            || !audioEngine.masterAutomation.volumeAutomation.isEmpty
+    }
 
-    /// Changes the song's tempos and time signatures. Without `audioMoves` it
-    /// asks once per project what audio clips do; false when that was
-    /// cancelled.
+    /// Changes the song's tempos and time signatures. `audioMoves`: for this
+    /// change only, instead of the project's setting.
     @discardableResult
     func changeTempoMap(to new: TempoMap, audioMoves: Bool? = nil) -> Bool {
         let old = tempoMap
         guard canEditTempoMap, new != old else { return false }
-        if new.tempos != old.tempos, audioMoves == nil, audioFollowsTempo == nil, hasAudioClips {
-            guard let follows = askAudioFollowsTempo() else { return false }
-            audioFollowsTempo = follows
-        }
         beginClipEdit()
         audioEngine.tempoMap = new
         if new.tempos != old.tempos {
-            keepOnBeats(from: old, to: new, audioMoves: audioMoves ?? audioFollowsTempo ?? false)
+            keepOnBeats(from: old, to: new, audioMoves: audioMoves ?? audioFollowsTempo)
         }
         endClipEdit()
         audioEngine.syncTracks(tracks, fxChannels: fxChannels)
@@ -68,21 +69,6 @@ extension ProjectState {
         timelineScrollTime = max(0, new.seconds(atTick: old.ticks(atSeconds: timelineScrollTime)))
     }
 
-    /// True: move with the bars; false: stay; nil: cancelled.
-    private func askAudioFollowsTempo() -> Bool? {
-        let alert = NSAlert()
-        alert.messageText = String(localized: "What should audio clips do when the tempo changes?")
-        alert.informativeText = String(localized: "MIDI always follows the tempo. Audio clips can stay where they are, or their starts can move with the bars. The recorded sound keeps its speed either way. You can change this later by right-clicking the tempo track.")
-        alert.addButton(withTitle: String(localized: "Stay in Place"))
-        alert.addButton(withTitle: String(localized: "Move with the Bars"))
-        alert.addButton(withTitle: String(localized: "Cancel"))
-        switch alert.runModal() {
-        case .alertFirstButtonReturn: return false
-        case .alertSecondButtonReturn: return true
-        default: return nil
-        }
-    }
-
     // MARK: From a MIDI file
 
     static func areSameTempos(_ a: [TempoPoint], _ b: [TempoPoint]) -> Bool {
@@ -90,12 +76,11 @@ extension ProjectState {
     }
 
     /// Takes over a MIDI file's tempos and time signatures (nil: keep the
-    /// project's). One tempo for another is as typing it: nothing kept in
-    /// seconds moves.
+    /// project's).
     func adopt(tempos: [TempoPoint]?, meters: [MeterChange]?, audioMoves: Bool? = nil) {
         let map = tempoMap
         let new = TempoMap(tempos: tempos ?? map.tempos, meters: meters ?? map.meters)
-        if new.isConstant, map.isConstant {
+        if new.isConstant, map.isConstant, !hasTimedContent {
             audioEngine.commitBPM(new.startBPM)
             audioEngine.commitMeter(new.startMeter)
         } else {
@@ -141,8 +126,10 @@ extension ProjectState {
     /// The transport bar's tempo: that of the section the playhead is in.
     func setTempoAtPlayhead(_ bpm: Double) {
         let map = tempoMap
-        if map.hasOneTempo {
+        if map.hasOneTempo, !hasTimedContent {
             audioEngine.commitBPM(bpm)
+        } else if !canEditTempoMap {
+            NSSound.beep()
         } else {
             setTempo(bpm, atTick: map.tempoPoint(atTick: map.tick(atSeconds: audioEngine.currentTime)).tick)
         }

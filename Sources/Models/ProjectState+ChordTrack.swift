@@ -28,30 +28,16 @@ extension ProjectState {
 
     // MARK: Track
 
-    public func addChordTrack() {
-        guard chordTrack == nil else { return }
-        chordTrack = ChordTrack()
+    /// Shows the chord track, a new one when the project has none.
+    public func showChordTrack() {
+        if chordTrack == nil { chordTrack = ChordTrack() }
+        showsChordTrack = true
     }
 
-    /// Removes the chord track and its chords (not undoable).
-    public func removeChordTrack() {
-        guard chordTrack != nil else { return }
-        chordTrack = nil
-    }
-
-    /// Asks before removing a chord track that has chords.
-    public func confirmRemoveChordTrack() {
-        guard let chordTrack else { return }
-        if !chordTrack.chords.isEmpty {
-            let alert = NSAlert()
-            alert.messageText = String(localized: "Delete the chord track?")
-            alert.informativeText = String(localized: "Its chords are deleted too. This cannot be undone.")
-            alert.alertStyle = .warning
-            alert.addButton(withTitle: String(localized: "Delete"))
-            alert.addButton(withTitle: String(localized: "Cancel"))
-            guard alert.runModal() == .alertFirstButtonReturn else { return }
-        }
-        removeChordTrack()
+    /// Takes the row away; its chords stay in the project.
+    public func hideChordTrack() {
+        clearChordSelection()
+        showsChordTrack = false
     }
 
     // MARK: Chords

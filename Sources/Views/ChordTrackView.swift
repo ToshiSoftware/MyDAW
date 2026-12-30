@@ -34,8 +34,8 @@ struct ChordTrackLane: View {
             .background(Color(red: 0.15, green: 0.16, blue: 0.18))
             .background(LaneMenuMonitor { _ in
                 let menu = NSMenu()
-                menu.addItem(ClosureMenuItem(String(localized: "Delete Chord Track"), symbol: "trash", enabled: true) {
-                    projectState.confirmRemoveChordTrack()
+                menu.addItem(ClosureMenuItem(String(localized: "Hide Chord Track"), symbol: "eye.slash", enabled: true) {
+                    projectState.hideChordTrack()
                 })
                 return menu
             })
@@ -361,8 +361,8 @@ final class ChordLaneCanvas: NSView, NSTextFieldDelegate {
             })
         }
         menu.addItem(.separator())
-        menu.addItem(ClosureMenuItem(String(localized: "Delete Chord Track"), symbol: "trash", enabled: true) {
-            projectState.confirmRemoveChordTrack()
+        menu.addItem(ClosureMenuItem(String(localized: "Hide Chord Track"), symbol: "eye.slash", enabled: true) {
+            projectState.hideChordTrack()
         })
         return menu
     }

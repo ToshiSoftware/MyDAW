@@ -7,13 +7,12 @@ enum SettingsCommands {
     // MARK: Tempo map
 
     static var audioSchema: [String: Any] {
-        ControlSchema.string("What audio clips do when the tempo changes: stay in place or move with the bars. Default: the project's setting, else stay. The recorded sound keeps its speed.", enum: ["stay", "move"])
+        ControlSchema.string("What audio clips do when the tempo changes: stay in place or move with the bars. Default: the project's setting (move, unless changed). The recorded sound keeps its speed.", enum: ["stay", "move"])
     }
 
-    /// Never nil, so that no dialog comes up.
     static func audioMoves(_ params: ControlParams, in state: ProjectState) throws -> Bool {
         switch try params.string("audio") {
-        case nil: return state.audioFollowsTempo ?? false
+        case nil: return state.audioFollowsTempo
         case "stay": return false
         case "move": return true
         default: throw ControlError.invalid("audio", "\"stay\" or \"move\"")
@@ -71,7 +70,7 @@ enum SettingsCommands {
                 let tick = try MIDICommands.tick(context.params, "at", in: state) ?? 0
                 guard tick >= 0 else { throw ControlError.invalid("at", "within the song") }
                 let rounded = (bpm * 100).rounded() / 100
-                if tick == 0, gradual != true, state.tempoMap.hasOneTempo, !context.params.has("audio") {
+                if tick == 0, gradual != true, state.tempoMap.hasOneTempo, !state.hasTimedContent {
                     state.audioEngine.commitBPM(rounded)
                 } else {
                     try stopped(state)

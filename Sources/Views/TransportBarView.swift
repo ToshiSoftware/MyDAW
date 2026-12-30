@@ -411,8 +411,8 @@ public struct TransportBarView: View {
                                     bpmText = sanitizedValue
                                     return
                                 }
-                                // A song with one tempo follows the typing.
-                                guard focusedField == .bpm, audioEngine.tempoMap.hasOneTempo,
+                                // A song with one tempo and nothing to move follows the typing.
+                                guard focusedField == .bpm, audioEngine.tempoMap.hasOneTempo, !projectState.hasTimedContent,
                                       let value = Double(newValue),
                                       value >= 20.0,
                                       value <= 400.0 else { return }

@@ -219,13 +219,17 @@ public final class ProjectState: ObservableObject {
         }
     }
     @Published public var punchRange = PunchRangeDocument()
-    /// The chord track under the ruler; nil when the project has none.
+    /// The chord track under the ruler; nil until it is first shown.
     @Published public internal(set) var chordTrack: ChordTrack?
+    /// Hiding the row keeps its chords.
+    @Published public internal(set) var showsChordTrack = false
+    /// The chord track while its row is shown.
+    public var visibleChordTrack: ChordTrack? { showsChordTrack ? chordTrack : nil }
     /// The tempo track's row under the ruler.
     @Published public var showsTempoTrack = false
-    /// Whether audio clips move with the bars when the tempo changes (nil:
-    /// not asked yet; they stay).
-    @Published public var audioFollowsTempo: Bool?
+    /// Whether audio clips move with the bars when the tempo changes, or
+    /// stay where they are.
+    @Published public var audioFollowsTempo = true
     @Published public var songRange = SongRangeDocument() {
         didSet { audioEngine.songEndTime = songEndTime }
     }
@@ -2036,6 +2040,7 @@ public final class ProjectState: ObservableObject {
             punchRange: punchRange,
             songRange: songRange,
             chordTrack: chordTrack?.document,
+            showsChordTrack: showsChordTrack,
             masterExportFileName: masterExportFileName,
             masterExportSettings: hasSavedMasterExportSettings ? masterExportSettings : nil,
             masterExportFolderPath: masterExportFolderURL.map { folder in
@@ -2658,6 +2663,7 @@ public final class ProjectState: ObservableObject {
             punchRange = document.punchRange
             songRange = document.songRange
             chordTrack = document.chordTrack.map { ChordTrack(chords: $0.chords) }
+            showsChordTrack = chordTrack != nil && document.showsChordTrack ?? true
             masterExportFileName = document.masterExportFileName
             masterExportSettings = document.masterExportSettings ?? ExportSettings()
             hasSavedMasterExportSettings = document.masterExportSettings != nil
@@ -2682,7 +2688,7 @@ public final class ProjectState: ObservableObject {
             scrollRestoreRevision += 1
             audioEngine.tempoMap = map
             showsTempoTrack = document.showsTempoTrack ?? !map.isConstant
-            audioFollowsTempo = document.audioFollowsTempo
+            audioFollowsTempo = document.audioFollowsTempo ?? true
             audioEngine.metronomeEnabled = document.metronomeEnabled
             audioEngine.metronomeTimingOffsetMs = document.metronomeTimingOffsetMs
             audioEngine.metronomeVolume = document.metronomeVolume

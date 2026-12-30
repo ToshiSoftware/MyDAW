@@ -693,7 +693,7 @@ public struct ArrangerView: View {
             PanelVerticalScrollBar(
                 position: trackRowsScroll,
                 top: 32 + (projectState.showsTempoTrack ? TempoTrackLane.height : 0)
-                    + (projectState.chordTrack == nil ? 0 : ChordTrack.laneHeight),
+                    + (projectState.visibleChordTrack == nil ? 0 : ChordTrack.laneHeight),
                 bottom: PanelScrollBar.height + masterLaneHeight
             )
         }
@@ -737,8 +737,9 @@ public struct ArrangerView: View {
                             Button("Add Folder") { projectState.addFolder() }
                             Divider()
                             // One per project.
-                            Button("Add Chord Track") { projectState.addChordTrack() }
-                                .disabled(projectState.chordTrack != nil)
+                            Button(projectState.showsChordTrack ? "Hide Chord Track" : "Show Chord Track") {
+                                projectState.showsChordTrack ? projectState.hideChordTrack() : projectState.showChordTrack()
+                            }
                             Button(projectState.showsTempoTrack ? "Hide Tempo Track" : "Show Tempo Track") {
                                 projectState.showsTempoTrack.toggle()
                             }
@@ -790,7 +791,7 @@ public struct ArrangerView: View {
                         snapToGrid: projectState.snapToGrid
                     )
                 }
-                if let chordTrack = projectState.chordTrack {
+                if let chordTrack = projectState.visibleChordTrack {
                     ChordTrackLane(
                         chordTrack: chordTrack,
                         scroll: projectState.timelineScroll,
@@ -1057,7 +1058,8 @@ public struct ArrangerView: View {
                             // ruler and scroll bar rows), so a lane dragged
                             // below the last track is not clipped away.
                             .frame(
-                                minHeight: max(0, viewport.size.height - 52 - masterLaneHeight - (projectState.chordTrack == nil ? 0 : ChordTrack.laneHeight)),
+                                minHeight: max(0, viewport.size.height - 52 - masterLaneHeight - (projectState.visibleChordTrack == nil ? 0 : ChordTrack.laneHeight)
+                                    - (projectState.showsTempoTrack ? TempoTrackLane.height : 0)),
                                 alignment: .topLeading
                             )
                         }

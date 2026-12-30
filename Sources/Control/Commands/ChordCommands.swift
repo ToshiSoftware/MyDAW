@@ -1,8 +1,7 @@
 import Foundation
 
 /// The chord track (one per project, under the ruler) and its chords.
-/// Chord edits are Undo steps; adding or removing the track is not undone,
-/// as with tracks.
+/// Chord edits are Undo steps; showing or hiding the track is not.
 @MainActor
 enum ChordCommands {
     private static let chordRef: [String: Any] = [
@@ -17,27 +16,17 @@ enum ChordCommands {
     static var all: [ControlCommand] {
         [
             ControlCommand(
-                "chordtrack.add",
-                "Adds the chord track under the ruler (one per project; nothing happens when there is one).",
-                properties: [:],
+                "chordtrack.show",
+                "Shows or hides the chord track under the ruler. Hiding keeps its chords (chord.delete deletes chords).",
+                properties: ["value": ControlSchema.boolean("true: show (default), false: hide.")],
                 attributes: [.needsProject, .mutating]
             ) { context in
-                context.state.addChordTrack()
-                return list(context.state)
-            },
-            ControlCommand(
-                "chordtrack.remove",
-                "Removes the chord track and all its chords.",
-                properties: [:],
-                attributes: [.needsProject, .mutating, .destructive],
-                confirmation: { context in
-                    let count = context.state.chordTrack?.chords.count ?? 0
-                    return "Removing the chord track deletes its \(count) chord(s). This cannot be undone."
+                if try context.params.bool("value") ?? true {
+                    context.state.showChordTrack()
+                } else {
+                    context.state.hideChordTrack()
                 }
-            ) { context in
-                guard context.state.chordTrack != nil else { throw noTrack }
-                context.state.removeChordTrack()
-                return ["removed": true]
+                return list(context.state)
             },
             ControlCommand(
                 "chord.list",
@@ -88,7 +77,7 @@ enum ChordCommands {
                     guard lengthBeats > 0 else { throw ControlError.invalid(field + "length", "longer than 0") }
                     return (start, lengthBeats, name)
                 }
-                state.addChordTrack()
+                state.showChordTrack()
                 edit(state) {
                     for (start, lengthBeats, name) in parsed {
                         state.placeChord(startBeat: start, lengthBeats: lengthBeats, name: name)
@@ -156,7 +145,7 @@ enum ChordCommands {
     }
 
     private static var noTrack: ControlError {
-        ControlError(.notFound, "The project has no chord track.", hint: "Add one with chordtrack.add or chord.add.")
+        ControlError(.notFound, "The project has no chord track.", hint: "Make one with chordtrack.show or chord.add.")
     }
 
     /// A position as quarter-note beats.
@@ -204,6 +193,6 @@ enum ChordCommands {
     }
 
     private static func list(_ state: ProjectState) -> [String: Any] {
-        ["chordTrack": state.chordTrack != nil, "chords": chordsJSON(state)]
+        ["chordTrack": state.chordTrack != nil, "shown": state.showsChordTrack, "chords": chordsJSON(state)]
     }
 }
