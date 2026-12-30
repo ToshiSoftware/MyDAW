@@ -653,6 +653,11 @@ private struct SpacebarHandler: NSViewRepresentable {
             guard monitor == nil else { return }
             monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
                 guard let self else { return event }
+                // An edit is waiting for stretched recordings: only the
+                // progress window's keys and ⌘Q (which waits) work.
+                if ClipStretcher.isRunning {
+                    return event.modifierFlags.contains(.command) && event.charactersIgnoringModifiers != "q" ? nil : event
+                }
                 let modifiers = event.modifierFlags
                 let hasCommand = modifiers.contains(.command)
                 let hasShift = modifiers.contains(.shift)

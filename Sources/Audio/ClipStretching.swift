@@ -207,11 +207,37 @@ final class ClipStretcher: @unchecked Sendable {
 }
 
 extension ClipStretcher {
+    /// While `run` waits, its progress window handles events in the middle of
+    /// an edit: nothing may save, change or replace the project then.
+    @MainActor static private(set) var isRunning = false
+    @MainActor private static var waiting: [() -> Void] = []
+
+    /// Runs `action` now, or once the edit that waits for the copies is done.
+    @MainActor
+    static func whenIdle(_ action: @escaping () -> Void) {
+        if isRunning { waiting.append(action) } else { action() }
+    }
+
+    @MainActor
+    private static func finishRunning() {
+        isRunning = false
+        guard !waiting.isEmpty else { return }
+        let actions = waiting
+        waiting = []
+        // The default mode comes round only after the edit, and not while
+        // another window like this one is up.
+        RunLoop.main.perform(inModes: [.default]) {
+            MainActor.assumeIsolated { actions.forEach { whenIdle($0) } }
+        }
+    }
+
     /// Makes the copies, with a progress window when it takes longer than a
     /// moment. Throws `CancellationError` when cancelled there.
     @MainActor
     static func run(_ jobs: [StretchJob]) throws {
         guard !jobs.isEmpty else { return }
+        isRunning = true
+        defer { finishRunning() }
         let stretcher = ClipStretcher(jobs)
         stretcher.start()
         if !stretcher.wait(seconds: 0.5) {

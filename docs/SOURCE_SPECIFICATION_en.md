@@ -307,7 +307,7 @@ Piano roll state and edits (@MainActor, `ObservableObject`). The target is `trac
 
 - `changeTempoMap(to:)`: the one way to change tempos and meters; keeps clips, automation and the view on their beats. `setTempo(_:atTick:isGradual:)`, `deleteTempo`, `setMeter(_:atBar:)`, `deleteMeter` and the `AtPlayhead` versions go through it.
 - `setFollowTempo`, `noteRecordedTempos()`, `refreshStretchedClips()` (makes the copies the clips need), `restoreMissingStretchedFiles`, `deleteUnusedStretchedFiles` (when a project is opened).
-- `Sources/Audio/ClipStretching.swift`: `ClipStretcher` makes the copies on background threads with a progress window that can cancel. `VST3Host/TimeStretch.cpp` wraps Signalsmith Stretch (`VST3Host/signalsmith`, MIT).
+- `Sources/Audio/ClipStretching.swift`: `ClipStretcher` makes the copies on background threads with a progress window that can cancel. While it runs (`isRunning`), opening a project from the Finder and quitting wait (`whenIdle`), external commands get `BUSY`, and shortcuts are ignored. `VST3Host/TimeStretch.cpp` wraps Signalsmith Stretch (`VST3Host/signalsmith`, MIT).
 - `Sources/Views/TempoTrackView.swift`: the tempo track under the ruler.
 
 ## 3. Audio, devices and plug-ins (`Sources/Audio`)

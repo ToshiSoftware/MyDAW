@@ -215,6 +215,10 @@ public final class CommandRegistry {
         let context = ControlContext(state: state, params: params)
         let engine = state.audioEngine
 
+        // The edit that waits for it must not see the project change.
+        if ClipStretcher.isRunning {
+            throw ControlError(.busy, "MyDAW is fitting recordings to the tempo.", hint: "Wait a moment and try again.")
+        }
         if command.attributes.contains(.needsProject), !state.isProjectOpen {
             throw ControlError(.noProject, "No project is open.", hint: "Open one with project.open or create one with project.new.")
         }

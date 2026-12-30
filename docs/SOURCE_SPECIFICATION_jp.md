@@ -307,7 +307,7 @@ SMF（Format 0/1、拍単位の分解能）を読み、960 PPQ に直す。`trac
 
 - `changeTempoMap(to:)`: テンポと拍子を変える唯一の入口。クリップ、オートメーション、表示を同じ拍に保つ。`setTempo(_:atTick:isGradual:)`、`deleteTempo`、`setMeter(_:atBar:)`、`deleteMeter`、`AtPlayhead` の付くものはこれを通る。
 - `setFollowTempo`、`noteRecordedTempos()`、`refreshStretchedClips()`（クリップに必要な音を作る）、`restoreMissingStretchedFiles`、`deleteUnusedStretchedFiles`（プロジェクトを開くとき）。
-- `Sources/Audio/ClipStretching.swift`: `ClipStretcher` がバックグラウンドで音を作る。進み具合の画面からキャンセルできる。`VST3Host/TimeStretch.cpp` は Signalsmith Stretch（`VST3Host/signalsmith`、MIT）を呼ぶ。
+- `Sources/Audio/ClipStretching.swift`: `ClipStretcher` がバックグラウンドで音を作る。進み具合の画面からキャンセルできる。動いている間（`isRunning`）は、Finder からのプロジェクトを開く操作と終了を待たせ（`whenIdle`）、外部操作には `BUSY` を返し、ショートカットは無視する。`VST3Host/TimeStretch.cpp` は Signalsmith Stretch（`VST3Host/signalsmith`、MIT）を呼ぶ。
 - `Sources/Views/TempoTrackView.swift`: ルーラーの下のテンポトラック。
 
 ## 3. 音声・デバイス・プラグイン（`Sources/Audio`）

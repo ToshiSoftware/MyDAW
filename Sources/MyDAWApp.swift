@@ -14,6 +14,7 @@ final class MyDAWApplicationDelegate: NSObject, NSApplicationDelegate {
         didSet { openPendingProjectFile() }
     }
     private var pendingProjectURL: URL?
+    private var isQuitWaiting = false
 
     func application(_ application: NSApplication, open urls: [URL]) {
         // Only one project is open at a time, so the last file wins.
@@ -23,9 +24,14 @@ final class MyDAWApplicationDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func openPendingProjectFile() {
-        guard let openProjectFile, let url = pendingProjectURL else { return }
-        pendingProjectURL = nil
-        DispatchQueue.main.async { openProjectFile(url) }
+        guard openProjectFile != nil, pendingProjectURL != nil else { return }
+        DispatchQueue.main.async {
+            ClipStretcher.whenIdle { [self] in
+                guard let openProjectFile, let url = pendingProjectURL else { return }
+                pendingProjectURL = nil
+                openProjectFile(url)
+            }
+        }
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -37,7 +43,19 @@ final class MyDAWApplicationDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        (confirmQuit?() ?? true) ? .terminateNow : .terminateCancel
+        // Saved in the middle of an edit, the project would be half done: ask
+        // once the edit is complete.
+        guard !ClipStretcher.isRunning else {
+            if !isQuitWaiting {
+                isQuitWaiting = true
+                ClipStretcher.whenIdle { [self] in
+                    isQuitWaiting = false
+                    NSApp.terminate(nil)
+                }
+            }
+            return .terminateCancel
+        }
+        return (confirmQuit?() ?? true) ? .terminateNow : .terminateCancel
     }
 
     func applicationWillTerminate(_ notification: Notification) {
