@@ -703,7 +703,7 @@
 "Add Time Signature Change…" = "Add Time Signature Change…";
 "Add a Tempo Change" = "Add a Tempo Change";
 "Add a Time Signature Change" = "Add a Time Signature Change";
-"Audio Clips When the Tempo Changes" = "Audio Clips When the Tempo Changes";
+"Audio Clips That Do Not Stretch" = "Audio Clips That Do Not Stretch";
 "Change Gradually to the Next Tempo" = "Change Gradually to the Next Tempo";
 "Change Tempo…" = "Change Tempo…";
 "Change Time Signature…" = "Change Time Signature…";
@@ -722,8 +722,8 @@
 "Time signatures in the file: %lld, starting with %@. They replace all time signatures of the project." = "Time signatures in the file: %lld, starting with %@. They replace all time signatures of the project.";
 "Show Chord Track" = "Show Chord Track";
 "Hide Chord Track" = "Hide Chord Track";
-"Follow Tempo" = "Follow Tempo";
-"Follow Tempo (%lld)" = "Follow Tempo (%lld)";
-"Stretches the clip to the song's tempo without changing its pitch. The recording itself is not changed." = "Stretches the clip to the song's tempo without changing its pitch. The recording itself is not changed.";
+"Stretch to Follow the Tempo" = "Stretch to Follow the Tempo";
+"Stretch to Follow the Tempo (%lld)" = "Stretch to Follow the Tempo (%lld)";
+"Stretches the clip to the song's tempo without changing its pitch. The recording itself is not changed, and is played as it is where the tempo is the one it was recorded at." = "Stretches the clip to the song's tempo without changing its pitch. The recording itself is not changed, and is played as it is where the tempo is the one it was recorded at.";
 "Fitting recordings to the tempo…" = "Fitting recordings to the tempo…";
 "The recordings could not be fitted to the tempo, so the change was taken back.\n\n%@" = "The recordings could not be fitted to the tempo, so the change was taken back.\n\n%@";

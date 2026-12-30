@@ -7,7 +7,7 @@ enum SettingsCommands {
     // MARK: Tempo map
 
     static var audioSchema: [String: Any] {
-        ControlSchema.string("What audio clips do when the tempo changes: stay in place or move with the bars. Default: the project's setting (move, unless changed). The recorded sound keeps its speed.", enum: ["stay", "move"])
+        ControlSchema.string("What audio clips that do not follow the tempo (clip.set_follow_tempo false) do when it changes: stay in place or move with the bars. Default: the project's setting (move, unless changed). All others keep their bars and are stretched to the new tempo.", enum: ["stay", "move"])
     }
 
     static func audioMoves(_ params: ControlParams, in state: ProjectState) throws -> Bool {
@@ -50,7 +50,7 @@ enum SettingsCommands {
             ) { context in tempoMapJSON(context.state) },
             ControlCommand(
                 "project.set_tempo",
-                "Sets the tempo (BPM in quarter notes, 20-400): the song's first one, or from 'at' on, adding a tempo change there or changing the one already there. MIDI, chords and the song range keep their bars; audio clips stay or move ('audio'). For a rit. or accel. set gradual on the tempo where it begins, and a second tempo where it ends.",
+                "Sets the tempo (BPM in quarter notes, 20-400): the song's first one, or from 'at' on, adding a tempo change there or changing the one already there. MIDI, chords and the song range keep their bars; audio clips are stretched to it at the same pitch, except those taken out with clip.set_follow_tempo ('audio'). For a rit. or accel. set gradual on the tempo where it begins, and a second tempo where it ends.",
                 properties: [
                     "bpm": ControlSchema.number("Beats per minute, 20-400 (decimals allowed)."),
                     "at": ControlSchema.position,

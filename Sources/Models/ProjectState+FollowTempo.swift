@@ -15,7 +15,7 @@ extension ProjectState {
     public func toggleFollowTempo(trackId: UUID, clipId: UUID) {
         selectForMenu(trackId: trackId, clipId: clipId)
         let targets = menuTargets(trackId: trackId, clipId: clipId).filter { !$0.clip.isFileMissing }
-        setFollowTempo(targets.contains { $0.clip.tempo?.follows != true }, targets)
+        setFollowTempo(targets.contains { !$0.clip.followsTempo }, targets)
     }
 
     func setFollowTempo(_ follows: Bool, _ targets: [(track: AudioTrack, clip: AudioClip)]) {
@@ -34,6 +34,16 @@ extension ProjectState {
     /// tempos, where it is.
     func recordedTempo(of clip: AudioClip, at map: TempoMap) -> ClipTempo {
         ClipTempo(tempos: map.tempos, origin: clip.startTime - clip.sourceStartTime)
+    }
+
+    /// In a song whose tempo changes, a clip's place says what tempo it was
+    /// recorded at: noted before an edit can move it.
+    func noteRecordedTempos() {
+        let map = tempoMap
+        guard !map.hasOneTempo, !audioEngine.isRecording, !audioEngine.isRecordingLocked else { return }
+        for clip in tracks.flatMap(\.clips) where clip.tempo == nil {
+            clip.tempo = recordedTempo(of: clip, at: map)
+        }
     }
 
     // MARK: Keeping the copies right
@@ -55,16 +65,27 @@ extension ProjectState {
     /// the recording. Throws without changing a clip.
     func refreshStretchedClips() throws {
         let map = tempoMap
+        var known: [URL: Bool] = [:]
+        func exists(_ url: URL) -> Bool {
+            if let answer = known[url] { return answer }
+            let answer = FileManager.default.fileExists(atPath: url.path)
+            known[url] = answer
+            return answer
+        }
         let targets = tracks.flatMap { track in
-            track.clips.compactMap { clip in
-                clip.tempo?.follows == true || clip.tempo?.rendered != nil ? (track: track, clip: clip) : nil
+            track.clips.compactMap { clip -> (track: AudioTrack, clip: AudioClip)? in
+                // Without a noted tempo the song's has not changed since. A
+                // recording that is gone must not stand in the way of the rest.
+                guard let tempo = clip.tempo, tempo.follows || tempo.rendered != nil, clip.originalDuration > 0,
+                      exists(clip.recordingURL) else { return nil }
+                return (track: track, clip: clip)
             }
         }
         guard !targets.isEmpty else { return }
 
         var plans: [StretchPlan] = []
+        let ids = Set(targets.map(\.clip.id))
         for set in groupedClips(targets) {
-            let ids = Set(targets.map(\.clip.id))
             var members = set.filter { ids.contains($0.clip.id) }.map { plan(for: $0.clip, at: map) }
             // Recorded together: stretched together.
             if members.count > 1, let first = members.first, members.allSatisfy({ isAlongside($0, first) }) {
@@ -77,6 +98,9 @@ extension ProjectState {
         var changes: [(plan: StretchPlan, url: URL)] = []
         var jobs: [String: StretchJob] = [:]
         for plan in plans {
+            // Most clips of an edit: still the same copy.
+            if plan.tempo.follows, let rendered = plan.tempo.rendered, rendered.tempos == map.tempos,
+               abs(rendered.offset - plan.offset) < 0.001, rendered.together == plan.together, exists(plan.clip.fileURL) { continue }
             let stretches = plan.tempo.follows && !plan.warp.isUnchanged(duration: plan.duration)
             guard stretches else {
                 if plan.tempo.rendered != nil { changes.append((plan, plan.original)) }
@@ -87,7 +111,7 @@ extension ProjectState {
             }
             let destination = url(plan.original)
             changes.append((plan, destination))
-            if !FileManager.default.fileExists(atPath: destination.path) {
+            if !exists(destination) {
                 let job = StretchJob(originals: plan.together, destinations: plan.together.map(url), warp: plan.warp, duration: plan.duration)
                 jobs[job.destinations.map(\.path).joined(separator: "/")] = job
             }

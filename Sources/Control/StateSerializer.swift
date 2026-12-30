@@ -157,7 +157,8 @@ enum StateSerializer {
             "file": clip.fileURL.lastPathComponent,
         ]
         if let take = clip.sourceTakeNumber { entry["sourceTake"] = take }
-        if clip.tempo?.follows == true { entry["followsTempo"] = true }
+        entry["followsTempo"] = clip.followsTempo
+        if clip.tempo?.rendered != nil { entry["stretched"] = true }
         return entry
     }
 

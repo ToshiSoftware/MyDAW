@@ -95,6 +95,9 @@ public final class AudioClip: Identifiable, ObservableObject {
         setFadeOutDuration(fadeOut)
     }
 
+    /// Every clip does, unless the user took it out.
+    public var followsTempo: Bool { tempo?.follows ?? true }
+
     /// The recording, also when a stretched copy of it is played.
     public var recordingURL: URL { tempo?.rendered?.original ?? fileURL }
 

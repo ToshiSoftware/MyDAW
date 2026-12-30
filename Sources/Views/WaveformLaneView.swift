@@ -517,13 +517,13 @@ private enum LaneMenu {
                 projectState.stripSilenceClips(trackId: trackId, clipId: clipId)
             })
             let follow = ClosureMenuItem(
-                isMulti ? String(localized: "Follow Tempo (\(count))") : String(localized: "Follow Tempo"),
+                isMulti ? String(localized: "Stretch to Follow the Tempo (\(count))") : String(localized: "Stretch to Follow the Tempo"),
                 symbol: "metronome", enabled: projectState.canEditTempoMap
             ) {
                 projectState.toggleFollowTempo(trackId: trackId, clipId: clipId)
             }
-            follow.toolTip = String(localized: "Stretches the clip to the song's tempo without changing its pitch. The recording itself is not changed.")
-            let following = targets.filter { $0.clip.tempo?.follows == true }.count
+            follow.toolTip = String(localized: "Stretches the clip to the song's tempo without changing its pitch. The recording itself is not changed, and is played as it is where the tempo is the one it was recorded at.")
+            let following = targets.filter { $0.clip.followsTempo }.count
             follow.state = following == 0 ? .off : (following == count ? .on : .mixed)
             menu.addItem(follow)
         }
@@ -1443,7 +1443,7 @@ private struct AudioClipView: View {
                ClipTakeBadge.fits(take: take, layerNumber: layerNumber, clipWidth: clipWidth) {
                 ClipTakeBadge(take: take)
             }
-            if clip.tempo?.follows == true, clipWidth >= 70 {
+            if clip.tempo?.rendered != nil, clipWidth >= 70 {
                 Image(systemName: "metronome")
                     .font(.system(size: 9, weight: .bold))
                     .foregroundColor(.white)

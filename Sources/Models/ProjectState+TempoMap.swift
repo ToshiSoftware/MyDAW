@@ -20,8 +20,9 @@ extension ProjectState {
             || !audioEngine.masterAutomation.volumeAutomation.isEmpty
     }
 
-    /// Changes the song's tempos and time signatures. `audioMoves`: for this
-    /// change only, instead of the project's setting.
+    /// Changes the song's tempos and time signatures. `audioMoves`: what
+    /// clips that do not follow the tempo do, for this change only, instead of
+    /// the project's setting.
     @discardableResult
     func changeTempoMap(to new: TempoMap, audioMoves: Bool? = nil) -> Bool {
         let old = tempoMap
@@ -50,9 +51,9 @@ extension ProjectState {
             for clip in track.clips {
                 // From here on it is known what it was recorded at.
                 if clip.tempo == nil { clip.tempo = recordedTempo(of: clip, at: old) }
-                if audioMoves || clip.tempo?.follows == true { clip.startTime = moved(clip.startTime) }
+                if audioMoves || clip.followsTempo { clip.startTime = moved(clip.startTime) }
             }
-            let allFollow = !track.clips.isEmpty && track.clips.allSatisfy { $0.tempo?.follows == true }
+            let allFollow = !track.clips.isEmpty && track.clips.allSatisfy(\.followsTempo)
             if !isAudio || audioMoves || allFollow, !track.volumeAutomation.isEmpty {
                 track.volumeAutomation = movedPoints(track.volumeAutomation)
             }

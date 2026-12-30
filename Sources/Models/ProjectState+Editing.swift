@@ -785,7 +785,7 @@ extension ProjectState {
         let fadeIn = (clip.fadeInDuration, clip.fadeInCurve)
         let fadeOut = (clip.fadeOutDuration, clip.fadeOutCurve)
         clip.setTrim(startTime: clip.startTime, sourceStartTime: 0.0, duration: clip.duration)
-        let follows = clip.tempo?.follows ?? false
+        let follows = clip.followsTempo
         clip.replaceFile(with: destination)
         // The new file is at the tempo it was made at.
         clip.tempo = recordedTempo(of: clip, at: tempoMap)

@@ -748,6 +748,7 @@ public final class ProjectState: ObservableObject {
 
     public func beginClipEdit() {
         guard activeClipEditSnapshot == nil else { return }
+        noteRecordedTempos()
         activeClipEditSnapshot = makeClipEditSnapshot()
     }
 

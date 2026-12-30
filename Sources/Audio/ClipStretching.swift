@@ -241,7 +241,7 @@ private final class StretchProgressWindow: NSObject {
     init(onCancel: @escaping () -> Void) {
         self.onCancel = onCancel
         super.init()
-        panel.title = String(localized: "Follow Tempo")
+        panel.title = String(localized: "Stretch to Follow the Tempo")
         bar.isIndeterminate = false
         bar.minValue = 0
         bar.maxValue = 1

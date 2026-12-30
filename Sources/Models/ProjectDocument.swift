@@ -165,8 +165,8 @@ public struct ProjectDocument: Codable {
         self.showsTempoTrack = showsTempoTrack || !tempoMap.isConstant ? showsTempoTrack : nil
         self.audioFollowsTempo = audioFollowsTempo
         // Only what older versions cannot read makes it a newer file.
-        let hasFollowingClips = tracks.contains { $0.clips.contains { $0.tempo?.follows == true } }
-        self.version = self.tempoMap == nil && !hasFollowingClips ? 8 : Self.currentVersion
+        let hasStretchedOrFixedClips = tracks.contains { $0.clips.contains { $0.tempo?.rendered != nil || $0.tempo?.follows == false } }
+        self.version = self.tempoMap == nil && !hasStretchedOrFixedClips ? 8 : Self.currentVersion
         self.pixelsPerSecond = pixelsPerSecond
         self.selectedTrackId = selectedTrackId
         self.currentTime = currentTime

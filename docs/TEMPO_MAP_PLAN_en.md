@@ -34,13 +34,13 @@ Written: 2026-12-30. Target version: V6.0 (tentative). Status: direction decided
 | Item | Behaviour |
 |---|---|
 | MIDI clips, CCs, chords, punch range, song start and end | Follow the beats (as now) |
-| Audio clips | Stay in place by default. "Move clip starts with the bars" is the alternative |
+| Audio clips | Follow the bars and are stretched to the tempo (default, changed 2026-12-30). Clips taken out of stretching either follow the bars or stay in place |
 | Volume automation, instrument tracks | Follows the beats |
 | Volume automation, audio tracks | Treated like the clips |
 | Volume automation, MASTER | Follows the beats |
 | Playhead | Stays at the same bar and beat |
 
-- MyDAW asks how to treat audio when the tempo of a song with audio is changed. The answer is saved in the project and can be changed in the row's right-click menu, so it does not ask every time.
+- What clips taken out of stretching do is saved in the project and can be changed in the row's right-click menu (default: follow the bars). There is no dialog.
 
 ### 2.5 Length of recorded audio (option B chosen, 2026-12-30)
 
@@ -49,12 +49,14 @@ Moving the start of a clip does not change the speed of its contents. When the t
 | Option | Description | For | Against |
 |---|---|---|---|
 | A | No stretching | Less work, sound unchanged | The changed section has to be recorded again |
-| B | "Follow Tempo" for each clip (stretching that keeps the pitch) | The tempo can change without recording again | Stretching alters the sound a little. Much more work |
+| B | Audio clips stretch to follow the tempo (keeping the pitch; can be turned off for each clip) | The tempo can change without recording again | Stretching alters the sound a little. Much more work |
 
 How B would work:
 
 - The original recording is never changed. The clip stores the tempo it was recorded at; MyDAW makes a WAV that fits the current tempo map and plays that. There is no real-time stretching.
-- Existing clips have no recorded tempo. The tempo before the change is stored when stretching is first turned on.
+- Existing clips have no recorded tempo. The tempo before the change is stored when the tempo is first changed. In a song whose tempo changes, the tempo at a clip's place is stored before the clip is edited.
+- Stretching is on by default. Only clips with "Stretch to Follow the Tempo" turned off in the right-click menu are left out. Where the tempo equals the recorded one the original file is played, and the metronome mark appears only while a stretched sound is played.
+- Clips whose recording cannot be found are not stretched; the others still are.
 - Left and right are always stretched together. Tracks recorded with several microphones, such as drums, are processed together under the same conditions to keep them in phase.
 - Takes, overlaps, fades and trims move by the same conversion.
 - The stretching library must be one that can be distributed with an MIT-licensed app. Candidates will be chosen by listening.

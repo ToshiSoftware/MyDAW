@@ -703,7 +703,7 @@
 "Add Time Signature Change…" = "拍子変更を追加…";
 "Add a Tempo Change" = "テンポ変更の追加";
 "Add a Time Signature Change" = "拍子変更の追加";
-"Audio Clips When the Tempo Changes" = "テンポ変更時のオーディオクリップ";
+"Audio Clips That Do Not Stretch" = "伸縮しないオーディオクリップ";
 "Change Gradually to the Next Tempo" = "次のテンポまで徐々に変える";
 "Change Tempo…" = "テンポを変更…";
 "Change Time Signature…" = "拍子を変更…";
@@ -722,8 +722,8 @@
 "Time signatures in the file: %lld, starting with %@. They replace all time signatures of the project." = "ファイルの拍子は %1$lld 個で、最初は %2$@ です。プロジェクトの拍子はすべて置き換わります。";
 "Show Chord Track" = "コードトラックを表示";
 "Hide Chord Track" = "コードトラックを隠す";
-"Follow Tempo" = "テンポに合わせる";
-"Follow Tempo (%lld)" = "テンポに合わせる (%lld)";
-"Stretches the clip to the song's tempo without changing its pitch. The recording itself is not changed." = "音程を変えずに、クリップを曲のテンポに合わせて伸び縮みさせます。録音したファイルは変わりません。";
+"Stretch to Follow the Tempo" = "テンポに追従して伸縮する";
+"Stretch to Follow the Tempo (%lld)" = "テンポに追従して伸縮する (%lld)";
+"Stretches the clip to the song's tempo without changing its pitch. The recording itself is not changed, and is played as it is where the tempo is the one it was recorded at." = "音程を変えずに、クリップを曲のテンポに合わせて伸び縮みさせます。録音したファイルは変わりません。録音したときとテンポが同じなら、元の音をそのまま再生します。";
 "Fitting recordings to the tempo…" = "録音をテンポに合わせています…";
 "The recordings could not be fitted to the tempo, so the change was taken back.\n\n%@" = "録音をテンポに合わせられなかったので、変更を取り消しました。\n\n%@";

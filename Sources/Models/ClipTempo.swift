@@ -2,8 +2,9 @@ import CryptoKit
 import Foundation
 
 /// The tempo an audio clip was recorded at, and whether it follows the
-/// song's: then it plays a stretched copy of its recording, at the same
-/// pitch. The recording itself is never changed.
+/// song's, as clips do unless they are taken out: where the two differ it
+/// plays a stretched copy of its recording, at the same pitch. The recording
+/// itself is never changed.
 public struct ClipTempo: Hashable, Sendable {
     /// A stretched copy, in Recordings/Stretched. It can be made again from
     /// what is here, so it may be deleted at any time.
@@ -30,7 +31,7 @@ public struct ClipTempo: Hashable, Sendable {
     /// Set while the clip plays a stretched copy.
     public var rendered: Rendered?
 
-    public init(tempos: [TempoPoint], origin: Double, follows: Bool = false, rendered: Rendered? = nil) {
+    public init(tempos: [TempoPoint], origin: Double, follows: Bool = true, rendered: Rendered? = nil) {
         self.tempos = tempos
         self.origin = origin
         self.follows = follows
@@ -82,7 +83,8 @@ struct ClipWarp: Sendable {
 
     /// Whether the recording of that length sounds as it is.
     func isUnchanged(duration: Double) -> Bool {
-        (0...Self.samples).allSatisfy { index in
+        if recorded.tempos == song.tempos, recorded.hasOneTempo || abs(offset) < 0.001 { return true }
+        return (0...Self.samples).allSatisfy { index in
             let time = duration * Double(index) / Double(Self.samples)
             return abs(heardTime(atRecording: time) - time) < 0.0001
         }
@@ -115,13 +117,14 @@ public struct ClipTempoDocument: Codable, Hashable {
 
     let tempos: [TempoPoint]
     let origin: Double
+    /// Only written when false.
     let follows: Bool?
     let rendered: Rendered?
 
     init(_ tempo: ClipTempo, path: (URL) -> String) {
         tempos = tempo.tempos
         origin = tempo.origin
-        follows = tempo.follows ? true : nil
+        follows = tempo.follows ? nil : false
         rendered = tempo.rendered.map {
             Rendered(original: path($0.original), together: $0.together.count > 1 ? $0.together.map(path) : nil,
                      duration: $0.duration, tempos: $0.tempos, offset: $0.offset)
@@ -131,7 +134,7 @@ public struct ClipTempoDocument: Codable, Hashable {
     /// Nil when an edited file makes no sense.
     func tempo(url: (String) -> URL) -> ClipTempo? {
         guard !tempos.isEmpty, origin.isFinite, abs(origin) < 1e7 else { return nil }
-        var result = ClipTempo(tempos: tempos, origin: origin, follows: follows ?? false)
+        var result = ClipTempo(tempos: tempos, origin: origin, follows: follows ?? true)
         if let rendered {
             guard !rendered.tempos.isEmpty, rendered.offset.isFinite, rendered.duration > 0, rendered.duration < 1e7 else { return nil }
             result.rendered = ClipTempo.Rendered(

@@ -293,7 +293,7 @@ final class TempoLaneCanvas: NSView {
     @MainActor
     static func addCommonItems(to menu: NSMenu, _ projectState: ProjectState) {
         let follows = projectState.audioFollowsTempo
-        let audio = NSMenuItem(title: String(localized: "Audio Clips When the Tempo Changes"), action: nil, keyEquivalent: "")
+        let audio = NSMenuItem(title: String(localized: "Audio Clips That Do Not Stretch"), action: nil, keyEquivalent: "")
         let choices = NSMenu()
         let stay = ClosureMenuItem(String(localized: "Stay in Place"), symbol: nil, enabled: true) { projectState.audioFollowsTempo = false }
         stay.state = follows ? .off : .on
