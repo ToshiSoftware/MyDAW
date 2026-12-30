@@ -6,6 +6,17 @@ Download: [Releases](https://github.com/ToshiSoftware/MyDAW/releases) (`MyDAW.zi
 
 Release dates before 4.0 are estimated from the development records.
 
+## Changes in 5.6 (not released yet)
+
+- **MIDI files can be exported**, one for each instrument track (File → Export MIDI Files by Track). They are saved in the `midi` folder of the project folder.
+- The piano roll's lower lane has a **Sustain** tab, and can show and edit other MIDI controls (CC) such as expression. Choose them with the three lines at the left end of the tabs. Controls found in the track get a tab marked ＊ by themselves.
+- Added a **MIDI monitor**, a list of the MIDI messages coming from keyboards and other devices. Open it by clicking "MIDI:" in the status bar or from the Window menu.
+- Piano roll: move notes with ← →, duplicate them with ⌘D, **Quantize Strength** and **Legato**.
+- Added **Apply Sustain to Notes…** to a MIDI clip's right-click menu. It turns the effect of the sustain pedal into note lengths and deletes the sustain control.
+- In the piano roll's velocity lane, drag a frame with the arrow tool to select the notes whose velocity dot is inside. Drag the dot of a selected note to change all the selected velocities in proportion. Use the pencil tool to set velocities by dragging.
+- In the piano roll's pitch bend and CC graphs, drag a frame with the arrow tool to select dots, then move them together sideways (time) or up and down (value). ← → and Delete work on them too.
+- The pitch bend and CC lanes show the graphs of the track's other clips in grey, and what a clip's trimmed edges hide as a faint dashed line (not editable there).
+
 ## Changes in 5.5 (Latest)
 
 Released: 2026-12-29
@@ -19,7 +30,6 @@ Released: 2026-12-29
 - When the audio device did not have the input a track was set to (a project made with a larger interface, for example), MyDAW recorded input 1 without saying so. Such an input is now shown in red with a warning mark, and recording does not start but tells you which tracks need another input. The setting is kept, so it works again with the original device.
 - On an armed (R) track, the input and Mono/Stereo buttons are no longer tinted red, so that the red of an input the device does not have stands out.
 - The manual (PDF) is now included in the app: **MyDAW Help** opens it without an internet connection.
-- **MIDI files can be exported**, one for each instrument track (File → Export MIDI Files by Track). They are saved in the `midi` folder of the project folder.
 
 ## Changes in 5.4
 

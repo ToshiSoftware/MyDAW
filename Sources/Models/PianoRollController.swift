@@ -12,9 +12,27 @@ public final class PianoRollController: ObservableObject {
     }
 
     /// What the lane under the notes shows and edits (its tabs).
-    public enum Lane: String, CaseIterable, Identifiable {
-        case velocity, pitchBend, modulation, aftertouch
-        public var id: String { rawValue }
+    public enum Lane: Hashable, Identifiable {
+        case velocity, pitchBend, aftertouch
+        /// A control change, by number.
+        case control(UInt8)
+
+        /// As saved in the settings.
+        public var id: String {
+            switch self {
+            case .velocity: return "velocity"
+            case .pitchBend: return "pitchBend"
+            case .aftertouch: return "aftertouch"
+            case .control(let number): return "cc\(number)"
+            }
+        }
+
+        /// Every lane there is, in the order of the tabs.
+        public static let all: [Lane] = [.velocity, .pitchBend, .control(1), .aftertouch, .control(64)]
+            + [2, 4, 5, 6, 7, 8, 10, 11, 12, 13, 33, 34, 36, 37, 38, 39, 40, 42, 43, 44, 45, 65, 66, 67, 68, 69, 84]
+                .map { Lane.control($0) }
+        /// The tabs shown until the user chooses others.
+        public static let defaults: Set<Lane> = [.velocity, .pitchBend, .control(1), .aftertouch, .control(64)]
     }
 
     @Published public private(set) var trackID: UUID?
@@ -26,6 +44,63 @@ public final class PianoRollController: ObservableObject {
     @Published public private(set) var clipID: UUID?
     @Published public var tool: Tool = .arrow
     @Published public var lane: Lane = .velocity
+    /// The lanes that always have a tab, chosen in the dialog the three-line
+    /// tab opens. Velocity is always one of them. For the whole app, kept for
+    /// the next launch.
+    @Published public private(set) var shownLanes: Set<Lane> = PianoRollController.savedShownLanes()
+    @Published public var isShowingLaneSetup = false
+    private static let shownLanesKey = "pianoRoll.lanes"
+
+    private static func savedShownLanes() -> Set<Lane> {
+        guard let saved = UserDefaults.standard.stringArray(forKey: shownLanesKey) else { return Lane.defaults }
+        return Set(Lane.all.filter { saved.contains($0.id) }).union([.velocity])
+    }
+
+    /// The lanes the track in the piano roll has events for, in its clips'
+    /// visible parts. Their tabs have a ＊, and are there without being
+    /// chosen. See `refreshUsedLanes`.
+    public private(set) var usedLanes: Set<Lane> = []
+
+    /// The tabs, left to right: the chosen ones, those the track has events
+    /// for, and the one in view (so erasing its last event does not close it).
+    public var laneTabs: [Lane] {
+        let tabs = shownLanes.union(usedLanes).union([lane])
+        // Control changes the dialog does not offer come last, by number.
+        let others = tabs.subtracting(Lane.all).sorted { ($0.controlNumber ?? 0) < ($1.controlNumber ?? 0) }
+        return Lane.all.filter(tabs.contains) + others
+    }
+
+    /// Looks the track's clips through for `usedLanes`: when a clip opens and
+    /// when the content changes, not at each drawing.
+    func refreshUsedLanes() {
+        var lanes: Set<Lane> = []
+        for clip in track?.midiClips ?? [] {
+            let visible = clip.contentOffsetTicks..<(clip.contentOffsetTicks + clip.lengthTicks)
+            for event in clip.events where visible.contains(event.tick) {
+                switch event.kind {
+                case 0xE0: lanes.insert(.pitchBend)
+                case 0xD0: lanes.insert(.aftertouch)
+                // 120 and up are channel mode messages, not controls.
+                case 0xB0 where event.data1 < 120: lanes.insert(.control(event.data1))
+                default: break
+                }
+            }
+        }
+        usedLanes = lanes
+    }
+
+    /// Changes which lanes have a tab. The events themselves stay as they
+    /// are; hiding the lane in view shows the velocity, unless the track has
+    /// events for it.
+    public func setShownLanes(_ lanes: Set<Lane>) {
+        shownLanes = lanes.union([.velocity])
+        closeLaneWithoutTab()
+        UserDefaults.standard.set(Lane.all.filter(shownLanes.contains).map(\.id), forKey: Self.shownLanesKey)
+    }
+
+    private func closeLaneWithoutTab() {
+        if !shownLanes.contains(lane), !usedLanes.contains(lane) { lane = .velocity }
+    }
     /// Note value of the grid: 4 = quarter, 16 = sixteenth.
     @Published public var gridDivision: Int = 16
     @Published public var isTripletGrid = false
@@ -35,7 +110,14 @@ public final class PianoRollController: ObservableObject {
     /// toolbar's speaker button). The keyboard sounds either way.
     @Published public var auditionsNotes = true
     /// Selected notes, as indices into the clip's notes.
-    @Published public var selection: Set<Int> = []
+    @Published public var selection: Set<Int> = [] {
+        didSet { if !selection.isEmpty, lanePointSelection != nil { lanePointSelection = nil } }
+    }
+    /// The points selected in the lower lane, with what they were selected
+    /// from: once the events change in another way (undo, a recording), the
+    /// indices mean nothing. Notes and points are never selected together,
+    /// so Delete and ← → act on what is seen selected.
+    @Published private var lanePointSelection: (clipID: UUID, lane: Lane, events: [MIDIChannelEvent], indices: Set<Int>)?
     /// True while the piano roll has the keyboard (edit keys go to it).
     public var hasKeyFocus = false
     /// Horizontal zoom (points per tick) and the height of a key row.
@@ -65,6 +147,8 @@ public final class PianoRollController: ObservableObject {
     @Published public private(set) var quantizesStart = true
     @Published public private(set) var quantizesEnd = false
     @Published public private(set) var quantizeKeepsLength = false
+    /// How far the quantize moves notes toward the grid, in percent.
+    @Published public var quantizeStrength: Int = 100
 
     public func toggleQuantizeStart() {
         quantizesStart.toggle()
@@ -94,13 +178,18 @@ public final class PianoRollController: ObservableObject {
         clip != nil && !selection.isEmpty
     }
 
-    /// Moves the selected notes to the nearest grid lines, as the quantize
-    /// mode says. A note whose end would reach its start keeps one grid step.
+    /// Moves the selected notes to the nearest grid lines, or by the
+    /// strength's share of the way there, as the quantize mode says. A note
+    /// whose end would reach its start keeps one grid step.
     public func quantize() {
         guard let clip, canQuantize else { return }
         let targets = Array(selection)
         let step = gridTicks
-        let nearest = { (tick: Int) -> Int in max(0, Int((Double(tick) / Double(step)).rounded()) * step) }
+        let strength = Double(max(1, min(100, quantizeStrength))) / 100
+        let nearest = { (tick: Int) -> Int in
+            let line = max(0, Int((Double(tick) / Double(step)).rounded()) * step)
+            return tick + Int((Double(line - tick) * strength).rounded())
+        }
         beginEdit()
         var notes = clip.notes
         for index in targets where notes.indices.contains(index) {
@@ -164,8 +253,11 @@ public final class PianoRollController: ObservableObject {
         if self.clipID != clipID {
             selection = []
         }
+        let isOtherTrack = self.trackID != trackID
         self.trackID = trackID
         self.clipID = clipID
+        refreshUsedLanes()
+        if isOtherTrack { closeLaneWithoutTab() }
         scrollRequest += 1
     }
 
@@ -214,6 +306,85 @@ public final class PianoRollController: ObservableObject {
         guard project?.snapToGrid ?? true else { return max(0, tick) }
         let step = gridTicks
         return max(0, Int(floor(Double(tick) / Double(step))) * step)
+    }
+
+    // MARK: Points of the lower lane
+
+    /// Selected points of the lane in view, as indices into the clip's events.
+    public var selectedLanePoints: Set<Int> {
+        get {
+            guard let clip, let held = lanePointSelection, held.clipID == clip.id, held.lane == lane,
+                  held.events == clip.events else { return [] }
+            return held.indices
+        }
+        set {
+            guard let clip, !newValue.isEmpty else {
+                if lanePointSelection != nil { lanePointSelection = nil }
+                return
+            }
+            if !selection.isEmpty { selection = [] }
+            lanePointSelection = (clip.id, lane, clip.events, newValue)
+        }
+    }
+
+    /// Moves the points `targets` of `events` by `ticks` in time, all by the
+    /// same amount and inside the clip's visible part, and selects them.
+    /// `events` is the state at the press, so a drag back restores all.
+    ///
+    /// Points selected side by side move as one piece of the graph: other
+    /// points of the lane where the piece lands are replaced. Those it only
+    /// jumps over stay.
+    func moveLanePoints(_ targets: Set<Int>, of events: [MIDIChannelEvent], byTicks ticks: Int) {
+        guard let clip, let first = targets.map({ events[$0].tick }).min(),
+              let last = targets.map({ events[$0].tick }).max() else { return }
+        let start = clip.contentOffsetTicks
+        let shift = max(start - first, min(start + clip.lengthTicks - 1 - last, ticks))
+        var replaced: Set<Int> = []
+        if shift != 0 {
+            let visible = start..<(start + clip.lengthTicks)
+            let points = events.indices.filter { lane.shows(events[$0]) && visible.contains(events[$0].tick) }
+            for channelPoints in Dictionary(grouping: points, by: { events[$0].channel }).values {
+                let order = channelPoints.sorted { (events[$0].tick, $0) < (events[$1].tick, $1) }
+                let others = order.filter { !targets.contains($0) }
+                for piece in order.split(whereSeparator: { !targets.contains($0) }) {
+                    guard let from = piece.first, let to = piece.last else { continue }
+                    let span = (events[from].tick + shift)...(events[to].tick + shift)
+                    replaced.formUnion(others.filter { span.contains(events[$0].tick) })
+                }
+            }
+        }
+        // In time order again; events at the same tick keep their order.
+        let moved = events.enumerated().filter { !replaced.contains($0.offset) }.map { item -> (index: Int, event: MIDIChannelEvent) in
+            var event = item.element
+            if targets.contains(item.offset) { event.tick += shift }
+            return (item.offset, event)
+        }.sorted { ($0.event.tick, $0.index) < ($1.event.tick, $1.index) }
+        clip.events = moved.map(\.event)
+        selectedLanePoints = Set(moved.indices.filter { targets.contains(moved[$0].index) })
+    }
+
+    /// Changes the values of the points `targets` of `events` by the same
+    /// amount, each within the lane's range, and selects them.
+    func changeLanePoints(_ targets: Set<Int>, of events: [MIDIChannelEvent], byValue change: Int) {
+        guard let clip else { return }
+        var result = events
+        for index in targets {
+            let event = events[index]
+            if let changed = lane.event(tick: event.tick, value: lane.value(of: event) + change, channel: event.channel) {
+                result[index] = changed
+            }
+        }
+        clip.events = result
+        selectedLanePoints = targets
+    }
+
+    private func deleteSelectedLanePoints() {
+        let targets = selectedLanePoints
+        guard let clip, !targets.isEmpty else { return }
+        beginEdit()
+        clip.events = clip.events.enumerated().filter { !targets.contains($0.offset) }.map(\.element)
+        selectedLanePoints = []
+        endEdit()
     }
 
     // MARK: Edits
@@ -302,8 +473,12 @@ public final class PianoRollController: ObservableObject {
         return clip.timelineTick(ofContentTick: clip.notes[index].startTick)
     }
 
+    /// Deletes the selected notes, or the points selected in the lower lane.
     public func deleteSelection() {
-        guard !selection.isEmpty else { return }
+        guard !selection.isEmpty else {
+            deleteSelectedLanePoints()
+            return
+        }
         beginEdit()
         deleteNotes(selection)
         selection = []
@@ -331,6 +506,62 @@ public final class PianoRollController: ObservableObject {
         if let top = targets.max(by: { notes[$0].pitch < notes[$1].pitch }) {
             audition(pitch: Int(notes[top].pitch), velocity: Int(notes[top].velocity))
         }
+    }
+
+    /// The finest move of the ← → keys (with Option), in ticks.
+    static let fineMoveTicks = 10
+
+    /// Moves the selected notes `ticks` later (earlier when negative); the
+    /// first stops at the timeline's start. With points selected in the lower
+    /// lane, moves those.
+    public func moveSelection(byTicks ticks: Int) {
+        guard let clip else { return }
+        let points = selectedLanePoints
+        if !points.isEmpty {
+            beginEdit()
+            moveLanePoints(points, of: clip.events, byTicks: ticks)
+            endEdit()
+            return
+        }
+        let targets = validSelection(in: clip)
+        guard let first = targets.map({ clip.timelineTick(ofContentTick: clip.notes[$0].startTick) }).min() else { return }
+        let shift = max(-first, ticks)
+        guard shift != 0 else { return }
+        beginEdit()
+        var notes = clip.notes
+        for index in targets { notes[index].startTick += shift }
+        clip.notes = notes
+        endEdit()
+    }
+
+    /// ⌘D: copies of the selected notes right after them, which become the
+    /// selection, so repeating it goes on. The block copied runs over whole
+    /// bars when it is longer than a bar, whole beats when longer than a
+    /// beat, else whole grid steps: a pattern whose last note ends early
+    /// still repeats in time.
+    public func duplicateSelection() {
+        guard let clip, let project, !project.audioEngine.isRecording else { return }
+        let sources = validSelection(in: clip).map { clip.notes[$0] }
+        guard let first = sources.map({ clip.timelineTick(ofContentTick: $0.startTick) }).min(),
+              let last = sources.map({ clip.timelineTick(ofContentTick: $0.endTick) }).max() else { return }
+        let meter = project.audioEngine.meter
+        // A played note may start or end a little past its line.
+        let slack = 60
+        let span = last - first - slack
+        let unit = span > meter.ticksPerBar ? meter.ticksPerBar : (span > meter.ticksPerBeat ? meter.ticksPerBeat : gridTicks)
+        let play = min(slack, unit / 4)
+        let blockStart = (first + play) / unit * unit
+        let blockEnd = (last - play + unit - 1) / unit * unit
+        let offset = max(unit, blockEnd - blockStart)
+        beginEdit()
+        let firstCopy = clip.notes.count
+        clip.notes += sources.map { note in
+            var copy = note
+            copy.startTick += offset
+            return copy
+        }
+        selection = Set(firstCopy..<clip.notes.count)
+        endEdit()
     }
 
     // MARK: Drum rows
@@ -406,6 +637,31 @@ public final class PianoRollController: ObservableObject {
         let length = fixedLengthIsTriplet ? straight * 2 / 3 : straight
         adjustSelection { notes, targets in
             for index in targets { notes[index].lengthTicks = length }
+        }
+    }
+
+    /// Notes starting closer together than this (a 32nd note) are a chord
+    /// for the legato, even when not played at quite the same time.
+    private static let chordSpreadTicks = MIDITiming.ticksPerBeat / 8
+
+    /// Each selected note ends where the next selected one starts, longer or
+    /// shorter; the last ones keep their length. When the selection is one
+    /// note or chord, the clip's next note counts instead.
+    public func applyLegato() {
+        guard let clip else { return }
+        let targets = validSelection(in: clip)
+        let selectedStarts = targets.map { clip.notes[$0].startTick }.sorted()
+        guard let first = selectedStarts.first, let last = selectedStarts.last else { return }
+        let starts = last - first >= Self.chordSpreadTicks
+            ? selectedStarts
+            : clip.audibleNotes.filter { !$0.isMuted }.map(\.startTick).sorted()
+        adjustSelection { notes, targets in
+            for index in targets {
+                let start = notes[index].startTick
+                if let next = starts.first(where: { $0 - start >= Self.chordSpreadTicks }) {
+                    notes[index].lengthTicks = next - start
+                }
+            }
         }
     }
 
@@ -540,6 +796,8 @@ public final class PianoRollController: ObservableObject {
     }
 
     public func cutSelection() {
+        // Points of the lower lane cannot be copied, so not cut either.
+        guard !selection.isEmpty else { return }
         copySelection()
         deleteSelection()
     }
@@ -570,7 +828,10 @@ public final class PianoRollController: ObservableObject {
         if copy { copySelection() }
         if paste { self.paste() }
         if selectAll { self.selectAll() }
-        if clear { selection = [] }
+        if clear {
+            selection = []
+            selectedLanePoints = []
+        }
         // ⌘M: mutes the selected notes, or unmutes them when all are muted.
         if toggleMute { setSelectionMuted(selectionHasUnmutedNotes) }
         if delete { deleteSelection() }
@@ -617,9 +878,60 @@ extension PianoRollController.Lane {
         switch self {
         case .velocity: return String(localized: "Velocity")
         case .pitchBend: return String(localized: "Pitch Bend")
-        case .modulation: return String(localized: "Modulation")
         case .aftertouch: return String(localized: "Aftertouch")
+        case .control(let number): return Self.controlName(number)
         }
+    }
+
+    private static func controlName(_ number: UInt8) -> String {
+        switch number {
+        case 1: return String(localized: "Modulation")
+        case 2: return String(localized: "Breath Controller")
+        case 4: return String(localized: "Foot Controller")
+        case 5: return String(localized: "Portamento Time")
+        case 6: return String(localized: "Data Entry MSB")
+        case 7: return String(localized: "Main Volume")
+        case 8: return String(localized: "Balance Controller")
+        case 10: return String(localized: "Pan")
+        case 11: return String(localized: "Expression")
+        case 12: return String(localized: "Effect Controller 1")
+        case 13: return String(localized: "Effect Controller 2")
+        case 33: return String(localized: "Modulation Wheel LSB")
+        case 34: return String(localized: "Breath Controller LSB")
+        case 36: return String(localized: "Foot Controller LSB")
+        case 37: return String(localized: "Portamento Time LSB")
+        case 38: return String(localized: "Data Entry LSB")
+        case 39: return String(localized: "Main Volume LSB")
+        case 40: return String(localized: "Balance Controller LSB")
+        case 42: return String(localized: "Pan LSB")
+        case 43: return String(localized: "Expression LSB")
+        case 44: return String(localized: "Effect Controller 1 LSB")
+        case 45: return String(localized: "Effect Controller 2 LSB")
+        case 64: return String(localized: "Sustain")
+        case 65: return String(localized: "Portamento")
+        case 66: return String(localized: "Sostenuto")
+        case 67: return String(localized: "Soft Pedal")
+        case 68: return String(localized: "Legato Footswitch")
+        case 69: return String(localized: "Hold 2")
+        case 84: return String(localized: "Portamento Control")
+        default: return String(format: "CC %03d", Int(number))
+        }
+    }
+
+    public var controlNumber: UInt8? {
+        guard case .control(let number) = self else { return nil }
+        return number
+    }
+
+    /// "CC 064" for a control change, nil for the others.
+    public var controlNumberText: String? {
+        controlNumber.map { String(format: "CC %03d", Int($0)) }
+    }
+
+    /// Pedals and switches: off below 64, on from 64.
+    public var isSwitch: Bool {
+        guard case .control(let number) = self else { return false }
+        return (64...69).contains(number)
     }
 
     /// Highest value: 14 bits for pitch bend, 7 for the others.
@@ -628,13 +940,13 @@ extension PianoRollController.Lane {
     /// Where the graph starts before the first event (bend centred).
     public var restingValue: Int { self == .pitchBend ? 8192 : 0 }
 
-    /// True for the events this lane shows: pitch bend, CC1 (modulation
-    /// wheel) and channel pressure. Never for velocity, which is the notes'.
+    /// True for the events this lane shows: pitch bend, channel pressure or
+    /// one control change. Never for velocity, which is the notes'.
     public func shows(_ event: MIDIChannelEvent) -> Bool {
         switch self {
         case .velocity: return false
         case .pitchBend: return event.kind == 0xE0
-        case .modulation: return event.kind == 0xB0 && event.data1 == 1
+        case .control(let number): return event.kind == 0xB0 && event.data1 == number
         case .aftertouch: return event.kind == 0xD0
         }
     }
@@ -643,7 +955,7 @@ extension PianoRollController.Lane {
         switch self {
         case .velocity: return 0
         case .pitchBend: return Int(event.data2) << 7 | Int(event.data1)
-        case .modulation: return Int(event.data2)
+        case .control: return Int(event.data2)
         case .aftertouch: return Int(event.data1)
         }
     }
@@ -656,8 +968,8 @@ extension PianoRollController.Lane {
             return nil
         case .pitchBend:
             return MIDIChannelEvent(tick: tick, status: 0xE0 | channel, data1: UInt8(value & 0x7F), data2: UInt8(value >> 7))
-        case .modulation:
-            return MIDIChannelEvent(tick: tick, status: 0xB0 | channel, data1: 1, data2: UInt8(value))
+        case .control(let number):
+            return MIDIChannelEvent(tick: tick, status: 0xB0 | channel, data1: number, data2: UInt8(value))
         case .aftertouch:
             return MIDIChannelEvent(tick: tick, status: 0xD0 | channel, data1: UInt8(value))
         }

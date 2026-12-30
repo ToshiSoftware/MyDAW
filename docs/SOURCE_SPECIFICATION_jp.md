@@ -1,6 +1,6 @@
-# MyDAW ソースコード仕様書（v5.5）
+# MyDAW ソースコード仕様書（v5.6）
 
-> 対象バージョン: **5.5**（2026-12-29 時点）／ 英語版: [SOURCE_SPECIFICATION_en.md](SOURCE_SPECIFICATION_en.md)
+> 対象バージョン: **5.6**（2026-12-30 時点）／ 英語版: [SOURCE_SPECIFICATION_en.md](SOURCE_SPECIFICATION_en.md)
 > システム全体の構成・信号経路・設計判断: [PROJECT_ANALYSIS_jp.md](PROJECT_ANALYSIS_jp.md)
 
 本書は `Sources/` と `VST3Host/` の各ファイル（MyPlugIn からコピーした `Sources/BuiltIn` の内蔵エフェクトは 3 章で概要のみ）について、責務、型、主要なプロパティとメソッドの契約、スレッド上の前提、副作用を記載します。private なメソッドは、処理の流れを理解するのに必要なものだけを掲載します。
@@ -267,13 +267,18 @@ GUI 言語（`english = "en"`／`japanese = "ja"`）。`displayName` は各言�
 - **`MIDIClip: ObservableObject`**（@MainActor）: `startTick`（タイムライン上の左端）、`lengthTicks`、`contentOffsetTicks`（左端に当たる内容のティック。左のトリムで変わり、負もありうる）、`isMuted`、`notes`、`events`。`timelineTick(ofContentTick:)`、`audibleNotes`（開始が見えている範囲にあるノート）、`duplicate(at:)`。
 - **`MIDIClipDocument`**: 保存形式。`makeClip()`。
 
+### `MIDIMonitor.swift`（V5.6 新規）
+MIDI モニター。`MIDIMonitorFeed` は `MIDIInputManager.receive` から CoreMIDI スレッドで UMP（システム・チャンネル・SysEx）を受け取り、ウインドウが開いていて一時停止でない間だけ溜める（クロックとアクティブセンシングは表示中のみ、SysEx は断片をつないで先頭 64 バイトを残す）。`MIDIMonitorHost`（`AudioEngineManager.midiMonitor`）が 20 Hz で取り出し、`MIDIMonitorLine` にして `MIDIMonitorView`（`NSTableView`、最新 2,000 行）に加える。ウインドウはプラグイン画面と同じ扱い。開くのはステータスバーの MIDI 表示（`toggle`）とウインドウメニュー（`show`）。
+
 ### `StandardMIDIFile.swift`（V4.0 新規）
 SMF（Format 0/1、拍単位の分解能）を読み、960 PPQ に直す。`tracks`（ノートかイベントのあるトラックだけ。複数チャンネルの Format 0 はチャンネルごとに分ける）、`tempo`（最初のテンポ、BPM）、`meter`（最初の拍子）。ランニングステータス、ベロシティ 0 のノートオン（ノートオフ扱い）、閉じていないノート（トラックの終わりで閉じる）に対応。SMPTE 時間のファイルは `ReadError.unsupportedTiming`。
 
-書き出し（V5.5）: `OutputTrack` にクリップを `add(_:origin:)` で加え（ミュートノートを除き、クリップの終わりでノートを切る。同じ tick ではノートオフ、コントローラー、ノートオンの順）、`data(_:format:bpm:meter:)` でテンポと拍子を含む 1 トラックのファイルにする。`ProjectState.exportMIDIFiles()`（ファイルメニュー）はインストゥルメントトラックごとに Format 1 で `midi/[番号]_[フォルダ名または NoFolder]_[トラック名].mid`（`midiFileName(number:folder:track:)`。ファイル名に使えない文字は `-`）へ、`midiclip.export_smf` は Format 0 で書く。番号は `ControlReferences.arrangerTracks` の順。
+書き出し（V5.6）: `OutputTrack` にクリップを `add(_:origin:)` で加え（ミュートノートを除き、クリップの終わりでノートを切る。同じ tick ではノートオフ、コントローラー、ノートオンの順）、`data(_:format:bpm:meter:)` でテンポと拍子を含む 1 トラックのファイルにする。`ProjectState.exportMIDIFiles()`（ファイルメニュー）はインストゥルメントトラックごとに Format 1 で `midi/[番号]_[フォルダ名または NoFolder]_[トラック名].mid`（`midiFileName(number:folder:track:)`。ファイル名に使えない文字は `-`）へ、`midiclip.export_smf` は Format 0 で書く。番号は `ControlReferences.arrangerTracks` の順。
 
 ### `ProjectState+MIDIClips.swift`（V4.0 新規）
 アレンジャーでの MIDI クリップ操作。`selectMIDIClip(trackId:clipId:toggle:)`、`createMIDIClip(trackId:atTime:)`（インストゥルメントトラックのレーンの空き部分のダブルクリック。その小節から 1 小節の空のクリップを作って選択し、ピアノロールで開く。録音中は何もしない）、`openOrCreateMIDIClip(trackId:atTick:)`（ピアノロールのクリップの外のダブルクリック。そこにあるクリップを開き、なければ `createMIDIClip`）、ドラッグ（`beginMIDIClipDrag(copy:)`、`updateMIDIClipDrag(deltaTicks:)`、`endMIDIClipDrag(trackDelta:)`。上下の移動はインストゥルメントトラックの間だけ、`midiDragVerticalOffset` の間はアレンジャーが全レーンの上に描く）、トリム（`trimMIDIClipStart/End`、最短 1/16）、右クリックの対象（選択に入っていればその選択）に対する `toggleMuteMIDIClips`、`duplicateMIDIClips`（再生位置へ）、`splitMIDIClips`、`deleteMIDIClips`、`mergeSelectedMIDIClips()`（トラックごとに 1 つへ。鳴っている内容のまま、ミュートしたクリップのノートはミュートノートに）、クリップボード（`copySelectedMIDIClips`、`pasteMIDIClipboard`）。いずれも `beginClipEdit`／`endClipEdit` で UNDO に入る。
+
+**サスティンをノートに反映**（V5.6、`applySustainToNotes`）: `sustainConversion()` が計算、`applySustainConversion(_:)` が 1 回の UNDO で書き込む。ペダル（CC 64、64 以上が ON）と同じ音の打ち直しは、再生と同じく、トラックのミュートされていないクリップ全体で見る（チャンネルごと）。ON の間にノートオフが来るノートを、OFF か次の同音の開始まで伸ばす。OFF がクリップの終わりから 2 小節以内にトラックになければ、そのクリップの終わりの後ろに隠れた OFF を使う。クリップは最後のノートの終わりまで伸び、そこに現れる隠れたノート・イベントは削除する。選択クリップの見えている CC 64 を削除するが、選択していないクリップの ON を終わらせる OFF は残す。伸びたノートのある ON の OFF がクリップの終わりから 2 小節より後か、OFF がないときは（クリップ内で OFF になれば長さは問わない） 2 つ目の確認を出す（OFF がなければクリップの終わりまで）。
 
 ### `DrumMap.swift`（V4.0 新規）
 
@@ -286,10 +291,11 @@ SMF（Format 0/1、拍単位の分解能）を読み、960 PPQ に直す。`trac
 ### `PianoRollController.swift`（V4.0 新規）
 ピアノロールの状態と編集（@MainActor、`ObservableObject`）。対象は `trackID`／`clipID` で、`clip` は毎回 ID で引く（UNDO はクリップのオブジェクトを作り直すため）。`tool`（arrow／pencil／eraser）、グリッド（`gridDivision` 1〜32、`isTripletGrid`、`gridTicks`、`snapped`／`snappedDown`）、`defaultVelocity`、`auditionsNotes`、`selection`（クリップの `notes` の添字）、ズーム（`pixelsPerTick`、`rowHeight`）、`followsArranger`、`scrollRequest`（開いたときにキャンバスがクリップに合わせる。`followsArranger` が ON なら縦だけ）。
 - **編集の枠**: `beginEdit()`／`endEdit()`。終わりに、その編集で追加・変更したノートが入るようクリップを小節単位で広げ（トリムで隠れたノートは対象外）、内容が変わったときだけ再生計画を同期する。
-- **表示するノート**: 開いているクリップの範囲内のノートと、ドラッグ中のノートだけ（`PianoRollCanvas.shownNotes`。クリック、囲み、ベロシティ欄も同じ）。トリムや分割で隠れたノートは描かない（クリップと一緒に動くので、隣のクリップのノートがずれて見えた）。同じトラックの他のクリップ（`otherClips`）のノートは、鳴る位置に灰色で描く（`drawOtherClips`、編集不可）。トラックにクリップがない範囲は行の縞を塗りつぶす（`drawEmptyRanges`）。他のクリップの変化は 1/30 秒のタイマーで見て描き直す。
+- **表示するノート**: 開いているクリップの範囲内のノートと、ドラッグ中のノートだけ（`PianoRollCanvas.shownNotes`。クリック、囲み、ベロシティ欄も同じ）。トリムや分割で隠れたノートは描かない（クリップと一緒に動くので、隣のクリップのノートがずれて見えた）。同じトラックの他のクリップ（`otherClips`）のノートは、鳴る位置に灰色で描く（`drawOtherClips`、編集不可）。トラックにクリップがない範囲は行の縞を塗りつぶす（`drawEmptyRanges`）。他のクリップの変化は 1/30 秒のタイマーで見て描き直す。コントローラーの欄にも他のクリップのグラフを灰色で描く（`drawLaneGraph`、開いているクリップの下、編集不可。V5.6）。開いているクリップのトリムや分割で隠れたイベントは薄い灰色の破線（`hiddenLaneEvents`。ノートと違って描く）。
 - **ノート**: `addNote(atTimelineTick:pitch:lengthTicks:velocity:)`、`deleteNotes(_:)`（選択の添字を詰め直す）、`deleteSelection()`、`transposeSelection(by:)`（全体が収まる量まで）、`selectAll()`（見えている範囲のノートだけ）、`setSelectionMuted(_:)`、クリップボード（`copySelection`、`cutSelection`、`paste`＝再生位置のグリッドへ）、`handle(...)`（キーを持つ間の編集キー）。
 - **クォンタイズ**: `quantizesStart`／`quantizesEnd`／`quantizeKeepsLength`（`toggle...` で排他を守る）、`quantize()`（選択のみ。最も近いグリッドへ。終了が開始に届けば 1 グリッドの長さ）。
-- **調整**（選択のみ、1 回の UNDO）: `applyFixedLength()`、`removeOverlaps()`、`applyFixedVelocity()`、`applyVelocityScale()`、`applyVelocityOffset()`、`applySwing()`（ベロシティと開始を範囲内でランダムに。開始は 1/128 小節単位、ノートはクリップの範囲を出ない。最後に重なり除去）。
+- **移動・複製・強さ**（V5.6）: `moveSelection(byTicks:)`（← →。グリッド、⇧ で小節、⌥ で `fineMoveTicks`＝10）、`duplicateSelection()`（⌘D。長さに応じて小節・拍・グリッド単位の間隔で後ろへ、複製を選択）、`quantizeStrength`（%）。`PianoRollCanvas.takesArrowKeys` が真の間だけ、`MainDAWView` のキー処理は ← を先頭へ戻るに使わず通す。ベロシティ欄の矢印ツールは `velocityBand`（●が枠内のノートを選択）、選択中のノートの●のドラッグは選択全部を同じ比率で変更（`velocityNote` の `originals`＝押した時点の値から計算、1〜127 に制限）、鉛筆は従来のなぞり。
+- **調整**（選択のみ、1 回の UNDO）: `applyLegato()`（次の選択ノートの始まりまで。1/32 未満のずれは和音とみなす）、`applyFixedLength()`、`removeOverlaps()`、`applyFixedVelocity()`、`applyVelocityScale()`、`applyVelocityOffset()`、`applySwing()`（ベロシティと開始を範囲内でランダムに。開始は 1/128 小節単位、ノートはクリップの範囲を出ない。最後に重なり除去）。
 - **試聴**: `audition(pitch:velocity:)`（`auditionsNotes` のときだけ 0.3 秒）、`startAudition`／`stopAudition`（鍵盤。常に鳴る）。エンジンの `sendLiveMIDI` を使う。
 
 ## 3. 音声・デバイス・プラグイン（`Sources/Audio`）
@@ -625,7 +631,7 @@ AU のパラメータツリーからスライダー一覧を生成する汎用 U
 ### `PianoRollView.swift`（V4.0 新規）
 - **ドラム表示**: `controller.drumKit` があるとき、`PianoRollCanvas` は `drumLayout` で行を決め、鍵盤の代わりに幅 164 の列を描く。↑↓ は `moveSelectionToVariation`（⌥ で `crossesDrums`）。ドラッグは行単位で、移動中はレイアウトを固定する。インスペクターの移調とオクターブ移動は隠す。
 - **`PianoRollView`**: インスペクター（`PianoRollInspector`：デフォルト値／ノート長調整／ベロシティ調整／移調／オクターブ移動／スウィング調整。数値は `NumberField`＝Return か欄を離れたときに確定、範囲外は端、数でなければ元に戻す）、ツールバー（`PianoRollToolbar`：ツール、試聴、Qtz とモード、スナップ、追従、ズーム）、キャンバス（`PianoRollCanvasHost` が `PianoRollCanvas` を包み、クリップ・トラック・コントローラーの変化で再描画）。
-- **`PianoRollCanvas: NSView`**: 鍵盤（幅 52）・ルーラー（高さ 22）・ノート・ベロシティレーン（標準の高さ 80。タブの右の空き `laneHeightHandle` のドラッグで 40〜160。`PianoRollController.laneHeight`、UserDefaults `pianoRoll.laneHeight`。低いパネルでは `shownLaneHeight` が標準の高さを下限に縮める）を 1 つのビューで描く。スクロール（`scrollTick`、`scrollY`）とズームは自前（ホイール、⌘ホイール・ルーラー上のホイールで横、⌥ホイールで縦。下に横スクロールバー `PanelScrollBar`（`PianoRollController.scrollPosition`、範囲はクリップの終わり＋半画面まで）。ベロシティ欄の上にタブ（`PianoRollController.lane`：ベロシティ／ピッチベンド／モジュレーション CC1／アフタータッチ＝チャンネルプレッシャー。値の対応は `Lane.shows`・`value(of:)`・`event(tick:value:channel:)`）。コントローラーの欄は `clip.events` を点と線で描き、鉛筆（`laneDraw`、⌥で `laneLine`。`setLaneLine` が範囲の同種・同チャンネルのイベントを 3pt ごとの直線に置き換える）、消しゴム（`laneErase`）、矢印（`lanePoint`）で編集。マウスは `Drag` の状態で処理（移動・左右の端・枠選択・消しゴム・鍵盤・ベロシティのフリーハンドと ⌥ の直線・ルーラー）。`menu(for:)`／`rightMouseDown` で自前の右クリックメニュー。キー（↑↓、Q。Delete はメインウインドウのキー処理から `handle(delete:)` で届く）。ファーストレスポンダーの間は `hasKeyFocus`、キャンバスの外のクリックで外す。30 Hz の Timer で再生位置と、追従中はアレンジャーの範囲に合わせる。ノートの上ではポインターの横に音名とベロシティを描く。矢印ツールの空き部分のダブルクリックはノートの追加。ただしクリップの外（暗い所）では `ProjectState.openOrCreateMIDIClip` で、そこにあるクリップを開くか、なければ 1 小節の空のクリップを作って開く。
+- **`PianoRollCanvas: NSView`**: 鍵盤（幅 52）・ルーラー（高さ 22）・ノート・ベロシティレーン（標準の高さ 80。タブの右の空き `laneTabLayout.handle` のドラッグで 40〜160。`PianoRollController.laneHeight`、UserDefaults `pianoRoll.laneHeight`。低いパネルでは `shownLaneHeight` が標準の高さを下限に縮める）を 1 つのビューで描く。スクロール（`scrollTick`、`scrollY`）とズームは自前（ホイール、⌘ホイール・ルーラー上のホイールで横、⌥ホイールで縦。下に横スクロールバー `PanelScrollBar`（`PianoRollController.scrollPosition`、範囲はクリップの終わり＋半画面まで）。ベロシティ欄の上にタブ（`PianoRollController.lane`：`Lane` は `velocity`／`pitchBend`／`aftertouch`＝チャンネルプレッシャー／`control(番号)`。`Lane.all` が選べる全レーン（タブの並び順）、`Lane.defaults` が初期の 5 つ、`shownLanes`（UserDefaults `pianoRoll.lanes`、`setShownLanes`）が常に表示するもの。`usedLanes`（表示中のトラックのクリップにあるもの。`refreshUsedLanes` がクリップを開いたときと内容が変わったときに調べる）はタブに「＊」を付けて自動で加え、`Lane.all` にない CC も「CC 091」のように出す。別のトラックを開いて表示中のレーンのタブがなくなればベロシティへ。値の対応は `Lane.shows`・`value(of:)`・`event(tick:value:channel:)`。CC64〜69 は `isSwitch`：階段で描き、鉛筆は 0／127 を変わり目だけに置く（⌥ の直線と矢印は途中の値も、`allowsHalfPedal`）。タブの配置は `laneTabLayout`：左端の三本線が `LaneSetupView` のシートを開き、並びきらないときは ◀ ▶ とホイールで送る）。コントローラーの欄は `clip.events` を点と線で描き、鉛筆（`laneDraw`、⌥で `laneLine`。`setLaneLine` が範囲の同種・同チャンネルのイベントを 3pt ごとの直線に置き換える）、消しゴム（`laneErase`）、矢印（`laneBand` で囲んで `PianoRollController.selectedLanePoints` に選択、`lanePoints` で移動。最初の 3 pt の向きで時間（`moveLanePoints`）か値（`changeLanePoints`）に決め、押した時点のイベントから計算。隣り合う選択点はひとまとまりで動き、着いた範囲の点を置き換える。ノートの選択とは同時に持たず、ほかの方法でイベントが変わると選択は外れる）で編集。マウスは `Drag` の状態で処理（移動・左右の端・枠選択・消しゴム・鍵盤・ベロシティのフリーハンドと ⌥ の直線・ルーラー）。`menu(for:)`／`rightMouseDown` で自前の右クリックメニュー。キー（↑↓、Q。Delete はメインウインドウのキー処理から `handle(delete:)` で届く）。ファーストレスポンダーの間は `hasKeyFocus`、キャンバスの外のクリックで外す。30 Hz の Timer で再生位置と、追従中はアレンジャーの範囲に合わせる。ノートの上ではポインターの横に音名とベロシティを描く。矢印ツールの空き部分のダブルクリックはノートの追加。ただしクリップの外（暗い所）では `ProjectState.openOrCreateMIDIClip` で、そこにあるクリップを開くか、なければ 1 小節の空のクリップを作って開く。
 
 ### V4.0（MIDI）で変わった既存のビュー
 - **`TrackHeaderView`**: インストゥルメントトラックでは、モノ／ステレオと I を出さず、入力の代わりに `InstrumentSelector`（音源名で GUI、▼で差し替え）。メーターは `isAudioRecordArmed` で入力／出力を切り替える。

@@ -207,6 +207,10 @@ struct MyDAWApp: App {
                 Button("Zoom") {
                     NSApp.keyWindow?.performZoom(nil)
                 }
+                Divider()
+                Button("MIDI Monitor") {
+                    projectState.audioEngine.midiMonitor.show()
+                }
             }
             CommandGroup(replacing: .help) {
                 Button("MyDAW Help") {

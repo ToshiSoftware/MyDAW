@@ -518,6 +518,8 @@ final class MIDIInputManager: @unchecked Sendable {
     var onMessage: (@Sendable (_ status: UInt8, _ data1: UInt8, _ data2: UInt8, _ length: Int, _ hostTime: UInt64) -> Void)?
     /// Called on the main thread with the sources being received.
     var onSourcesChanged: (([MIDIInputSource]) -> Void)?
+    /// The MIDI monitor's; set before `start`.
+    var monitorFeed: MIDIMonitorFeed?
 
     private var client = MIDIClientRef()
     private var port = MIDIPortRef()
@@ -560,6 +562,7 @@ final class MIDIInputManager: @unchecked Sendable {
             let portName = Self.string(kMIDIPropertyDisplayName, of: source) ?? "?"
             let counter = counters[uniqueID] ?? MIDIMessageCounter()
             counters[uniqueID] = counter
+            monitorFeed?.setPortName(portName, of: counter)
             if !connectedSources.contains(uniqueID),
                MIDIPortConnectSource(port, source, Unmanaged.passUnretained(counter).toOpaque()) == noErr {
                 print("[MIDI] Connected input: \(portName)")
@@ -617,6 +620,10 @@ final class MIDIInputManager: @unchecked Sendable {
                 while index < min(wordCount, words.count) {
                     let word = words[index]
                     let type = Int(word >> 28)
+                    if (1...3).contains(type) {
+                        monitorFeed?.receive(type: type, word: word, nextWord: index + 1 < words.count ? words[index + 1] : 0,
+                                             source: counter, hostTime: hostTime)
+                    }
                     // Type 2: a MIDI 1.0 channel voice message.
                     if type == 2 {
                         let status = UInt8(word >> 16 & 0xFF)

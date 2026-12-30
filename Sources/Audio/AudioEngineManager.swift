@@ -105,6 +105,8 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
     let tunerHost = TunerHost()
     /// The channel meter window (the mixer's meter buttons).
     let channelMeter = ChannelMeterHost()
+    /// The list of incoming MIDI messages.
+    let midiMonitor = MIDIMonitorHost()
     /// The tuner's input, rendered from the input tap (TunerHost).
     private nonisolated let tunerFeed: TunerFeed
     @Published public var metronomeTimingOffsetMs: Double = 0.0 {
@@ -716,6 +718,7 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
                 feeder.enqueue(status: status, data1: data1, data2: data2, length: length)
             }
         }
+        midiInput.monitorFeed = midiMonitor.feed
         midiInput.start()
     }
 

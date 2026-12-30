@@ -591,10 +591,94 @@ Your version: %@","最新のバージョン: %@
 600,録音できないときのメッセージ,Recording could not start: the audio device does not have the inputs set for these tracks. Choose their inputs again.\n\n%@,録音を始められませんでした。次のトラックに設定されている入力が、オーディオ機器にありません。入力を選び直してください。\n\n%@,Recording could not start: the audio device does not have the inputs set for these tracks. Choose their inputs again.\n\n%@,録音を始められませんでした。次のトラックに設定されている入力が、オーディオ機器にありません。入力を選び直してください。\n\n%@,V5.5,Sources/Models/ProjectState.swift
 601,トラックヘッダの入力チャンネルの説明,Input channel,入力チャンネル,Input channel,入力チャンネル,V5.5,Sources/Views/TrackHeaderView.swift
 602,トラックヘッダの入力チャンネルの説明（機器にない入力）,The audio device does not have this input. Choose another one to record.,オーディオ機器にこの入力がありません。録音するには、入力を選び直してください。,The audio device does not have this input. Choose another one to record.,オーディオ機器にこの入力がありません。録音するには、入力を選び直してください。,V5.5,Sources/Views/TrackHeaderView.swift
-603,ファイルメニュー,Export MIDI Files by Track,トラックごとに MIDI ファイルを書き出す,Export MIDI Files by Track,トラックごとに MIDI ファイルを書き出す,V5.5,Sources/MyDAWApp.swift
-604,MIDI 書き出し,There are no MIDI notes to export.,書き出す MIDI ノートがありません。,There are no MIDI notes to export.,書き出す MIDI ノートがありません。,V5.5,Sources/Models/ProjectState.swift
-605,MIDI 書き出し,Could not write the MIDI files.\n\n%@,MIDI ファイルを書き出せませんでした。\n\n%@,Could not write the MIDI files.\n\n%@,MIDI ファイルを書き出せませんでした。\n\n%@,V5.5,Sources/Models/ProjectState.swift
-606,MIDI 書き出し,MIDI files exported.,MIDI ファイルを書き出しました。,MIDI files exported.,MIDI ファイルを書き出しました。,V5.5,Sources/Models/ProjectState.swift
-607,MIDI 書き出し,Files: %lld\nFolder: %@,ファイル数：%lld\nフォルダ：%@,Files: %lld\nFolder: %@,ファイル数：%lld\nフォルダ：%@,V5.5,Sources/Models/ProjectState.swift
-608,MIDI 書き出し,Replace the exported MIDI files?,書き出し済みの MIDI ファイルを置き換えますか？,Replace the exported MIDI files?,書き出し済みの MIDI ファイルを置き換えますか？,V5.5,Sources/Models/ProjectState.swift
-609,MIDI 書き出し,Files with the same names in the midi folder: %lld,midi フォルダにある同じ名前のファイル：%lld 個,Files with the same names in the midi folder: %lld,midi フォルダにある同じ名前のファイル：%lld 個,V5.5,Sources/Models/ProjectState.swift
+603,ファイルメニュー,Export MIDI Files by Track,トラックごとに MIDI ファイルを書き出す,Export MIDI Files by Track,トラックごとに MIDI ファイルを書き出す,V5.6,Sources/MyDAWApp.swift
+604,MIDI 書き出し,There are no MIDI notes to export.,書き出す MIDI ノートがありません。,There are no MIDI notes to export.,書き出す MIDI ノートがありません。,V5.6,Sources/Models/ProjectState.swift
+605,MIDI 書き出し,Could not write the MIDI files.\n\n%@,MIDI ファイルを書き出せませんでした。\n\n%@,Could not write the MIDI files.\n\n%@,MIDI ファイルを書き出せませんでした。\n\n%@,V5.6,Sources/Models/ProjectState.swift
+606,MIDI 書き出し,MIDI files exported.,MIDI ファイルを書き出しました。,MIDI files exported.,MIDI ファイルを書き出しました。,V5.6,Sources/Models/ProjectState.swift
+607,MIDI 書き出し,Files: %lld\nFolder: %@,ファイル数：%lld\nフォルダ：%@,Files: %lld\nFolder: %@,ファイル数：%lld\nフォルダ：%@,V5.6,Sources/Models/ProjectState.swift
+608,MIDI 書き出し,Replace the exported MIDI files?,書き出し済みの MIDI ファイルを置き換えますか？,Replace the exported MIDI files?,書き出し済みの MIDI ファイルを置き換えますか？,V5.6,Sources/Models/ProjectState.swift
+609,MIDI 書き出し,Files with the same names in the midi folder: %lld,midi フォルダにある同じ名前のファイル：%lld 個,Files with the same names in the midi folder: %lld,midi フォルダにある同じ名前のファイル：%lld 個,V5.6,Sources/Models/ProjectState.swift
+610,ピアノロールのレーンのタブ,Breath Controller,ブレスコントローラー,Breath Controller,ブレスコントローラー,V5.6,Sources/Models/PianoRollController.swift
+611,ピアノロールのレーンのタブ,Foot Controller,フットコントローラー,Foot Controller,フットコントローラー,V5.6,Sources/Models/PianoRollController.swift
+612,ピアノロールのレーンのタブ,Portamento Time,ポルタメントタイム,Portamento Time,ポルタメントタイム,V5.6,Sources/Models/PianoRollController.swift
+613,ピアノロールのレーンのタブ,Data Entry MSB,データ入力 MSB,Data Entry MSB,データ入力 MSB,V5.6,Sources/Models/PianoRollController.swift
+614,ピアノロールのレーンのタブ,Balance Controller,バランスコントローラー,Balance Controller,バランスコントローラー,V5.6,Sources/Models/PianoRollController.swift
+615,ピアノロールのレーンのタブ,Expression,エクスプレッション,Expression,エクスプレッション,V5.6,Sources/Models/PianoRollController.swift
+616,ピアノロールのレーンのタブ,Effect Controller 1,エフェクトコントローラー1,Effect Controller 1,エフェクトコントローラー1,V5.6,Sources/Models/PianoRollController.swift
+617,ピアノロールのレーンのタブ,Effect Controller 2,エフェクトコントローラー2,Effect Controller 2,エフェクトコントローラー2,V5.6,Sources/Models/PianoRollController.swift
+618,ピアノロールのレーンのタブ,Modulation Wheel LSB,モジュレーションホイール LSB,Modulation Wheel LSB,モジュレーションホイール LSB,V5.6,Sources/Models/PianoRollController.swift
+619,ピアノロールのレーンのタブ,Breath Controller LSB,ブレスコントローラー LSB,Breath Controller LSB,ブレスコントローラー LSB,V5.6,Sources/Models/PianoRollController.swift
+620,ピアノロールのレーンのタブ,Foot Controller LSB,フットコントローラー LSB,Foot Controller LSB,フットコントローラー LSB,V5.6,Sources/Models/PianoRollController.swift
+621,ピアノロールのレーンのタブ,Portamento Time LSB,ポルタメントタイム LSB,Portamento Time LSB,ポルタメントタイム LSB,V5.6,Sources/Models/PianoRollController.swift
+622,ピアノロールのレーンのタブ,Data Entry LSB,データ入力 LSB,Data Entry LSB,データ入力 LSB,V5.6,Sources/Models/PianoRollController.swift
+623,ピアノロールのレーンのタブ,Main Volume LSB,メインボリューム LSB,Main Volume LSB,メインボリューム LSB,V5.6,Sources/Models/PianoRollController.swift
+624,ピアノロールのレーンのタブ,Balance Controller LSB,バランスコントローラー LSB,Balance Controller LSB,バランスコントローラー LSB,V5.6,Sources/Models/PianoRollController.swift
+625,ピアノロールのレーンのタブ,Pan LSB,パン LSB,Pan LSB,パン LSB,V5.6,Sources/Models/PianoRollController.swift
+626,ピアノロールのレーンのタブ,Expression LSB,エクスプレッション LSB,Expression LSB,エクスプレッション LSB,V5.6,Sources/Models/PianoRollController.swift
+627,ピアノロールのレーンのタブ,Effect Controller 1 LSB,エフェクトコントローラー1 LSB,Effect Controller 1 LSB,エフェクトコントローラー1 LSB,V5.6,Sources/Models/PianoRollController.swift
+628,ピアノロールのレーンのタブ,Effect Controller 2 LSB,エフェクトコントローラー2 LSB,Effect Controller 2 LSB,エフェクトコントローラー2 LSB,V5.6,Sources/Models/PianoRollController.swift
+629,ピアノロールのレーンのタブ,Sustain,サスティン,Sustain,サスティン,V5.6,Sources/Models/PianoRollController.swift
+630,ピアノロールのレーンのタブ,Portamento,ポルタメント,Portamento,ポルタメント,V5.6,Sources/Models/PianoRollController.swift
+631,ピアノロールのレーンのタブ,Sostenuto,ソステヌート,Sostenuto,ソステヌート,V5.6,Sources/Models/PianoRollController.swift
+632,ピアノロールのレーンのタブ,Soft Pedal,ソフトペダル,Soft Pedal,ソフトペダル,V5.6,Sources/Models/PianoRollController.swift
+633,ピアノロールのレーンのタブ,Legato Footswitch,レガート・フットスイッチ,Legato Footswitch,レガート・フットスイッチ,V5.6,Sources/Models/PianoRollController.swift
+634,ピアノロールのレーンのタブ,Hold 2,ホールド2,Hold 2,ホールド2,V5.6,Sources/Models/PianoRollController.swift
+635,ピアノロールのレーンのタブ,Portamento Control,ポルタメントコントロール,Portamento Control,ポルタメントコントロール,V5.6,Sources/Models/PianoRollController.swift
+636,ピアノロールの下の欄の設定,Controls Under the Piano Roll,ピアノロールの下の欄に表示するコントロール,Controls Under the Piano Roll,ピアノロールの下の欄に表示するコントロール,V5.6,Sources/Views/PianoRollView.swift
+637,ピアノロールの下の欄の設定,Always Shown,常に表示,Always Shown,常に表示,V5.6,Sources/Views/PianoRollView.swift
+638,ピアノロールの下の欄の設定,Can Be Added,追加できるもの,Can Be Added,追加できるもの,V5.6,Sources/Views/PianoRollView.swift
+639,ピアノロールの下の欄の設定,<< Add,<< 追加,<< Add,<< 追加,V5.6,Sources/Views/PianoRollView.swift
+640,ピアノロールの下の欄の設定,Remove >>,削除 >>,Remove >>,削除 >>,V5.6,Sources/Views/PianoRollView.swift
+641,ピアノロールの下の欄の設定,Search,検索,Search,検索,V5.6,Sources/Views/PianoRollView.swift
+642,ピアノロールの下の欄の設定,Double-click a control to move it. Removing a control does not delete its data. ＊ This track has data for it, so its tab is shown even when not chosen.,ダブルクリックでも移せます。削除しても、クリップのデータは消えません。＊ は、このトラックにデータがあるコントロールで、選んでいなくてもタブが表示されます。,Double-click a control to move it. Removing a control does not delete its data. ＊ This track has data for it, so its tab is shown even when not chosen.,ダブルクリックでも移せます。削除しても、クリップのデータは消えません。＊ は、このトラックにデータがあるコントロールで、選んでいなくてもタブが表示されます。,V5.6,Sources/Views/PianoRollView.swift
+643,ピアノロールの下の欄の設定,Restore Defaults,初期設定に戻す,Restore Defaults,初期設定に戻す,V5.6,Sources/Views/PianoRollView.swift
+644,ピアノロールのレーンのタブ,Main Volume,メインボリューム,Main Volume,メインボリューム,V5.6,Sources/Models/PianoRollController.swift
+645,ピアノロールのレーンのタブ,Pan,パン,Pan,パン,V5.6,Sources/Models/PianoRollController.swift
+646,MIDI モニター,MIDI Monitor,MIDI モニター,MIDI Monitor,MIDI モニター,V5.6,Sources/Audio/MIDIMonitor.swift
+647,MIDI モニター,Click to show the MIDI monitor,クリックで MIDI モニターを表示,Click to show the MIDI monitor,クリックで MIDI モニターを表示,V5.6,Sources/Audio/MIDIMonitor.swift
+648,MIDI モニター,System Exclusive,システムエクスクルーシブ,System Exclusive,システムエクスクルーシブ,V5.6,Sources/Audio/MIDIMonitor.swift
+649,MIDI モニター,%lld bytes,%lld バイト,%lld bytes,%lld バイト,V5.6,Sources/Audio/MIDIMonitor.swift
+650,MIDI モニター,MIDI Time Code,MIDI タイムコード,MIDI Time Code,MIDI タイムコード,V5.6,Sources/Audio/MIDIMonitor.swift
+651,MIDI モニター,Song Position,ソングポジション,Song Position,ソングポジション,V5.6,Sources/Audio/MIDIMonitor.swift
+652,MIDI モニター,Song Select,ソングセレクト,Song Select,ソングセレクト,V5.6,Sources/Audio/MIDIMonitor.swift
+653,MIDI モニター,Tune Request,チューンリクエスト,Tune Request,チューンリクエスト,V5.6,Sources/Audio/MIDIMonitor.swift
+654,MIDI モニター,MIDI Clock,MIDI クロック,MIDI Clock,MIDI クロック,V5.6,Sources/Audio/MIDIMonitor.swift
+655,MIDI モニター,MIDI Continue,MIDI コンティニュー,MIDI Continue,MIDI コンティニュー,V5.6,Sources/Audio/MIDIMonitor.swift
+656,MIDI モニター,Active Sensing,アクティブセンシング,Active Sensing,アクティブセンシング,V5.6,Sources/Audio/MIDIMonitor.swift
+657,MIDI モニター,System Reset,システムリセット,System Reset,システムリセット,V5.6,Sources/Audio/MIDIMonitor.swift
+658,MIDI モニター,Note Off,ノートオフ,Note Off,ノートオフ,V5.6,Sources/Audio/MIDIMonitor.swift
+659,MIDI モニター,Note On,ノートオン,Note On,ノートオン,V5.6,Sources/Audio/MIDIMonitor.swift
+660,MIDI モニター,Poly Aftertouch,ポリフォニックアフタータッチ,Poly Aftertouch,ポリフォニックアフタータッチ,V5.6,Sources/Audio/MIDIMonitor.swift
+661,MIDI モニター,Control Change,コントロールチェンジ,Control Change,コントロールチェンジ,V5.6,Sources/Audio/MIDIMonitor.swift
+662,MIDI モニター,Program Change,プログラムチェンジ,Program Change,プログラムチェンジ,V5.6,Sources/Audio/MIDIMonitor.swift
+663,MIDI モニター,Notes,ノート,Notes,ノート,V5.6,Sources/Audio/MIDIMonitor.swift
+664,MIDI モニター,Controls,コントロール,Controls,コントロール,V5.6,Sources/Audio/MIDIMonitor.swift
+665,MIDI モニター,System,システム,System,システム,V5.6,Sources/Audio/MIDIMonitor.swift
+666,MIDI モニター,Clock / Active Sensing,クロック／アクティブセンシング,Clock / Active Sensing,クロック／アクティブセンシング,V5.6,Sources/Audio/MIDIMonitor.swift
+667,MIDI モニター,Pause,一時停止,Pause,一時停止,V5.6,Sources/Audio/MIDIMonitor.swift
+668,MIDI モニター,Clear,消去,Clear,消去,V5.6,Sources/Audio/MIDIMonitor.swift
+669,MIDI モニター,"Copies the selected lines, or all of them",選んだ行（選んでいなければすべて）をコピーします,"Copies the selected lines, or all of them",選んだ行（選んでいなければすべて）をコピーします,V5.6,Sources/Audio/MIDIMonitor.swift
+670,MIDI モニター,Time,時刻,Time,時刻,V5.6,Sources/Audio/MIDIMonitor.swift
+671,MIDI モニター,Device,機器,Device,機器,V5.6,Sources/Audio/MIDIMonitor.swift
+672,MIDI モニター,Message,メッセージ,Message,メッセージ,V5.6,Sources/Audio/MIDIMonitor.swift
+673,MIDI モニター,Value,値,Value,値,V5.6,Sources/Audio/MIDIMonitor.swift
+674,MIDI モニター,Data,データ,Data,データ,V5.6,Sources/Audio/MIDIMonitor.swift
+675,MIDI モニター,MIDI Start,MIDI スタート,MIDI Start,MIDI スタート,V5.6,Sources/Audio/MIDIMonitor.swift
+676,MIDI モニター,MIDI Stop,MIDI ストップ,MIDI Stop,MIDI ストップ,V5.6,Sources/Audio/MIDIMonitor.swift
+677,ピアノロール,Quantize Strength,クォンタイズの強さ,Quantize Strength,クォンタイズの強さ,V5.6,Sources/Views/PianoRollView.swift
+678,ピアノロール,Legato,レガート,Legato,レガート,V5.6,Sources/Views/PianoRollView.swift
+679,ピアノロール,Ends each selected note where the next one starts,選んだノートの終わりを、次のノートの始まりに合わせます,Ends each selected note where the next one starts,選んだノートの終わりを、次のノートの始まりに合わせます,V5.6,Sources/Views/PianoRollView.swift
+680,ピアノロール,Duplicate Notes,ノートを複製,Duplicate Notes,ノートを複製,V5.6,Sources/Views/PianoRollView.swift
+681,サスティンをノートに反映,Apply Sustain to Notes…,サスティンをノートに反映…,Apply Sustain to Notes…,サスティンをノートに反映…,V5.6,Sources/Views/WaveformLaneView.swift
+682,サスティンをノートに反映,No sustain pedal in the selected clips,選択したクリップにサスティンペダルがありません,No sustain pedal in the selected clips,選択したクリップにサスティンペダルがありません,V5.6,Sources/Models/ProjectState+MIDIClips.swift
+683,サスティンをノートに反映,The selected MIDI clips have no sustain (CC 064) to apply to the notes.,選択した MIDI クリップには、ノートに反映するサスティン（CC 064）がありません。,The selected MIDI clips have no sustain (CC 064) to apply to the notes.,選択した MIDI クリップには、ノートに反映するサスティン（CC 064）がありません。,V5.6,Sources/Models/ProjectState+MIDIClips.swift
+684,サスティンをノートに反映,Apply the sustain pedal to the notes?,サスティンペダルをノートに反映しますか？,Apply the sustain pedal to the notes?,サスティンペダルをノートに反映しますか？,V5.6,Sources/Models/ProjectState+MIDIClips.swift
+685,サスティンをノートに反映,Notes sounding while the pedal is down are lengthened to where the pedal is released.,ペダルを踏んでいる間に鳴っているノートを、ペダルを離すところまで伸ばします。,Notes sounding while the pedal is down are lengthened to where the pedal is released.,ペダルを踏んでいる間に鳴っているノートを、ペダルを離すところまで伸ばします。,V5.6,Sources/Models/ProjectState+MIDIClips.swift
+686,サスティンをノートに反映,"• When the same note sounds again, the earlier one ends there.\n• If a note runs past its clip, the clip is lengthened to hold it.\n• The sustain (CC 064) of the selected clips is then deleted.\n• Values of 64 and up count as down. Half-pedal detail is lost.",・同じ音がもう一度鳴るときは、そこで前のノートを終わらせます。\n・ノートがクリップからはみ出すときは、クリップをそこまで伸ばします。\n・適用後、選択したクリップのサスティン（CC 064）は消去します。\n・値が 64 以上のとき、踏んでいるとみなします。ハーフペダルの細かい変化は失われます。,"• When the same note sounds again, the earlier one ends there.\n• If a note runs past its clip, the clip is lengthened to hold it.\n• The sustain (CC 064) of the selected clips is then deleted.\n• Values of 64 and up count as down. Half-pedal detail is lost.",・同じ音がもう一度鳴るときは、そこで前のノートを終わらせます。\n・ノートがクリップからはみ出すときは、クリップをそこまで伸ばします。\n・適用後、選択したクリップのサスティン（CC 064）は消去します。\n・値が 64 以上のとき、踏んでいるとみなします。ハーフペダルの細かい変化は失われます。,V5.6,Sources/Models/ProjectState+MIDIClips.swift
+687,サスティンをノートに反映,Selected clips: %lld\nNotes that change length: %lld\nClips that get longer: %lld,選択したクリップ: %lld\n長さが変わるノート: %lld\n長くなるクリップ: %lld,Selected clips: %lld\nNotes that change length: %lld\nClips that get longer: %lld,選択したクリップ: %lld\n長さが変わるノート: %lld\n長くなるクリップ: %lld,V5.6,Sources/Models/ProjectState+MIDIClips.swift
+688,サスティンをノートに反映,"• %@: from %@, never released",・%@: %@ から、最後まで離されません,"• %@: from %@, never released",・%@: %@ から、最後まで離されません,V5.6,Sources/Models/ProjectState+MIDIClips.swift
+689,サスティンをノートに反映,"• %@: from %@, released %@ bars after the clip",・%@: %@ から踏み、離すのはクリップの終わりの %@ 小節後,"• %@: from %@, released %@ bars after the clip",・%@: %@ から踏み、離すのはクリップの終わりの %@ 小節後,V5.6,Sources/Models/ProjectState+MIDIClips.swift
+690,サスティンをノートに反映,The pedal is not released within two bars after the clip,クリップの終わりから 2 小節以内にペダルが離されません,The pedal is not released within two bars after the clip,クリップの終わりから 2 小節以内にペダルが離されません,V5.6,Sources/Models/ProjectState+MIDIClips.swift
+691,サスティンをノートに反映,"If you apply it, the notes there become very long and may overlap in a blur. Where the pedal is never released, they last to the end of the clip.",適用すると、そこのノートがとても長くなり、音が重なって濁ることがあります。最後まで離されない所では、クリップの終わりまで伸ばします。,"If you apply it, the notes there become very long and may overlap in a blur. Where the pedal is never released, they last to the end of the clip.",適用すると、そこのノートがとても長くなり、音が重なって濁ることがあります。最後まで離されない所では、クリップの終わりまで伸ばします。,V5.6,Sources/Models/ProjectState+MIDIClips.swift
+692,サスティンをノートに反映,Apply anyway?,このまま適用しますか？,Apply anyway?,このまま適用しますか？,V5.6,Sources/Models/ProjectState+MIDIClips.swift
+693,サスティンをノートに反映,Don't Apply,適用しない,Don't Apply,適用しない,V5.6,Sources/Models/ProjectState+MIDIClips.swift

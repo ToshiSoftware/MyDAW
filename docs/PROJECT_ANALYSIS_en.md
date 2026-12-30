@@ -1,6 +1,6 @@
-# MyDAW Project Analysis (v5.5)
+# MyDAW Project Analysis (v5.6)
 
-> Version covered: **5.5** (as of 2026-12-29; the MIDI plan and history in [MIDI_PLAN_en.md](MIDI_PLAN_en.md); external control in [AI_CONTROL_PLAN_en.md](AI_CONTROL_PLAN_en.md), the chat in [AI_CHAT_PLAN_en.md](AI_CHAT_PLAN_en.md))
+> Version covered: **5.6** (as of 2026-12-30; the MIDI plan and history in [MIDI_PLAN_en.md](MIDI_PLAN_en.md); external control in [AI_CONTROL_PLAN_en.md](AI_CONTROL_PLAN_en.md), the chat in [AI_CHAT_PLAN_en.md](AI_CHAT_PLAN_en.md))
 > Japanese edition: [PROJECT_ANALYSIS_jp.md](PROJECT_ANALYSIS_jp.md)
 > Type- and function-level details: [SOURCE_SPECIFICATION_en.md](SOURCE_SPECIFICATION_en.md)
 
@@ -97,6 +97,7 @@ MyDAW/
 │   │   ├── ObjCExceptionCatcher.swift Catches AVAudioEngine's ObjC exceptions (native side VST3Host/ObjCExceptionCatcher.mm)
 │   │   ├── TrackRenderer.swift Track playback (AVAudioSourceNode + read-ahead thread)
 │   │   ├── InstrumentHost.swift  MIDI playback plan, the feeder that hands MIDI to an instrument just before it renders, CoreMIDI input, MIDI recording takes (V4.0)
+│   │   ├── MIDIMonitor.swift       MIDI monitor (V5.6)
 │   │   ├── DelayCompensationAudioUnit.swift In-app AUv3 delay for FX latency compensation (also measures track meters)
 │   │   ├── VST3NativeInstance.swift  Swift wrapper around the C++ VST3 instance
 │   │   ├── VST3HostBridge.swift      Swift wrapper around the VST3 enumeration API
@@ -443,7 +444,7 @@ VST3s are inserted into the AVAudioEngine graph as in-app AUv3 units.
 - On a track whose instrument has a drum map (`DrumMap`, JSON files in `~/Documents/MyDAW/DrumMaps`, matched by the AU's subtype and manufacturer), `DrumRollLayout` decides the rows; MyDAW ships no maps. Note numbers stay; only the display order changes.
 
 - `StandardMIDIFile` reads SMF 0/1 at 960 PPQ (running status, note-on with velocity 0 as note-off, unreleased notes closed at the track end). A format 0 file using several channels is split into one track per channel. A clip runs from the bar of its first event to the bar after its last. A different tempo is offered for adoption.
-- The piano roll is `PianoRollController` (the clip is looked up by ID; undo records the notes in the clip edit snapshots) and the AppKit `PianoRollCanvas` (keyboard, ruler, notes and the lower lane in one view, scrolling and zooming itself). Selected notes are indices into the clip's `notes`. Tabs switch the lower lane between velocity (the notes' values) and pitch bend, modulation (CC1) and aftertouch (channel pressure), the last three from the clip's `events`, drawn as dots and lines and edited with the pencil, eraser and arrow. Horizontal scrolling uses the `PanelScrollBar` below (shared with the mixer, shaped like the track view's).
+- The piano roll is `PianoRollController` (the clip is looked up by ID; undo records the notes in the clip edit snapshots) and the AppKit `PianoRollCanvas` (keyboard, ruler, notes and the lower lane in one view, scrolling and zooming itself). Selected notes are indices into the clip's `notes`. Tabs switch the lower lane between velocity (the notes' values) and pitch bend, aftertouch (channel pressure) and CCs (chosen in the three-line tab's dialog), all but the velocity from the clip's `events`, drawn as dots and lines and edited with the pencil, eraser and arrow. Horizontal scrolling uses the `PanelScrollBar` below (shared with the mixer, shaped like the track view's).
 - At the end of an edit the clip widens to hold notes, but only those the edit added or changed (notes a trim hides stay hidden). Without a change the playback plan is not rebuilt (so a click while playing does not cut notes).
 - While the piano roll has the keyboard (the canvas is first responder) the app-wide key handler passes Cmd-X/C/V/A, Esc and Cmd-M to it (the clip keys Cmd-T/D/J do nothing meanwhile). Clicking outside the canvas resigns it (the SwiftUI arranger takes no focus).
 
@@ -592,7 +593,7 @@ AUv3 app-extension instruments always run out of process (`.loadInProcess` has n
 - **AU plug-in windows**: the close button only hides the window, so the window (and the plug-in's view) stays in memory until the plug-in is removed or the project is closed.
 - **Track meter stalls**: in the case where all track meters stopped (while sound, master and FX were fine), the splitter taps were no longer called after a plug-in insert on an FX channel (a third-party reverb), and reinstalling them did not help. The root cause is unknown and a standalone test does not reproduce it. Track meters no longer use taps; they are measured inside the dry path's delay unit as it renders. If such a unit stops rendering, it is logged to `~/Library/Logs/MyDAW/MeterRecovery.log`.
 - **Instruments** (V4.0): AU instruments (`aumu`) only; VST3 instruments and music effects (`aumf`) are not supported. Multiple outputs arrive on child channels (`.instrumentOutput`). A channel's destination is MASTER or a bus, changed only while stopped. FX sends of channels going to a bus arrive early by the latency of the bus's inserts. Instruments are replaced only while stopped.
-- **MIDI editing** (V4.0): only pitch bend, modulation (CC1) and aftertouch (channel pressure) can be edited; other CCs, polyphonic pressure and program changes are saved and played but have no editor. No editing of MIDI clips through a time range (Cmd-drag), no undo of an SMF import; SMF export is by track (File menu, V5.5) or, through external control, of one clip (`midiclip.export_smf`, V5.0). One tempo and one meter per project (1–16 over 4 or 8), with no changes during a song.
+- **MIDI editing** (V4.0): only pitch bend, aftertouch (channel pressure) and CCs (V5.6: the 29 in `Lane.all` and any found in the track; before that only CC1) can be edited; polyphonic pressure and program changes are saved and played but have no editor. No editing of MIDI clips through a time range (Cmd-drag), no undo of an SMF import; SMF export is by track (File menu, V5.6) or, through external control, of one clip (`midiclip.export_smf`, V5.0). One tempo and one meter per project (1–16 over 4 or 8), with no changes during a song.
 - **MIDI recording timing** (V4.0): the correction comes from the output and master plug-in latency (there is no manual offset). Keyboard thru sounds at the start of the next render cycle (jitter of one buffer).
 - **Input monitoring latency**: depends on buffer size (about 25–30 ms round trip at 48 kHz / 512 frames). Use 128–256 for guitar. Using the interface's direct monitoring at the same time makes the signal sound doubled.
 - **Graph changes while playing**: inserting, removing, reordering and copying plug-ins is only allowed while stopped.
@@ -624,7 +625,7 @@ AUv3 app-extension instruments always run out of process (`.loadInProcess` has n
 5. Move the meters into their own views so transport bar tooltips also appear during playback.
 
 ### Low priority
-1. The rest of MIDI: VST3 instruments, editing lanes for CCs other than CC1, tempo and meter changes during a song.
+1. The rest of MIDI: VST3 instruments, tempo and meter changes during a song.
 2. Automation (other than volume, which tracks and MASTER have).
 3. Out-of-process plug-in hosting (resilience against collisions and crashes).
 

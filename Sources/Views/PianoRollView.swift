@@ -14,6 +14,13 @@ struct PianoRollView: View {
     }
 
     var body: some View {
+        content
+            .sheet(isPresented: $controller.isShowingLaneSetup) {
+                LaneSetupView(controller: controller)
+            }
+    }
+
+    @ViewBuilder private var content: some View {
         if let track = controller.track, let clip = controller.clip {
             HStack(spacing: 0) {
                 PianoRollInspector(controller: controller, track: track)
@@ -46,6 +53,116 @@ struct PianoRollView: View {
                 .foregroundColor(.white.opacity(0.5))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+    }
+}
+
+/// The dialog of the three-line tab: which controls have a tab over the
+/// lower lane, the shown ones left and the others right. Changes apply at
+/// once. The velocity always has its tab and is not listed.
+struct LaneSetupView: View {
+    typealias Lane = PianoRollController.Lane
+    @ObservedObject var controller: PianoRollController
+    @State private var shownSelection: Set<Lane> = []
+    @State private var hiddenSelection: Set<Lane> = []
+    @State private var searchText = ""
+
+    private var shownLanes: [Lane] { Lane.all.filter { $0 != .velocity && controller.shownLanes.contains($0) } }
+
+    /// The lanes to add that match the search, by name or number.
+    private var hiddenLanes: [Lane] {
+        let search = searchText.trimmingCharacters(in: .whitespaces)
+        return Lane.all.filter { lane in
+            guard !controller.shownLanes.contains(lane) else { return false }
+            return search.isEmpty || lane.title.localizedCaseInsensitiveContains(search)
+                || (lane.controlNumberText?.localizedCaseInsensitiveContains(search) ?? false)
+        }
+    }
+
+    var body: some View {
+        let used = controller.usedLanes
+        // A search may have hidden selected rows; only those in view move.
+        let toAdd = hiddenSelection.intersection(hiddenLanes)
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Controls Under the Piano Roll")
+                .font(.headline)
+            HStack(alignment: .top, spacing: 10) {
+                list(title: Text("Always Shown"), lanes: shownLanes, used: used, selection: $shownSelection, move: hide)
+                VStack(spacing: 10) {
+                    Button { show(toAdd) } label: { Text("<< Add").frame(width: 76) }
+                        .disabled(toAdd.isEmpty)
+                    Button { hide(shownSelection) } label: { Text("Remove >>").frame(width: 76) }
+                        .disabled(shownSelection.isEmpty)
+                }
+                .padding(.top, 48)
+                VStack(spacing: 8) {
+                    searchField
+                    list(title: Text("Can Be Added"), lanes: hiddenLanes, used: used, selection: $hiddenSelection, move: show)
+                }
+            }
+            Text("Double-click a control to move it. Removing a control does not delete its data. ＊ This track has data for it, so its tab is shown even when not chosen.")
+                .font(.system(size: 11))
+                .foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack {
+                Button("Restore Defaults") {
+                    controller.setShownLanes(Lane.defaults)
+                    clearSelections()
+                }
+                Spacer()
+                Button("Close") { controller.isShowingLaneSetup = false }
+                    .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(16)
+        .frame(width: 760, height: 540)
+        .onExitCommand { controller.isShowingLaneSetup = false }
+    }
+
+    private var searchField: some View {
+        HStack(spacing: 4) {
+            TextField("Search", text: $searchText)
+                .textFieldStyle(.roundedBorder)
+            Button { searchText = "" } label: { Image(systemName: "xmark") }
+                .buttonStyle(.plain)
+                .foregroundColor(.secondary)
+                .disabled(searchText.isEmpty)
+        }
+    }
+
+    private func list(title: Text, lanes: [Lane], used: Set<Lane>, selection: Binding<Set<Lane>>,
+                      move: @escaping (Set<Lane>) -> Void) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            title.font(.system(size: 12, weight: .semibold))
+            List(lanes, selection: selection) { lane in
+                HStack(spacing: 8) {
+                    Text(verbatim: lane.controlNumberText ?? "")
+                        .font(.system(size: 11).monospacedDigit())
+                        .foregroundColor(.secondary)
+                        .frame(width: 46, alignment: .leading)
+                    Text(verbatim: (used.contains(lane) ? "＊" : "") + lane.title).lineLimit(1)
+                    Spacer(minLength: 0)
+                }
+                .font(.system(size: 12))
+                .tag(lane)
+            }
+            .contextMenu(forSelectionType: Lane.self, menu: { _ in }, primaryAction: move)
+            .border(Color.secondary.opacity(0.3))
+        }
+    }
+
+    private func show(_ lanes: Set<Lane>) {
+        controller.setShownLanes(controller.shownLanes.union(lanes))
+        clearSelections()
+    }
+
+    private func hide(_ lanes: Set<Lane>) {
+        controller.setShownLanes(controller.shownLanes.subtracting(lanes))
+        clearSelections()
+    }
+
+    private func clearSelections() {
+        shownSelection = []
+        hiddenSelection = []
     }
 }
 
@@ -104,6 +221,8 @@ private struct PianoRollInspector: View {
                 .labelsHidden()
                 .frame(width: 84)
             }
+            caption("Quantize Strength")
+            NumberField(value: $controller.quantizeStrength, range: 1...100, suffix: "%")
 
             Divider()
             section("Note Length Adjustment")
@@ -126,6 +245,8 @@ private struct PianoRollInspector: View {
                 applyButton("Fixed Length", enabled: enabled) { controller.applyFixedLength() }
                 applyButton("Remove Overlaps", enabled: enabled) { controller.removeOverlaps() }
             }
+            applyButton("Legato", enabled: enabled) { controller.applyLegato() }
+                .help("Ends each selected note where the next one starts")
 
             Divider()
             section("Velocity Adjustment")
@@ -429,6 +550,9 @@ final class PianoRollCanvas: NSView {
     private var lastPlayheadX: CGFloat = -1
     private var outsideClickMonitor: Any?
     private var needsFit = false
+    /// How far the lane tabs are scrolled, when they do not all fit.
+    private var laneTabScroll: CGFloat = 0
+    private var laneTabWidths: [String: CGFloat] = [:]
     /// The note under the pointer and where the pointer is, for the
     /// key / velocity tip drawn beside it.
     private var hoveredNote: Int?
@@ -448,21 +572,30 @@ final class PianoRollCanvas: NSView {
         case erase
         case keyboard(pitch: Int)
         case velocity(lastX: CGFloat, lastValue: Int)
-        /// One note's velocity dot dragged up or down (relative to the press),
-        /// sounding the note every half second at the velocity reached.
-        case velocityNote(index: Int, startY: CGFloat, startVelocity: Int)
+        /// A velocity dot dragged up or down (relative to the press), sounding
+        /// its note every half second at the velocity reached. `originals`
+        /// holds the velocities at the press of every note that changes: the
+        /// selected ones in proportion when the note is one of them.
+        case velocityNote(index: Int, startY: CGFloat, originals: [Int: UInt8])
+        /// A frame drawn in the velocity lane, selecting the notes whose dot
+        /// is inside.
+        case velocityBand(start: NSPoint, current: NSPoint, base: Set<Int>)
         /// Option-drag in the velocity lane: a straight line from the press.
         case velocityLine(startX: CGFloat, startValue: Int, current: NSPoint, originals: [Int: UInt8])
         case ruler
         /// The lane made higher or lower by the empty part of its tab row.
         case laneHeight(startY: CGFloat, startHeight: CGFloat)
-        /// Controller lanes (pitch bend, modulation, aftertouch), in content
+        /// Controller lanes (all but the velocity), in content
         /// ticks: pencil freehand, Option-pencil straight line (over the
-        /// events at the press), eraser, and the arrow dragging one point.
+        /// events at the press), eraser, and the arrow dragging the selected
+        /// points or drawing a frame that selects them.
         case laneDraw(last: (tick: Int, value: Int))
         case laneLine(start: (tick: Int, value: Int), originals: [MIDIChannelEvent])
         case laneErase(lastX: CGFloat)
-        case lanePoint(index: Int)
+        /// `events`, `targets`: at the press. The first 3 points of movement
+        /// decide between time and value, so one does not disturb the other.
+        case lanePoints(anchor: Int, targets: Set<Int>, events: [MIDIChannelEvent], start: NSPoint, movesTime: Bool?)
+        case laneBand(start: NSPoint, current: NSPoint, base: Set<Int>)
     }
     private var drag: Drag = .none
     /// Repeats the dragged velocity dot's note (one at a time).
@@ -520,6 +653,7 @@ final class PianoRollCanvas: NSView {
             DispatchQueue.main.async { [weak self] in self?.fitIfNeeded() }
         }
         refreshDrumLayout()
+        controller.refreshUsedLanes()
         clampScroll()
         needsDisplay = true
     }
@@ -783,12 +917,7 @@ final class PianoRollCanvas: NSView {
                      isSelected: selection.contains(index), font: font)
         }
         if case .rubberBand(let start, let current, _) = drag {
-            let band = NSRect(x: min(start.x, current.x), y: min(start.y, current.y),
-                              width: abs(current.x - start.x), height: abs(current.y - start.y))
-            NSColor(white: 1, alpha: 0.08).setFill()
-            band.fill()
-            NSColor(white: 1, alpha: 0.7).setStroke()
-            NSBezierPath(rect: band).stroke()
+            drawSelectionFrame(from: start, to: current)
         }
         NSGraphicsContext.restoreGraphicsState()
 
@@ -857,7 +986,7 @@ final class PianoRollCanvas: NSView {
     private var otherClipsState: [Int] {
         controller.otherClips.flatMap {
             [ObjectIdentifier($0).hashValue, $0.startTick, $0.lengthTicks, $0.contentOffsetTicks,
-             $0.isMuted ? 1 : 0, $0.notes.count]
+             $0.isMuted ? 1 : 0, $0.notes.count, $0.events.count]
         }
     }
 
@@ -1057,6 +1186,18 @@ final class PianoRollCanvas: NSView {
         NSRect(x: keyWidth - 1, y: grid.minY, width: 1, height: grid.height).fill()
     }
 
+    private static func frame(from start: NSPoint, to end: NSPoint) -> NSRect {
+        NSRect(x: min(start.x, end.x), y: min(start.y, end.y), width: abs(end.x - start.x), height: abs(end.y - start.y))
+    }
+
+    private func drawSelectionFrame(from start: NSPoint, to end: NSPoint) {
+        let band = Self.frame(from: start, to: end)
+        NSColor(white: 1, alpha: 0.08).setFill()
+        band.fill()
+        NSColor(white: 1, alpha: 0.7).setStroke()
+        NSBezierPath(rect: band).stroke()
+    }
+
     private func drawVelocityLane(clip: MIDIClip, meter: MusicalMeter) {
         let lane = velocityRect
         NSColor(calibratedRed: 0.11, green: 0.12, blue: 0.13, alpha: 1).setFill()
@@ -1107,6 +1248,9 @@ final class PianoRollCanvas: NSView {
                          xRadius: 3, yRadius: 3).fill()
             text.draw(at: origin, withAttributes: attributes)
         }
+        if case .velocityBand(let start, let current, _) = drag {
+            drawSelectionFrame(from: start, to: current)
+        }
         if case .velocityLine(let startX, let startValue, let current, _) = drag {
             let line = NSBezierPath()
             line.move(to: NSPoint(x: startX, y: lane.maxY - 2 - CGFloat(startValue) / 127 * max(1, lane.height - 4)))
@@ -1120,47 +1264,127 @@ final class PianoRollCanvas: NSView {
 
     // MARK: Controller lanes
 
-    /// The tabs over the lane, left to right.
-    private var laneTabRects: [(lane: PianoRollController.Lane, rect: NSRect)] {
-        var left = keyWidth + 4
-        let top = velocityRect.minY - Self.laneTabHeight + 2
-        return PianoRollController.Lane.allCases.map { lane in
-            let width = (lane.title as NSString).size(withAttributes: [.font: Self.laneTabFont]).width + 14
-            defer { left += width + 2 }
-            return (lane, NSRect(x: left, y: top, width: width, height: Self.laneTabHeight - 4))
-        }
+    /// The tab row's places: the three-line tab, then the lanes' tabs. When
+    /// they do not all fit, they scroll between it and two arrow buttons.
+    private struct LaneTabLayout {
+        var menu: NSRect
+        var tabs: [(lane: PianoRollController.Lane, title: String, rect: NSRect)]
+        /// Where tabs are drawn and clicked.
+        var strip: NSRect
+        /// Scroll buttons, when the tabs do not fit.
+        var arrows: (left: NSRect, right: NSRect)?
+        var maximumScroll: CGFloat
+        /// The empty rest of the row: dragged to change the lane's height.
+        var handle: NSRect
     }
 
-    /// The tab row right of the last tab: dragged to change the lane's height.
-    private var laneHeightHandle: NSRect {
-        let left = laneTabRects.last.map { $0.rect.maxX + 2 } ?? keyWidth
-        return NSRect(x: left, y: velocityRect.minY - Self.laneTabHeight,
-                      width: max(0, bounds.width - left), height: Self.laneTabHeight)
+    private var laneTabLayout: LaneTabLayout {
+        let row = NSRect(x: 0, y: velocityRect.minY - Self.laneTabHeight, width: bounds.width, height: Self.laneTabHeight)
+        let top = row.minY + 2
+        let height = Self.laneTabHeight - 4
+        let menu = NSRect(x: keyWidth + 4, y: top, width: 20, height: height)
+        let tabs = controller.laneTabs.map { lane in
+            let title = (controller.usedLanes.contains(lane) ? "＊" : "") + lane.title
+            return (lane: lane, title: title, width: laneTabWidth(title))
+        }
+        let left = menu.maxX + 4
+        let total = tabs.reduce(0) { $0 + $1.width + 2 }
+        let arrowWidth: CGFloat = 16
+        let handleWidth: CGFloat = 40
+        let fits = left + total + handleWidth <= row.maxX
+        let stripWidth = fits ? total : max(0, row.maxX - handleWidth - 2 * arrowWidth - 4 - left)
+        let maximumScroll = max(0, total - stripWidth)
+        var x = left - max(0, min(maximumScroll, laneTabScroll))
+        let rects = tabs.map { tab in
+            defer { x += tab.width + 2 }
+            return (lane: tab.lane, title: tab.title, rect: NSRect(x: x, y: top, width: tab.width, height: height))
+        }
+        let strip = NSRect(x: left, y: row.minY, width: stripWidth, height: row.height)
+        let arrows = fits ? nil : (
+            left: NSRect(x: strip.maxX + 2, y: top, width: arrowWidth, height: height),
+            right: NSRect(x: strip.maxX + 2 + arrowWidth, y: top, width: arrowWidth, height: height)
+        )
+        let handleLeft = (arrows?.right.maxX ?? strip.maxX) + 2
+        return LaneTabLayout(
+            menu: menu, tabs: rects, strip: strip, arrows: arrows, maximumScroll: maximumScroll,
+            handle: NSRect(x: handleLeft, y: row.minY, width: max(0, row.maxX - handleLeft), height: row.height)
+        )
+    }
+
+    private func laneTabWidth(_ title: String) -> CGFloat {
+        if let width = laneTabWidths[title] { return width }
+        let width = ceil((title as NSString).size(withAttributes: [.font: Self.laneTabFont]).width) + 14
+        laneTabWidths[title] = width
+        return width
+    }
+
+    private func scrollLaneTabs(by distance: CGFloat) {
+        let maximum = laneTabLayout.maximumScroll
+        laneTabScroll = max(0, min(maximum, max(0, min(maximum, laneTabScroll)) + distance))
+        needsDisplay = true
+    }
+
+    /// A click on the tab row; false on its empty part.
+    private func laneTabMouseDown(at point: NSPoint) -> Bool {
+        let layout = laneTabLayout
+        if layout.menu.insetBy(dx: -2, dy: -2).contains(point) {
+            controller.isShowingLaneSetup = true
+            return true
+        }
+        if let arrows = layout.arrows {
+            let step = max(40, layout.strip.width * 0.7)
+            if arrows.left.contains(point) { scrollLaneTabs(by: -step); return true }
+            if arrows.right.contains(point) { scrollLaneTabs(by: step); return true }
+        }
+        guard layout.strip.contains(point), let tab = layout.tabs.first(where: { $0.rect.contains(point) }) else { return false }
+        controller.lane = tab.lane
+        // A tab cut off at an edge comes into view.
+        if tab.rect.minX < layout.strip.minX {
+            scrollLaneTabs(by: tab.rect.minX - layout.strip.minX)
+        } else if tab.rect.maxX > layout.strip.maxX {
+            scrollLaneTabs(by: tab.rect.maxX - layout.strip.maxX)
+        }
+        needsDisplay = true
+        return true
     }
 
     /// Drawn like the bottom panel's Mixer / Piano Roll tabs.
     private func drawLaneTabs() {
-        for (lane, rect) in laneTabRects {
-            let isSelected = lane == controller.lane
+        let layout = laneTabLayout
+        NSColor(white: 1, alpha: 0.6).setFill()
+        for line in 0..<3 {
+            NSRect(x: layout.menu.minX + 4, y: layout.menu.minY + 3 + CGFloat(line) * 3.5, width: 12, height: 1.5).fill()
+        }
+        func draw(_ title: String, in rect: NSRect, alpha: CGFloat) {
+            let attributes: [NSAttributedString.Key: Any] = [
+                .font: Self.laneTabFont, .foregroundColor: NSColor(white: 1, alpha: alpha),
+            ]
+            let size = (title as NSString).size(withAttributes: attributes)
+            (title as NSString).draw(at: NSPoint(x: rect.midX - size.width / 2, y: rect.midY - size.height / 2),
+                                     withAttributes: attributes)
+        }
+        if let arrows = layout.arrows {
+            draw("◀", in: arrows.left, alpha: laneTabScroll > 0 ? 0.8 : 0.2)
+            draw("▶", in: arrows.right, alpha: laneTabScroll < layout.maximumScroll ? 0.8 : 0.2)
+        }
+        NSGraphicsContext.saveGraphicsState()
+        NSBezierPath(rect: layout.strip).addClip()
+        for tab in layout.tabs where tab.rect.intersects(layout.strip) {
+            let isSelected = tab.lane == controller.lane
             if isSelected {
                 NSColor(white: 1, alpha: 0.14).setFill()
-                NSBezierPath(roundedRect: rect, xRadius: 3, yRadius: 3).fill()
+                NSBezierPath(roundedRect: tab.rect, xRadius: 3, yRadius: 3).fill()
             }
-            let title = lane.title as NSString
-            let attributes: [NSAttributedString.Key: Any] = [
-                .font: Self.laneTabFont,
-                .foregroundColor: NSColor(white: 1, alpha: isSelected ? 0.95 : 0.45),
-            ]
-            let size = title.size(withAttributes: attributes)
-            title.draw(at: NSPoint(x: rect.midX - size.width / 2, y: rect.midY - size.height / 2), withAttributes: attributes)
+            draw(tab.title, in: tab.rect, alpha: isSelected ? 0.95 : 0.45)
         }
+        NSGraphicsContext.restoreGraphicsState()
     }
 
     private static func laneColor(_ lane: PianoRollController.Lane) -> NSColor {
         switch lane {
         case .velocity, .pitchBend: return .systemOrange
-        case .modulation: return .systemTeal
         case .aftertouch: return .systemGreen
+        case .control: return lane.isSwitch ? .systemPurple : .systemTeal
         }
     }
 
@@ -1195,12 +1419,26 @@ final class PianoRollCanvas: NSView {
             .sorted { ($0.event.tick, $0.index) < ($1.event.tick, $1.index) }
     }
 
+    /// The lane's events a trim or split hides before and behind the clip.
+    private func hiddenLaneEvents(in clip: MIDIClip) -> (before: [(index: Int, event: MIDIChannelEvent)],
+                                                         after: [(index: Int, event: MIDIChannelEvent)]) {
+        let start = clip.contentOffsetTicks
+        let end = start + clip.lengthTicks
+        let kind = controller.lane
+        let hidden = clip.events.enumerated()
+            .filter { kind.shows($0.element) && ($0.element.tick < start || $0.element.tick >= end) }
+            .map { (index: $0.offset, event: $0.element) }
+            .sorted { ($0.event.tick, $0.index) < ($1.event.tick, $1.index) }
+        return (hidden.filter { $0.event.tick < start }, hidden.filter { $0.event.tick >= end })
+    }
+
     /// Channel of new events: the lane's existing ones, else the notes'.
     private func laneChannel(in clip: MIDIClip) -> UInt8 {
         clip.events.first(where: controller.lane.shows)?.channel ?? clip.notes.first?.channel ?? 0
     }
 
-    /// A dot at each event joined by lines; after the last, a fainter line
+    /// A dot at each event joined by lines (by steps on a pedal's or
+    /// switch's lane, which is on or off); after the last, a fainter line
     /// holds its value to the clip's end.
     private func drawControllerLane(clip: MIDIClip, meter: MusicalMeter) {
         let lane = velocityRect
@@ -1221,42 +1459,104 @@ final class PianoRollCanvas: NSView {
         NSGraphicsContext.saveGraphicsState()
         NSBezierPath(rect: lane).addClip()
         drawTimeLines(in: lane, meter: meter)
-        let points = laneEvents(in: clip).map { item in
-            NSPoint(x: x(ofTick: clip.timelineTick(ofContentTick: item.event.tick)), y: laneY(ofValue: kind.value(of: item.event)))
+        // The track's other clips first, grey and under the open clip's graph
+        // (only to see: clicks and frames do not take their dots).
+        for other in controller.otherClips {
+            guard x(ofTick: other.endTick) >= lane.minX, x(ofTick: other.startTick) <= lane.maxX else { continue }
+            drawLaneGraph(laneEvents(in: other), of: other, holdEnd: other.endTick,
+                          color: NSColor(white: 0.62, alpha: other.isMuted ? 0.25 : 0.6))
         }
-        let color = Self.laneColor(kind)
-        if let first = points.first, let last = points.last {
-            let line = NSBezierPath()
-            line.move(to: first)
-            points.dropFirst().forEach(line.line)
-            line.lineWidth = 1.5
-            color.setStroke()
-            line.stroke()
-            let hold = NSBezierPath()
-            hold.move(to: last)
-            hold.line(to: NSPoint(x: x(ofTick: clip.endTick), y: last.y))
-            hold.lineWidth = 1
-            color.withAlphaComponent(0.4).setStroke()
-            hold.stroke()
-        }
-        color.setFill()
-        for point in points where point.x >= lane.minX - 4 && point.x <= lane.maxX + 4 {
-            NSBezierPath(ovalIn: NSRect(x: point.x - 2.5, y: point.y - 2.5, width: 5, height: 5)).fill()
+        // What the open clip's edges hide, dashed: it is not played, and
+        // comes back when the clip is made longer.
+        let hidden = hiddenLaneEvents(in: clip)
+        let hiddenColor = NSColor(white: 0.62, alpha: 0.4)
+        drawLaneGraph(hidden.before, of: clip, holdEnd: clip.startTick, color: hiddenColor, isDashed: true)
+        drawLaneGraph(hidden.after, of: clip, holdEnd: nil, color: hiddenColor, isDashed: true)
+        drawLaneGraph(laneEvents(in: clip), of: clip, holdEnd: clip.endTick, color: Self.laneColor(kind),
+                      selected: controller.selectedLanePoints)
+        if case .laneBand(let start, let current, _) = drag {
+            drawSelectionFrame(from: start, to: current)
         }
         NSGraphicsContext.restoreGraphicsState()
     }
 
-    private func controllerLaneMouseDown(at point: NSPoint, option: Bool, in clip: MIDIClip) {
+    /// A graph of `clip`'s events in the lane in view, at their place on the
+    /// timeline; the last value is held to `holdEnd` (timeline ticks).
+    private func drawLaneGraph(_ events: [(index: Int, event: MIDIChannelEvent)], of clip: MIDIClip, holdEnd: Int?,
+                               color: NSColor, isDashed: Bool = false, selected: Set<Int> = []) {
+        let lane = velocityRect
+        let kind = controller.lane
+        let points = events.map { lanePointCenter(of: $0.event, in: clip) }
+        if let first = points.first, let last = points.last {
+            let line = NSBezierPath()
+            line.move(to: first)
+            for point in points.dropFirst() {
+                if kind.isSwitch { line.line(to: NSPoint(x: point.x, y: line.currentPoint.y)) }
+                line.line(to: point)
+            }
+            line.lineWidth = isDashed ? 1 : 1.5
+            if isDashed { line.setLineDash([3, 3], count: 2, phase: 0) }
+            color.setStroke()
+            line.stroke()
+            if let holdEnd {
+                let hold = NSBezierPath()
+                hold.move(to: last)
+                hold.line(to: NSPoint(x: x(ofTick: holdEnd), y: last.y))
+                hold.lineWidth = 1
+                if isDashed { hold.setLineDash([3, 3], count: 2, phase: 0) }
+                color.withAlphaComponent(color.alphaComponent * 0.4).setStroke()
+                hold.stroke()
+            }
+        }
+        for (item, point) in zip(events, points) where point.x >= lane.minX - 4 && point.x <= lane.maxX + 4 {
+            let isSelected = selected.contains(item.index)
+            let radius: CGFloat = isSelected ? 3.5 : 2.5
+            (isSelected ? NSColor.white : color).setFill()
+            NSBezierPath(ovalIn: NSRect(x: point.x - radius, y: point.y - radius, width: radius * 2, height: radius * 2)).fill()
+        }
+    }
+
+    /// What a frame drawn in the lane takes in: a dot's size more, and up to
+    /// the lane's edge when it comes near it, for the dots at the top and at 0
+    /// lie on the edges. A pedal's dots are mostly there, so on its lane a
+    /// quarter of the height is near: a frame across the middle takes both,
+    /// one in the upper or lower half only the ons or the offs.
+    private func laneBandReach(_ frame: NSRect) -> NSRect {
+        let lane = velocityRect
+        let near = controller.lane.isSwitch ? lane.height / 4 + 2 : 8
+        let top = frame.minY <= lane.minY + near ? min(frame.minY, lane.minY) : frame.minY
+        let bottom = frame.maxY >= lane.maxY - near ? max(frame.maxY, lane.maxY) : frame.maxY
+        return NSRect(x: frame.minX, y: top, width: frame.width, height: bottom - top).insetBy(dx: -3, dy: -3)
+    }
+
+    /// Where a lane event's dot is drawn.
+    private func lanePointCenter(of event: MIDIChannelEvent, in clip: MIDIClip) -> NSPoint {
+        NSPoint(x: x(ofTick: clip.timelineTick(ofContentTick: event.tick)), y: laneY(ofValue: controller.lane.value(of: event)))
+    }
+
+    private func controllerLaneMouseDown(at point: NSPoint, option: Bool, shift: Bool, in clip: MIDIClip) {
         let start = (tick: contentTick(atX: point.x, in: clip), value: laneValue(atY: point.y))
+        // On a pedal's lane the pencil draws off and on; with Option, and
+        // with the arrow, any value (half pedal).
         switch controller.tool {
         case .arrow:
-            guard let index = laneEvent(near: point, in: clip) else { return }
+            guard let index = laneEvent(near: point, in: clip) else {
+                let base = shift ? controller.selectedLanePoints : []
+                controller.selectedLanePoints = base
+                drag = .laneBand(start: point, current: point, base: base)
+                break
+            }
+            if shift {
+                controller.selectedLanePoints.formSymmetricDifference([index])
+                break
+            }
+            if !controller.selectedLanePoints.contains(index) { controller.selectedLanePoints = [index] }
             controller.beginEdit()
-            drag = .lanePoint(index: index)
+            drag = .lanePoints(anchor: index, targets: controller.selectedLanePoints, events: clip.events, start: point, movesTime: nil)
         case .pencil:
             controller.beginEdit()
             let originals = clip.events
-            setLaneLine(from: start, to: start, over: originals, in: clip)
+            setLaneLine(from: start, to: start, over: originals, allowsHalfPedal: option, in: clip)
             drag = option ? .laneLine(start: start, originals: originals) : .laneDraw(last: start)
         case .eraser:
             controller.beginEdit()
@@ -1268,11 +1568,11 @@ final class PianoRollCanvas: NSView {
 
     /// The lane's event whose dot is under `point`, nearest first.
     private func laneEvent(near point: NSPoint, in clip: MIDIClip) -> Int? {
-        let kind = controller.lane
         return laneEvents(in: clip)
             .map { item -> (index: Int, distance: CGFloat) in
-                let dx = x(ofTick: clip.timelineTick(ofContentTick: item.event.tick)) - point.x
-                let dy = laneY(ofValue: kind.value(of: item.event)) - point.y
+                let dot = lanePointCenter(of: item.event, in: clip)
+                let dx = dot.x - point.x
+                let dy = dot.y - point.y
                 return (item.index, abs(dx) <= 5 && abs(dy) <= 6 ? hypot(dx, dy) : .infinity)
             }
             .filter { $0.distance.isFinite }
@@ -1280,9 +1580,12 @@ final class PianoRollCanvas: NSView {
     }
 
     /// Replaces the lane's events (of its channel) between the two content
-    /// ticks with a straight line, an event every 3 points of width.
+    /// ticks with a straight line, an event every 3 points of width. On a
+    /// pedal's or switch's lane the values are 0 (the lower half) and 127,
+    /// with an event only where the line changes them, unless
+    /// `allowsHalfPedal`.
     private func setLaneLine(from: (tick: Int, value: Int), to: (tick: Int, value: Int),
-                             over events: [MIDIChannelEvent], in clip: MIDIClip) {
+                             over events: [MIDIChannelEvent], allowsHalfPedal: Bool = false, in clip: MIDIClip) {
         let kind = controller.lane
         let channel = laneChannel(in: clip)
         let low = min(from.tick, to.tick)
@@ -1290,10 +1593,20 @@ final class PianoRollCanvas: NSView {
         var result = events.filter { !(kind.shows($0) && $0.channel == channel && (low...high).contains($0.tick)) }
         let step = max(1, Int((3 / ppt).rounded()))
         var tick = low
+        // The value a switch has where the line comes to.
+        let isOnOff = kind.isSwitch && !allowsHalfPedal
+        var switchValue = low == high ? nil : result.filter { kind.shows($0) && $0.channel == channel && $0.tick < low }
+            .max { $0.tick < $1.tick }.map(kind.value)
         while true {
             let amount = to.tick == from.tick ? 1 : Double(tick - from.tick) / Double(to.tick - from.tick)
-            let value = Double(from.value) + Double(to.value - from.value) * max(0, min(1, amount))
-            if let event = kind.event(tick: tick, value: Int(value.rounded()), channel: channel) {
+            var value = Int((Double(from.value) + Double(to.value - from.value) * max(0, min(1, amount))).rounded())
+            var isChange = true
+            if isOnOff {
+                value = value >= 64 ? 127 : 0
+                isChange = switchValue != value
+                switchValue = value
+            }
+            if isChange, let event = kind.event(tick: tick, value: value, channel: channel) {
                 result.append(event)
             }
             guard tick < high else { break }
@@ -1424,7 +1737,7 @@ final class PianoRollCanvas: NSView {
     }
 
     private func updateCursor(at point: NSPoint) {
-        if controller.clip != nil, laneHeightHandle.contains(point) {
+        if controller.clip != nil, laneTabLayout.handle.contains(point) {
             NSCursor.resizeUpDown.set()
             return
         }
@@ -1438,7 +1751,12 @@ final class PianoRollCanvas: NSView {
         }
         if controller.lane != .velocity, velocityRect.contains(point) {
             switch controller.tool {
-            case .arrow: NSCursor.arrow.set()
+            case .arrow:
+                if let clip, !isLocked, laneEvent(near: point, in: clip) != nil {
+                    NSCursor.openHand.set()
+                } else {
+                    NSCursor.arrow.set()
+                }
             case .pencil: NSCursor.crosshair.set()
             case .eraser: NSCursor.pointingHand.set()
             }
@@ -1465,12 +1783,8 @@ final class PianoRollCanvas: NSView {
     override func mouseDown(with event: NSEvent) {
         window?.makeFirstResponder(self)
         let point = convert(event.locationInWindow, from: nil)
-        if controller.clip != nil, let tab = laneTabRects.first(where: { $0.rect.contains(point) }) {
-            controller.lane = tab.lane
-            needsDisplay = true
-            return
-        }
-        if controller.clip != nil, laneHeightHandle.contains(point) {
+        if controller.clip != nil, laneTabMouseDown(at: point) { return }
+        if controller.clip != nil, laneTabLayout.handle.contains(point) {
             drag = .laneHeight(startY: point.y, startHeight: velocityHeight)
             return
         }
@@ -1502,14 +1816,22 @@ final class PianoRollCanvas: NSView {
             return
         }
         if velocityRect.contains(point), controller.lane != .velocity {
-            controllerLaneMouseDown(at: point, option: event.modifierFlags.contains(.option), in: clip)
+            controllerLaneMouseDown(at: point, option: event.modifierFlags.contains(.option), shift: shift, in: clip)
             return
         }
         if velocityRect.contains(point) {
             if !event.modifierFlags.contains(.option), let index = velocityDot(at: point, in: clip) {
+                let targets = controller.selection.contains(index) ? controller.validSelection(in: clip) : [index]
                 controller.beginEdit()
-                drag = .velocityNote(index: index, startY: point.y, startVelocity: Int(clip.notes[index].velocity))
+                drag = .velocityNote(index: index, startY: point.y, originals: Dictionary(uniqueKeysWithValues: targets.map { ($0, clip.notes[$0].velocity) }))
                 startVelocityAudition(pitch: Int(clip.notes[index].pitch))
+                needsDisplay = true
+                return
+            }
+            // Beside the dots the arrow selects; the pencil sets velocities.
+            if controller.tool == .arrow, !event.modifierFlags.contains(.option) {
+                drag = .velocityBand(start: point, current: point, base: shift ? controller.selection : [])
+                if !shift { controller.selection = [] }
                 needsDisplay = true
                 return
             }
@@ -1680,9 +2002,14 @@ final class PianoRollCanvas: NSView {
             clip.notes = notes
         case .rubberBand(let start, _, let base):
             drag = .rubberBand(start: start, current: point, base: base)
-            let band = NSRect(x: min(start.x, point.x), y: min(start.y, point.y),
-                              width: abs(point.x - start.x), height: abs(point.y - start.y))
+            let band = Self.frame(from: start, to: point)
             controller.selection = base.union(shownNotes(in: clip).filter { rect(ofNote: $0, in: clip).intersects(band) })
+        case .velocityBand(let start, _, let base):
+            drag = .velocityBand(start: start, current: point, base: base)
+            let band = Self.frame(from: start, to: point)
+            controller.selection = base.union(shownNotes(in: clip).filter {
+                band.contains(velocityDotCenter(of: clip.notes[$0], in: clip))
+            })
         case .erase:
             if let hit = note(at: point) {
                 controller.deleteNotes([hit.index])
@@ -1691,15 +2018,18 @@ final class PianoRollCanvas: NSView {
             let value = velocity(atY: point.y)
             setVelocities(from: (lastX, lastValue), to: (point.x, value), in: clip)
             drag = .velocity(lastX: point.x, lastValue: value)
-        case .velocityNote(let index, let startY, let startVelocity):
-            guard clip.notes.indices.contains(index) else { break }
+        case .velocityNote(let index, let startY, let originals):
+            guard clip.notes.indices.contains(index), let start = originals[index] else { break }
             let change = (startY - point.y) / (velocityRect.height - 4) * 127
-            let value = UInt8(max(1, min(127, startVelocity + Int(change.rounded()))))
-            if clip.notes[index].velocity != value {
-                var notes = clip.notes
-                notes[index].velocity = value
-                clip.notes = notes
+            let value = max(1, min(127, Int(start) + Int(change.rounded())))
+            // Always from the velocities at the press, so notes that reached
+            // the top or bottom get their proportion back.
+            let ratio = Double(value) / Double(max(1, start))
+            var notes = clip.notes
+            for (other, velocity) in originals where notes.indices.contains(other) {
+                notes[other].velocity = UInt8(max(1, min(127, (Double(velocity) * ratio).rounded())))
             }
+            if notes != clip.notes { clip.notes = notes }
         case .velocityLine(let startX, let startValue, _, let originals):
             // Notes the line no longer covers go back to their velocity.
             var notes = clip.notes
@@ -1715,15 +2045,32 @@ final class PianoRollCanvas: NSView {
             drag = .laneDraw(last: next)
         case .laneLine(let start, let originals):
             let end = (tick: contentTick(atX: point.x, in: clip), value: laneValue(atY: point.y))
-            setLaneLine(from: start, to: end, over: originals, in: clip)
+            setLaneLine(from: start, to: end, over: originals, allowsHalfPedal: true, in: clip)
         case .laneErase(let lastX):
             eraseLaneEvents(fromX: lastX, toX: point.x, in: clip)
             drag = .laneErase(lastX: point.x)
-        case .lanePoint(let index):
-            guard clip.events.indices.contains(index) else { break }
-            let original = clip.events[index]
-            if let moved = controller.lane.event(tick: original.tick, value: laneValue(atY: point.y), channel: original.channel) {
-                clip.events[index] = moved
+        case .laneBand(let start, _, let base):
+            drag = .laneBand(start: start, current: point, base: base)
+            let band = laneBandReach(Self.frame(from: start, to: point))
+            controller.selectedLanePoints = base.union(laneEvents(in: clip).filter {
+                band.contains(lanePointCenter(of: $0.event, in: clip))
+            }.map(\.index))
+        case .lanePoints(let anchor, let targets, let events, let start, var movesTime):
+            if movesTime == nil {
+                let dx = abs(point.x - start.x)
+                let dy = abs(point.y - start.y)
+                guard max(dx, dy) >= 3 else { break }
+                movesTime = dx >= dy
+                drag = .lanePoints(anchor: anchor, targets: targets, events: events, start: start, movesTime: movesTime)
+            }
+            if movesTime == true {
+                // The dragged point goes to the grid, as a dragged note does.
+                let origin = clip.timelineTick(ofContentTick: events[anchor].tick)
+                let moved = CGFloat(point.x - start.x) / ppt
+                controller.moveLanePoints(targets, of: events, byTicks: controller.snapped(origin + Int(moved.rounded())) - origin)
+            } else {
+                controller.changeLanePoints(targets, of: events,
+                                            byValue: laneValue(atY: point.y) - controller.lane.value(of: events[anchor]))
             }
         }
         needsDisplay = true
@@ -1735,11 +2082,11 @@ final class PianoRollCanvas: NSView {
             stopVelocityAudition()
             controller.endEdit()
         case .move, .resizeEnd, .resizeStart, .erase, .velocity, .velocityLine,
-             .laneDraw, .laneLine, .laneErase, .lanePoint:
+             .laneDraw, .laneLine, .laneErase, .lanePoints:
             controller.endEdit()
         case .keyboard(let pitch):
             controller.stopAudition(pitch: pitch)
-        case .none, .rubberBand, .ruler, .laneHeight:
+        case .none, .rubberBand, .velocityBand, .laneBand, .ruler, .laneHeight:
             break
         }
         drag = .none
@@ -1787,6 +2134,10 @@ final class PianoRollCanvas: NSView {
                                      enabled: controller.canPaste, shortcut: .paste) {
             controller.paste()
         })
+        menu.addItem(ClosureMenuItem(String(localized: "Duplicate Notes"), symbol: "plus.square.on.square",
+                                     enabled: hasSelection, shortcut: .duplicate) {
+            controller.duplicateSelection()
+        })
         menu.addItem(ClosureMenuItem(String(localized: "Delete Notes"), symbol: "trash", enabled: hasSelection,
                                      shortcut: .delete) {
             controller.deleteSelection()
@@ -1824,7 +2175,8 @@ final class PianoRollCanvas: NSView {
         return NSPoint(x: barX + 1, y: lane.maxY - 2 - height)
     }
 
-    /// The note whose velocity dot is under `point` (the nearest if several).
+    /// The note whose velocity dot is under `point` (the nearest if several,
+    /// a selected one if they lie on each other, as in a chord).
     private func velocityDot(at point: NSPoint, in clip: MIDIClip) -> Int? {
         var best: (index: Int, distance: CGFloat)?
         for index in shownNotes(in: clip) {
@@ -1833,7 +2185,10 @@ final class PianoRollCanvas: NSView {
             let dy = abs(dot.y - point.y)
             guard dx <= Self.velocityDotGrabRadius, dy <= Self.velocityDotGrabRadius else { continue }
             let distance = dx * dx + dy * dy
-            if distance < best?.distance ?? .infinity { best = (index, distance) }
+            if let best, distance > best.distance { continue }
+            if let best, distance == best.distance,
+               controller.selection.contains(best.index) || !controller.selection.contains(index) { continue }
+            best = (index, distance)
         }
         return best?.index
     }
@@ -1910,6 +2265,11 @@ final class PianoRollCanvas: NSView {
     override func scrollWheel(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
         let scale: CGFloat = event.hasPreciseScrollingDeltas ? 1 : 12
+        // On the lane tabs it scrolls them, when they do not all fit.
+        if (velocityRect.minY - Self.laneTabHeight..<velocityRect.minY).contains(point.y), controller.clip != nil {
+            scrollLaneTabs(by: -(event.scrollingDeltaX + event.scrollingDeltaY) * scale)
+            return
+        }
         // On the ruler the wheel zooms in time, as in the track view.
         if event.modifierFlags.contains(.command) || point.y < Self.rulerHeight {
             // Zoom in time around the pointer.
@@ -1945,6 +2305,23 @@ final class PianoRollCanvas: NSView {
         clampScroll()
     }
 
+    /// ← moves the selected notes; without any it stays the rewind key
+    /// (MainDAWView's key monitor asks).
+    var takesArrowKeys: Bool { !isLocked && (controller.hasSelection || !controller.selectedLanePoints.isEmpty) }
+
+    /// ← →: one grid step, with Shift a bar, with Option a fine step.
+    private func moveSelection(direction: Int, modifiers: NSEvent.ModifierFlags) {
+        let step: Int
+        if modifiers.contains(.option) {
+            step = PianoRollController.fineMoveTicks
+        } else if modifiers.contains(.shift) {
+            step = (projectState?.audioEngine.meter ?? .common).ticksPerBar
+        } else {
+            step = controller.gridTicks
+        }
+        controller.moveSelection(byTicks: direction * step)
+    }
+
     override func keyDown(with event: NSEvent) {
         guard !isLocked else { return }
         let octave = event.modifierFlags.contains(.shift) ? 12 : 1
@@ -1959,6 +2336,10 @@ final class PianoRollCanvas: NSView {
             controller.transposeSelection(by: octave)
         case 125:
             controller.transposeSelection(by: -octave)
+        case 123 where takesArrowKeys && !event.modifierFlags.contains(.command):
+            moveSelection(direction: -1, modifiers: event.modifierFlags)
+        case 124 where takesArrowKeys && !event.modifierFlags.contains(.command):
+            moveSelection(direction: 1, modifiers: event.modifierFlags)
         case 12 where event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty:
             controller.quantize()
         default:

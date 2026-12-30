@@ -72,7 +72,12 @@ public struct MainDAWView: View {
                     .background(Color.white.opacity(0.15))
 
                 // MIDI devices and receive light
-                MIDIInputIndicator(status: projectState.audioEngine.midiInputStatus)
+                Button { projectState.audioEngine.midiMonitor.toggle() } label: {
+                    MIDIInputIndicator(status: projectState.audioEngine.midiInputStatus)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Click to show the MIDI monitor")
 
                 Divider()
                     .frame(height: 12)
@@ -226,10 +231,15 @@ public struct MainDAWView: View {
                     if !pianoRoll.handle(delete: true), !projectState.deleteSelectedChords() {
                         projectState.deleteSelection()
                     }
-                // Clip commands; the piano roll has none of them, so they do
-                // nothing while it has the keyboard.
+                // Clip commands; the piano roll has only the duplicate, so the
+                // others do nothing while it has the keyboard.
                 case .split: if !pianoRoll.hasKeyboard { projectState.splitSelectionAtPlayhead() }
-                case .duplicate: if !pianoRoll.hasKeyboard { projectState.duplicateSelectedClips() }
+                case .duplicate:
+                    if pianoRoll.hasKeyboard {
+                        pianoRoll.duplicateSelection()
+                    } else {
+                        projectState.duplicateSelectedClips()
+                    }
                 case .merge: if !pianoRoll.hasKeyboard { projectState.mergeSelectedMIDIClips() }
                 }
             }
@@ -721,6 +731,9 @@ private struct SpacebarHandler: NSViewRepresentable {
                     // focus, so SwiftUI's onDeleteCommand never reached it.
                     self.edit(.delete)
                     return nil
+                case 123 where (event.window?.firstResponder as? PianoRollCanvas)?.takesArrowKeys == true:
+                    // Moves the notes selected in the piano roll.
+                    return event
                 case 123:
                     self.rewind()
                     return nil

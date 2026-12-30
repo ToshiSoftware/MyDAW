@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 
 /// A MIDI clip on the clipboard, with its place relative to the copied
 /// block's first clip and top track.
@@ -300,6 +300,252 @@ extension ProjectState {
         }
         endClipEdit()
         audioEngine.syncAfterClipEdit(tracks, fxChannels: fxChannels)
+    }
+
+    // MARK: Sustain pedal into notes
+
+    /// What writing the sustain pedal into the notes changes.
+    struct SustainConversion {
+        struct ClipChange {
+            let track: AudioTrack
+            let clip: MIDIClip
+            let notes: [MIDINote]
+            let events: [MIDIChannelEvent]
+            let lengthTicks: Int
+        }
+
+        /// A press that holds notes of a clip and is not released in the clip
+        /// nor within two bars after its end, in timeline ticks.
+        struct LongPress {
+            let trackName: String
+            let startTick: Int
+            let clipEndTick: Int
+            /// nil: never released.
+            let endTick: Int?
+        }
+
+        var changes: [ClipChange] = []
+        var longPresses: [LongPress] = []
+        /// Notes whose length changes, and clips that grow.
+        var noteCount = 0
+        var grownClipCount = 0
+    }
+
+    /// One time the pedal is down on a channel, in timeline ticks.
+    private struct PedalPress {
+        let channel: UInt8
+        let startTick: Int
+        var endTick: Int?
+        /// A clip that is not converted also has the pedal down in it.
+        var isHeldElsewhere: Bool
+        /// The event that ends it.
+        var release: (clipID: UUID, eventIndex: Int)?
+    }
+
+    /// The pedal presses `clips` play together. As in instruments that know
+    /// only on and off, 64 and up is down.
+    private static func pedalPresses(in clips: [MIDIClip], converting targets: Set<UUID>) -> [PedalPress] {
+        var events: [(tick: Int, channel: UInt8, isDown: Bool, clipID: UUID, index: Int)] = []
+        for clip in clips {
+            let visible = clip.contentOffsetTicks..<(clip.contentOffsetTicks + clip.lengthTicks)
+            for (index, event) in clip.events.enumerated() where event.isSustain && visible.contains(event.tick) {
+                events.append((clip.timelineTick(ofContentTick: event.tick), event.channel, event.data2 >= 64, clip.id, index))
+            }
+        }
+        let order = events.indices.sorted { (events[$0].tick, $0) < (events[$1].tick, $1) }
+        var presses: [PedalPress] = []
+        var open: [UInt8: PedalPress] = [:]
+        for event in order.map({ events[$0] }) {
+            if event.isDown {
+                let isElsewhere = !targets.contains(event.clipID)
+                if open[event.channel] == nil {
+                    open[event.channel] = PedalPress(channel: event.channel, startTick: event.tick, isHeldElsewhere: isElsewhere)
+                } else if isElsewhere {
+                    open[event.channel]?.isHeldElsewhere = true
+                }
+            } else if var press = open.removeValue(forKey: event.channel) {
+                press.endTick = event.tick
+                press.release = (event.clipID, event.index)
+                presses.append(press)
+            }
+        }
+        return presses + open.values
+    }
+
+    /// Works out the notes the pedal holds in the selected MIDI clips; nil
+    /// when it does nothing there. A note let go while the pedal is down lasts
+    /// until the pedal comes up, or until the same key sounds again. The pedal
+    /// and the keys are those of the whole track, as in playback: a press may
+    /// end in the next clip.
+    func sustainConversion() -> SustainConversion? {
+        var result = SustainConversion()
+        let ticksPerBar = audioEngine.meter.ticksPerBar
+        var hasPedal = false
+        for track in tracks where !track.selectedMIDIClipIDs.isEmpty {
+            let playing = track.midiClips.filter { !$0.isMuted }
+            for clip in track.midiClips where track.selectedMIDIClipIDs.contains(clip.id) {
+                // A muted clip is not heard with the others.
+                let sources = clip.isMuted ? [clip] : playing
+                var presses = Self.pedalPresses(in: sources, converting: track.selectedMIDIClipIDs)
+                var strikes: [Int: [Int]] = [:]
+                for source in sources {
+                    for note in source.audibleNotes where !note.isMuted {
+                        strikes[Int(note.channel) << 7 | Int(note.pitch), default: []]
+                            .append(source.timelineTick(ofContentTick: note.startTick))
+                    }
+                }
+                for key in strikes.keys { strikes[key]?.sort() }
+
+                let visible = clip.contentOffsetTicks..<(clip.contentOffsetTicks + clip.lengthTicks)
+                // A press the track does not end soon after the clip: a release
+                // hidden behind the clip's end (a trim or split) ends it.
+                for position in presses.indices where presses[position].startTick < clip.endTick {
+                    let end = presses[position].endTick
+                    if let end, end - clip.endTick <= 2 * ticksPerBar { continue }
+                    let channel = presses[position].channel
+                    guard let hidden = clip.events.lazy.filter({
+                        $0.isSustain && $0.channel == channel && $0.data2 < 64 && $0.tick >= visible.upperBound
+                    }).map(\.tick).min() else { continue }
+                    let release = clip.timelineTick(ofContentTick: hidden)
+                    if end == nil || release - clip.endTick <= 2 * ticksPerBar { presses[position].endTick = release }
+                }
+                var ends: [Int: Int] = [:]
+                var held: Set<Int> = []
+                var longPresses: [Int: SustainConversion.LongPress] = [:]
+                for (index, note) in clip.notes.enumerated() where visible.contains(note.startTick) {
+                    let on = clip.timelineTick(ofContentTick: note.startTick)
+                    // A note is heard to its clip's end at most.
+                    let off = min(clip.timelineTick(ofContentTick: note.endTick), clip.endTick)
+                    ends[index] = off
+                    guard let position = presses.firstIndex(where: {
+                        $0.channel == note.channel && $0.startTick < off && off <= $0.endTick ?? .max
+                    }) else { continue }
+                    let press = presses[position]
+                    var end = press.endTick ?? clip.endTick
+                    if let next = strikes[Int(note.channel) << 7 | Int(note.pitch)]?.first(where: { $0 > on }) {
+                        end = min(end, next)
+                    }
+                    guard end != off else { continue }
+                    ends[index] = end
+                    held.insert(index)
+                    if press.endTick.map({ $0 - clip.endTick > 2 * ticksPerBar }) ?? true {
+                        longPresses[position] = .init(trackName: track.name, startTick: press.startTick,
+                                                      clipEndTick: clip.endTick, endTick: press.endTick)
+                    }
+                }
+                result.longPresses += longPresses.values.sorted { $0.startTick < $1.startTick }
+
+                // The clip grows to where its last note ends, not to the bar
+                // line, so as to cover no more of the next clip than needed.
+                let lastEnd = held.compactMap { ends[$0] }.max() ?? 0
+                let grows = lastEnd > clip.endTick
+                let lengthTicks = max(lastEnd, clip.endTick) - clip.startTick
+                // What a trim or split hid stays unheard where the clip grows.
+                let revealed = visible.upperBound..<max(visible.upperBound, clip.contentOffsetTicks + lengthTicks)
+                var notes: [MIDINote] = []
+                for (index, note) in clip.notes.enumerated() where !revealed.contains(note.startTick) {
+                    var note = note
+                    if let end = ends[index], grows || held.contains(index) {
+                        note.lengthTicks = max(1, end - clip.timelineTick(ofContentTick: note.startTick))
+                    }
+                    notes.append(note)
+                }
+                // A release that also ends a press in a clip not converted
+                // stays, or the pedal would hang there.
+                let needed = Set(presses.compactMap { press -> Int? in
+                    guard press.isHeldElsewhere, let release = press.release, release.clipID == clip.id else { return nil }
+                    return release.eventIndex
+                })
+                let events = clip.events.enumerated().filter { index, event in
+                    if revealed.contains(event.tick) { return false }
+                    return !(event.isSustain && visible.contains(event.tick)) || needed.contains(index)
+                }.map(\.element)
+
+                if !held.isEmpty || clip.events.contains(where: { $0.isSustain && visible.contains($0.tick) }) {
+                    hasPedal = true
+                }
+                guard notes != clip.notes || events != clip.events else { continue }
+                result.changes.append(.init(track: track, clip: clip, notes: notes, events: events, lengthTicks: lengthTicks))
+                result.noteCount += held.count
+                if grows { result.grownClipCount += 1 }
+            }
+        }
+        return hasPedal && !result.changes.isEmpty ? result : nil
+    }
+
+    /// Writes the conversion into the clips, as one undo step.
+    func applySustainConversion(_ conversion: SustainConversion) {
+        beginClipEdit()
+        for change in conversion.changes {
+            // The piano roll's selection counts the notes, which may be fewer.
+            if pianoRoll.clip === change.clip, change.notes.count != change.clip.notes.count {
+                pianoRoll.selection = []
+            }
+            change.clip.notes = change.notes
+            change.clip.events = change.events
+            change.clip.lengthTicks = change.lengthTicks
+        }
+        endClipEdit()
+        audioEngine.syncAfterClipEdit(tracks, fxChannels: fxChannels)
+    }
+
+    /// Explains the command and asks, warns of a pedal held for long, then
+    /// writes the pedal of the selected clips into their notes.
+    public func applySustainToNotes(trackId: UUID, clipId: UUID) {
+        guard !audioEngine.isRecording else { return }
+        let clipCount = midiMenuTargets(trackId: trackId, clipId: clipId).count
+        guard clipCount > 0 else { return }
+        guard let conversion = sustainConversion() else {
+            let alert = NSAlert()
+            alert.messageText = String(localized: "No sustain pedal in the selected clips")
+            alert.informativeText = String(localized: "The selected MIDI clips have no sustain (CC 064) to apply to the notes.")
+            alert.runModal()
+            return
+        }
+        guard confirmSustainConversion(conversion, clipCount: clipCount),
+              conversion.longPresses.isEmpty || confirmLongPedal(conversion.longPresses),
+              // Again: a command from outside may have come during the dialogs.
+              !audioEngine.isRecording, let current = sustainConversion() else { return }
+        applySustainConversion(current)
+    }
+
+    private func confirmSustainConversion(_ conversion: SustainConversion, clipCount: Int) -> Bool {
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Apply the sustain pedal to the notes?")
+        alert.informativeText = [
+            String(localized: "Notes sounding while the pedal is down are lengthened to where the pedal is released."),
+            String(localized: "• When the same note sounds again, the earlier one ends there.\n• If a note runs past its clip, the clip is lengthened to hold it.\n• The sustain (CC 064) of the selected clips is then deleted.\n• Values of 64 and up count as down. Half-pedal detail is lost."),
+            String(localized: "Selected clips: \(clipCount)\nNotes that change length: \(conversion.noteCount)\nClips that get longer: \(conversion.grownClipCount)")
+        ].joined(separator: "\n\n")
+        alert.addButton(withTitle: String(localized: "Apply"))
+        alert.addButton(withTitle: String(localized: "Cancel")).keyEquivalent = "\u{1b}"
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+
+    private func confirmLongPedal(_ presses: [SustainConversion.LongPress]) -> Bool {
+        let shown = 6
+        var lines = presses.prefix(shown).map { press -> String in
+            let position = ControlUnits.bbtText(ticks: Double(press.startTick), in: self)
+            guard let end = press.endTick else {
+                return String(localized: "• \(press.trackName): from \(position), never released")
+            }
+            let bars = String(format: "%.1f", Double(end - press.clipEndTick) / Double(audioEngine.meter.ticksPerBar))
+            return String(localized: "• \(press.trackName): from \(position), released \(bars) bars after the clip")
+        }
+        if presses.count > shown {
+            lines.append(String(localized: "and \(presses.count - shown) more"))
+        }
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = String(localized: "The pedal is not released within two bars after the clip")
+        alert.informativeText = [
+            lines.joined(separator: "\n"),
+            String(localized: "If you apply it, the notes there become very long and may overlap in a blur. Where the pedal is never released, they last to the end of the clip."),
+            String(localized: "Apply anyway?")
+        ].joined(separator: "\n\n")
+        alert.addButton(withTitle: String(localized: "Apply"))
+        alert.addButton(withTitle: String(localized: "Don't Apply")).keyEquivalent = "\u{1b}"
+        return alert.runModal() == .alertFirstButtonReturn
     }
 
     /// The layer order Bring to Top gives each track of the menu targets, for

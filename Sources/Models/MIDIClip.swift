@@ -164,6 +164,8 @@ public struct MIDIChannelEvent: Hashable, Sendable, Codable {
 
     public var channel: UInt8 { status & 0x0F }
     public var kind: UInt8 { status & 0xF0 }
+    /// The sustain (damper) pedal, CC 64.
+    public var isSustain: Bool { kind == 0xB0 && data1 == 64 }
     /// Program change and channel pressure carry one data byte.
     public var byteCount: Int { kind == 0xC0 || kind == 0xD0 ? 2 : 3 }
 

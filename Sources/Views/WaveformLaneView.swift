@@ -428,6 +428,10 @@ private enum LaneMenu {
                                      enabled: !isRecording && projectState.canMergeMIDIClips, shortcut: .merge) {
             projectState.mergeSelectedMIDIClips()
         })
+        menu.addItem(ClosureMenuItem(String(localized: "Apply Sustain to Notes…"), symbol: "pianokeys",
+                                     enabled: !isRecording) {
+            projectState.applySustainToNotes(trackId: track.id, clipId: clip.id)
+        })
         menu.addItem(.separator())
         let count = projectState.selectedMIDIClips.count
         menu.addItem(ClosureMenuItem(
