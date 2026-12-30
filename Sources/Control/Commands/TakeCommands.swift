@@ -186,7 +186,7 @@ enum TakeCommands {
             },
             ControlCommand(
                 "take.copy_to_track",
-                "Copies a time range of a take to its track, at the same time, on top of the clips there (it replaces what is heard in the range, silence included). The take's clips are copied as they are, cut to the range, with a silent clip below where the range has gaps or fades over older clips. They are independent of the take. One Undo step. Returns the first new clip that sounds, and all of them in 'clips' (bottom to top) when there are several. It is heard once no take of the track is soloed. In a group folder the take with this number on every track is copied to its own track (a silent clip where it has nothing): send it for one track only.",
+                "Copies a time range of a take to its track, at the same time, on top of the clips there. The take's clips are copied as they are, cut to the range. Only clips are copied: where the range has none, older clips of the track are still heard (clear them first if they should not be). They are independent of the take. One Undo step. Returns the first new clip, and all of them in 'clips' (bottom to top) when there are several. It is heard once no take of the track is soloed. In a group folder the take with this number on every track is copied to its own track (nothing where it has no clip): send it for one track only.",
                 properties: [
                     "track": ControlSchema.track, "take": takeSchema,
                     "start": ControlSchema.position, "end": ControlSchema.position,
@@ -209,9 +209,11 @@ enum TakeCommands {
                 } catch {
                     throw ControlError(.internalError, "The range could not be copied: \(error.localizedDescription)")
                 }
-                guard let clip = clips.first(where: { !$0.fileURL.lastPathComponent.hasPrefix("Silence_") }) ?? clips.first, let parent = state.parentTrack(ofTake: take) else {
+                guard let parent = state.parentTrack(ofTake: take) else {
                     throw ControlError(.internalError, "The take has no track.")
                 }
+                // Only other takes of the group have clips there.
+                guard let clip = clips.first else { return ["clips": []] }
                 var result = ClipCommands.groupJSON(state.groupClips(of: clip, on: parent), in: state)
                 if clips.count > 1 { result["clips"] = clips.map { ClipCommands.clipJSON($0, on: parent, in: state) } }
                 return result

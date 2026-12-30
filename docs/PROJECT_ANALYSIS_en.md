@@ -483,7 +483,7 @@ Plan and history: `docs/TAKES_PLAN_en.md`.
 
 - **Data**: a take is an `AudioTrack` of `TrackKind.take`; `parentTrackID` is its track and `outputBus` its number. It is in `rows` / `tracks`, so undo, saving, the clean-up of unused files and optimizing cover it. The engine never gets it (`AudioEngineManager.channels(_:)` leaves it out).
 - **Recording and playback**: the track holds `armedTake` and `soloedTake`. Recording runs on the track's channel and only the clip goes to `recordingTarget`. The `TrackPlaybackPlan` is made from `playedClips` (the soloed take's, or else the track's own).
-- **Copy to Track** (changed in V6.0): the take's clips in the range are placed as they are, using the same files, so a copy stays the same as the take when the tempo changes. Only where something under the range would be heard through a gap is a silent clip (`Silence_NNN.wav`) put at the bottom. Until V5.6 the range was mixed into one new WAV.
+- **Copy to Track** (changed in V6.0): the take's clips in the range are placed as they are, using the same files, so a copy stays the same as the take when the tempo changes. Only clips are copied, never silence: where the range has none, the track's older clips are still heard. Until V5.6 the range was mixed into one new WAV.
 - **Range selection**: `TakeRangeArea` lies over the lower half of the lane and uses the existing `TimeSelection`. The inversion is drawn with difference blending.
 - **Older versions**: 5.1 and earlier read and save a take as a muted audio track but keep `parentTrackID` and `outputBus`, so newer versions turn it into a take again.
 - **External control**: `take.*`. Takes are not counted in track numbers.

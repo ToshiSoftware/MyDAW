@@ -159,11 +159,10 @@ extension ProjectState {
     /// The copy itself, one undo step (also used by external control). The
     /// take's clips are laid on the track as they are, cut to the range: they
     /// play the same files, so take and copy stay the same when the tempo
-    /// changes and stretches them. Where the range is silent or fades, a
-    /// silent clip below keeps older clips of the track from being heard. In
-    /// a group folder each take with the same number is copied to its own
-    /// track; one without sound there gives a silent clip. If one cannot be
-    /// copied, none is.
+    /// changes and stretches them. Only clips are copied, never silence: where
+    /// the range has none, the track's older clips are still heard. In a group
+    /// folder each take with the same number is copied to its own track. If
+    /// one cannot be copied, none is.
     /// Returns the new clips on the track of `take`, bottom to top.
     @discardableResult
     func copyToTrack(from take: AudioTrack, start: Double, end: Double) throws -> [AudioClip] {
@@ -173,37 +172,6 @@ extension ProjectState {
             copies.append((lane, parent, try Self.heardPieces(of: lane, from: start, to: end)))
         }
         guard !copies.isEmpty else { return [] }
-
-        // The same on every track of a group, so that the clips go together.
-        let needsSilence = copies.contains { copy in
-            copy.pieces.isEmpty
-                || Self.hasSound(in: copy.parent, from: start, to: end) && !Self.fill(copy.pieces, from: start, to: end)
-        }
-        if needsSilence {
-            let directory = audioEngine.recordingsDirectory
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            let file = RecordingFileName.nextURL(in: directory, stem: "Silence")
-            do {
-                try Self.writeSilence(seconds: end - start, rate: audioEngine.hardwareSampleRate, to: file)
-            } catch {
-                try? FileManager.default.removeItem(at: file)
-                throw error
-            }
-            for index in copies.indices {
-                // Above silence a fade would now count as a crossfade.
-                let spans = ClipLayering.spans(for: copies[index].pieces)
-                for piece in copies[index].pieces {
-                    let curves = (ClipLayering.resolvedCurve(spans, clip: piece.id, atStart: true),
-                                  ClipLayering.resolvedCurve(spans, clip: piece.id, atStart: false))
-                    if piece.fadeInDuration > 0 { piece.fadeInCurve = curves.0 }
-                    if piece.fadeOutDuration > 0 { piece.fadeOutCurve = curves.1 }
-                }
-                let silence = AudioClip(startTime: start, fileURL: file)
-                silence.loadMetadata()
-                silence.setTrim(startTime: start, sourceStartTime: 0, duration: end - start)
-                copies[index].pieces.insert(silence, at: 0)
-            }
-        }
 
         beginClipEdit()
         for copy in copies {
@@ -231,39 +199,6 @@ extension ProjectState {
                 throw CocoaError(.fileReadNoSuchFile, userInfo: [NSFilePathErrorKey: clip.fileURL.path])
             }
             return clip.piece(from: start, to: end)
-        }
-    }
-
-    /// Whether the clips are at full level all through the range, so nothing
-    /// below them is heard.
-    private static func fill(_ clips: [AudioClip], from start: Double, to end: Double) -> Bool {
-        let tolerance = 0.0001
-        var reached = start
-        for clip in clips.sorted(by: { $0.startTime + $0.fadeInDuration < $1.startTime + $1.fadeInDuration }) {
-            guard clip.startTime + clip.fadeInDuration <= reached + tolerance else { return false }
-            reached = max(reached, clip.startTime + clip.duration - clip.fadeOutDuration)
-        }
-        return reached >= end - tolerance
-    }
-
-    private static func writeSilence(seconds: Double, rate: Double, to url: URL) throws {
-        let file = try AVAudioFile(forWriting: url, settings: [
-            AVFormatIDKey: kAudioFormatLinearPCM,
-            AVSampleRateKey: rate,
-            AVNumberOfChannelsKey: 1,
-            AVLinearPCMBitDepthKey: 16,
-            AVLinearPCMIsFloatKey: false,
-            AVLinearPCMIsBigEndianKey: false,
-        ])
-        guard let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 65_536),
-              let samples = buffer.floatChannelData else { throw CocoaError(.fileWriteUnknown) }
-        samples[0].update(repeating: 0, count: Int(buffer.frameCapacity))
-        // One frame more, so rounding never leaves the file too short.
-        var left = Int64(saturating: (seconds * rate).rounded(.up)) + 1
-        while left > 0 {
-            buffer.frameLength = AVAudioFrameCount(min(left, Int64(buffer.frameCapacity)))
-            try file.write(from: buffer)
-            left -= Int64(buffer.frameLength)
         }
     }
 

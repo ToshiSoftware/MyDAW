@@ -321,7 +321,7 @@ Piano roll state and edits (@MainActor, `ObservableObject`). The target is `trac
 
 ### `ProjectState+Takes.swift`, `TakeHeaderView.swift` (new in V5.2)
 
-- `ProjectState+Takes`: `takes(of:)`, `parentTrack(ofTake:)`, `turnOnTakeMode(for:)` (clears the undo history), `addTake`, `deleteTake` (not while playing or recording), `toggleRecordArm(forTake:)`, `toggleSolo(forTake:)`, `soloRecordedTake` (S on after recording), `copyToTrack(from:start:end:)` (V6.0: places the clips of `heardPieces`, with a silent clip below when needed), `makeClip(from:…)` (decides between sharing the file and writing a WAV), `takeNumbers(in:)` (finds the takes in files saved by 5.1 or earlier).
+- `ProjectState+Takes`: `takes(of:)`, `parentTrack(ofTake:)`, `turnOnTakeMode(for:)` (clears the undo history), `addTake`, `deleteTake` (not while playing or recording), `toggleRecordArm(forTake:)`, `toggleSolo(forTake:)`, `soloRecordedTake` (S on after recording), `copyToTrack(from:start:end:)` (V6.0: places the clips of `heardPieces`; silence is not copied), `makeClip(from:…)` (decides between sharing the file and writing a WAV), `takeNumbers(in:)` (finds the takes in files saved by 5.1 or earlier).
 - `TakeHeaderView`: number, R, S, ↑, ✕. `TakeModeControls`: ▼ / ▶, TAKE and ＋ in the track header.
 - `AudioTrack`: `armedTake`, `soloedTake`, `playedClips`, `recordingTarget`, `followParent` (colour and channel mode). `AudioClip.sourceTakeNumber`: the take a clip on a track came from (saved; nil for clips in takes).
 - `ProjectDocument` v8: `TrackDocument.areTakesShown`, `armedTakeNumber`, `ClipDocument.sourceTakeNumber`.

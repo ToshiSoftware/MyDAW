@@ -321,7 +321,7 @@ SMF（Format 0/1、拍単位の分解能）を読み、960 PPQ に直す。`trac
 
 ### `ProjectState+Takes.swift`、`TakeHeaderView.swift`（V5.2 新規）
 
-- `ProjectState+Takes`: `takes(of:)`、`parentTrack(ofTake:)`、`turnOnTakeMode(for:)`（UNDO の履歴を消す）、`addTake`、`deleteTake`（再生中・録音中は不可）、`toggleRecordArm(forTake:)`、`toggleSolo(forTake:)`、`soloRecordedTake`（録音後に S を ON）、`copyToTrack(from:start:end:)`（V6.0: `heardPieces` のクリップを並べ、必要なら下に無音のクリップを置く）、`makeClip(from:…)`（共有するか、WAV を作るかを決める）、`takeNumbers(in:)`（5.1 以前が保存したファイルのテイクを見分ける）。
+- `ProjectState+Takes`: `takes(of:)`、`parentTrack(ofTake:)`、`turnOnTakeMode(for:)`（UNDO の履歴を消す）、`addTake`、`deleteTake`（再生中・録音中は不可）、`toggleRecordArm(forTake:)`、`toggleSolo(forTake:)`、`soloRecordedTake`（録音後に S を ON）、`copyToTrack(from:start:end:)`（V6.0: `heardPieces` のクリップを並べる。無音はコピーしない）、`makeClip(from:…)`（共有するか、WAV を作るかを決める）、`takeNumbers(in:)`（5.1 以前が保存したファイルのテイクを見分ける）。
 - `TakeHeaderView`: 番号、R、S、↑、✕。`TakeModeControls`: トラックヘッダの ▼／▶、TAKE、＋。
 - `AudioTrack`: `armedTake`、`soloedTake`、`playedClips`、`recordingTarget`、`followParent`（色とチャンネルモード）。`AudioClip.sourceTakeNumber`: トラックのクリップがどのテイクから来たか（保存する。テイクの中のクリップでは nil）。
 - `ProjectDocument` v8: `TrackDocument.areTakesShown`、`armedTakeNumber`、`ClipDocument.sourceTakeNumber`。

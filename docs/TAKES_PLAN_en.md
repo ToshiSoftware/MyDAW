@@ -25,7 +25,7 @@ Written: 2026-12-27. Target version: V5.2. Modelled on Pro Tools playlists, but 
 
 - The upper half of a take edits clips as before; the lower half selects a range, shown inverted, within one take.
 - Copy to Track in the right-click menu, or the take's [↑], copies the range to the track.
-- The copy goes on top of any clips already there (10 ms fades at the joins). Silence in the range is copied too.
+- The copy goes on top of any clips already there (10 ms fades at the joins). Only clips are copied, not silence (changed 2026-12-30).
 - A range filled by one unedited clip becomes a new clip on the same file. With edits (gain, fades, overlaps, mutes) or gaps, a 32-bit float WAV is rendered with the same calculation as playback.
 - The new clip is independent of the take.
 
@@ -68,3 +68,4 @@ The Windows version is ported once the Mac version has settled.
 - 2026-12-27: the additions to stage 4 confirmed by the user. Stage 5 implemented: `take.*` commands, takes in `clip.*` / `range.*`, manual (chapter 7), release notes (5.2, not released), analysis docs. The commands were run on a copy of a recorded project.
 - 2026-12-27: stage 5 confirmed by the user; figures added to the manual; version raised to 5.2. The Windows port remains.
 - 2026-12-30: Copy to Track lays the take's clips on the track as they are instead of writing a new file (approved by the user, to be taken back if impractical). A written file was stretched separately from the take when the tempo changed, so its waveform differed. A silent clip (`Silence_…`) goes below only where the range has gaps or fades and older clips lie under it.
+- 2026-12-30: no silent clip is added any more; only clips are copied (decided by the user, same as Windows). Where the range has no clip, the track's older clips are heard.
