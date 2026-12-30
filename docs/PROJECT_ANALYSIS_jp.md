@@ -1,6 +1,6 @@
-# MyDAW プロジェクト解析（v5.6）
+# MyDAW プロジェクト解析（v6.0）
 
-> 対象バージョン: **5.6**（2026-12-30 時点。MIDI の計画と経緯は [MIDI_PLAN_jp.md](MIDI_PLAN_jp.md)、外部操作は [AI_CONTROL_PLAN_jp.md](AI_CONTROL_PLAN_jp.md)、チャットは [AI_CHAT_PLAN_jp.md](AI_CHAT_PLAN_jp.md)）
+> 対象バージョン: **6.0**（2026-12-30 時点。MIDI の計画と経緯は [MIDI_PLAN_jp.md](MIDI_PLAN_jp.md)、外部操作は [AI_CONTROL_PLAN_jp.md](AI_CONTROL_PLAN_jp.md)、チャットは [AI_CHAT_PLAN_jp.md](AI_CHAT_PLAN_jp.md)）
 > 英語版: [PROJECT_ANALYSIS_en.md](PROJECT_ANALYSIS_en.md)
 > 型・関数単位の詳細: [SOURCE_SPECIFICATION_jp.md](SOURCE_SPECIFICATION_jp.md)
 
@@ -74,6 +74,10 @@ MyDAW/
 │   │   ├── StereoPeak.swift        L/R ピーク値
 │   │   ├── WaveformCache.swift     波形ピークキャッシュ
 │   │   ├── MIDIClip.swift          MIDI のティック（960 PPQ）、拍子（MusicalMeter）、ノート・チャンネルイベント、MIDI クリップと保存形式、重なり除去の計算（V4.0）
+│   │   ├── TempoMap.swift          曲のテンポと拍子。ティック・秒・小節の換算はここだけ（V6.0）
+│   │   ├── ClipTempo.swift         クリップを録ったときのテンポと、伸縮の曲線（V6.0）
+│   │   ├── ProjectState+TempoMap.swift  テンポと拍子の変更、小節に付いた移動（V6.0）
+│   │   ├── ProjectState+FollowTempo.swift  クリップの伸縮した音（V6.0）
 │   │   ├── StandardMIDIFile.swift  SMF 0/1 の読み込み（V4.0）
 │   │   ├── ProjectState+MIDIClips.swift  アレンジャーでの MIDI クリップの選択・移動・トリム・分割・結合・クリップボード（V4.0）
 │   │   ├── DrumRollLayout.swift      ドラム音源のピアノロールの行（ドラムごとの奏法、たたみ、その他の行）（V4.0）
@@ -82,6 +86,7 @@ MyDAW/
 │   │   ├── AudioEngineManager.swift  AVAudioEngine グラフ、再生、録音、メーター
 │   │   ├── AudioDiskWriter.swift     WAV 非同期書き込み
 │   │   ├── ExportEncoder.swift       書き出しの変換（サンプルレート、16-bit ディザ、WAV、LAME による MP3）
+│   │   ├── ClipStretching.swift      伸縮した音をバックグラウンドで作る。進み具合の画面（V6.0）
 │   │   ├── OfflineRendering.swift    オフライン書き出し（描画スレッド、仮想のホスト時刻）
 │   │   ├── ClipAudioProcessing.swift オフライン処理（ピーク測定、無音区間の検出、逆再生、取り込み時の変換）
 │   │   ├── AudioDeviceManager.swift  Core Audio HAL（デバイス・チャンネル・バッファ）
@@ -109,6 +114,7 @@ MyDAW/
 │       ├── AudioLoadIndicator.swift  ステータスバーの CPU 表示と音飛びマーク
 │       ├── TransportBarView.swift    トランスポート、表示倍率、オーディオ設定
 │       ├── ArrangerView.swift        タイムライン、ルーラー、パンチ範囲
+│       ├── TempoTrackView.swift      ルーラーの下のテンポトラック（V6.0）
 │       ├── TrackHeaderView.swift     トラックヘッダー、色パレット、M／S ボタンの表示
 │       ├── FolderHeaderView.swift    フォルダのヘッダー（開閉、色、名前、G、M／S、削除）、グループの印（GroupMark）
 │       ├── WaveformLaneView.swift    波形レーン、クリップ操作、重なり表示
@@ -477,7 +483,7 @@ VST3 は「アプリ内 AUv3」として AVAudioEngine のグラフへ組み込�
 
 - **データ**: テイクは `TrackKind.take` の `AudioTrack`。`parentTrackID` が親トラック、`outputBus` がテイク番号。`rows`／`tracks` に入るので、UNDO・保存・未使用ファイルの整理・録音の最適化がそのまま効く。エンジンには渡さない（`AudioEngineManager.channels(_:)` で除く）。
 - **録音と再生**: 親が `armedTake` と `soloedTake` を持つ。録音は親のチャンネルで行い、クリップだけを `recordingTarget` に入れる。再生は `TrackPlaybackPlan` を `playedClips`（S のテイク、なければ親自身のクリップ）から作る。
-- **トラックへコピー**: 無編集の 1 クリップで埋まる範囲は同じファイルを参照する。それ以外は、再生と共通の `TrackPlaybackPlan.mix` で 32 bit float の WAV を作る。プロジェクトと同じレートのファイルでは、テイクの再生とサンプル単位で一致する。
+- **トラックへコピー**（V6.0 で変更）: 範囲内のテイクのクリップを、同じファイルのまま並べる。テンポを変えても、コピーはテイクと同じ音のまま。クリップのすき間から下の音が聞こえてしまうときだけ、いちばん下に無音のクリップ（`Silence_NNN.wav`）を置く。V5.6 までは、範囲を 1 つの新しい WAV にまとめていた。
 - **範囲選択**: レーンの下半分に `TakeRangeArea` を重ね、既存の `TimeSelection` を使う。反転は差の合成で描く。
 - **旧バージョン**: 5.1 以前はテイクをミュートされたオーディオトラックとして読み書きするが、`parentTrackID` と `outputBus` は残すので、新しいバージョンで開くとテイクに戻る。
 - **外部操作**: `take.*`。トラック番号にテイクは数えない。
@@ -503,6 +509,16 @@ VST3 は「アプリ内 AUv3」として AVAudioEngine のグラフへ組み込�
 - **異常終了の検知**: 動作中だけ置く記録が、プロセスのないまま残っていれば異常終了。プロセス ID は使い回されるので、開始時刻も比べる。終了が決まったら、プラグインの解放より先に消す。
 - **復元**: `loadProject(from:projectFolderURL:autosaveURL:)` が、内容は自動保存から読み、プロジェクトの URL は元のものを使う。レートが違うときの再起動には `--recover` で渡す。対象は、その回に作った自動保存と、その回に開いた自動保存だけ。
 - **デバイス設定**: 変更の直前に元の値と変えた値を UID で記録する。次の起動で引き継ぎ、終了時に戻す。今の値が MyDAW の変えた値でなければ、利用者の選択とみなして変えない。
+
+### 4.23 テンポ・拍子の途中変更（V6.0）
+
+計画と経緯は `docs/TEMPO_MAP_PLAN_jp.md`。
+
+- **換算**: ティック・秒・小節の換算は `TempoMap`（不変の値）だけで行う。長さは場所によって変わるので、始まりと終わりを別々に換算する。テンポが 1 つの曲では、結果は以前と同じ。
+- **変更**: `ProjectState.changeTempoMap(to:)` が、クリップ、オートメーション、表示を小節に付いて動かし、必要な伸縮した音を作る。取り消しは 1 回。停止中だけ行える。
+- **伸縮**: 録ったときのテンポが今と違うクリップは、`Recordings/Stretched` の伸縮した音（Signalsmith Stretch、32 bit float）を再生する。録音したファイルは変えない。一緒に録ったトラックは、位相を保つためにまとめて伸縮する。ファイル名は録音と曲線から決まるので、なければプロジェクトを開くときに作り直し、使っていないものはそのとき消す。クリップごとに外せる。
+- **ディスクの使用量**: テンポを変えるたびに全長の音を書く。前のものは、元に戻すときに使うので、次にプロジェクトを開くまで残る。
+- **プロジェクトの形式**: 途中の変更か、伸縮の情報を持つクリップがあるときだけ version 9、それ以外は 8。V5.6 以前では変更が無視され、保存すると失われる。
 
 ## 5. 設計判断と得られた知見
 

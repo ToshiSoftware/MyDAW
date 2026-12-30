@@ -6,7 +6,7 @@ Download: [Releases](https://github.com/ToshiSoftware/MyDAW/releases) (`MyDAW.zi
 
 Release dates before 4.0 are estimated from the development records.
 
-## Changes in the next version (not released yet)
+## Changes in 6.0 (not released yet)
 
 - The **tempo and time signature can change during the song**. Choose Show Tempo Track in the + menu to see them under the ruler. Gradual changes (rit., accel.) are possible.
 - When the tempo changes, recorded audio clips are **stretched to follow it** at the same pitch. This can be turned off for each clip in its right-click menu. The recorded files are not changed.

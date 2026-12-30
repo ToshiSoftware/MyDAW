@@ -1,6 +1,6 @@
-# MyDAW Project Analysis (v5.6)
+# MyDAW Project Analysis (v6.0)
 
-> Version covered: **5.6** (as of 2026-12-30; the MIDI plan and history in [MIDI_PLAN_en.md](MIDI_PLAN_en.md); external control in [AI_CONTROL_PLAN_en.md](AI_CONTROL_PLAN_en.md), the chat in [AI_CHAT_PLAN_en.md](AI_CHAT_PLAN_en.md))
+> Version covered: **6.0** (as of 2026-12-30; the MIDI plan and history in [MIDI_PLAN_en.md](MIDI_PLAN_en.md); external control in [AI_CONTROL_PLAN_en.md](AI_CONTROL_PLAN_en.md), the chat in [AI_CHAT_PLAN_en.md](AI_CHAT_PLAN_en.md))
 > Japanese edition: [PROJECT_ANALYSIS_jp.md](PROJECT_ANALYSIS_jp.md)
 > Type- and function-level details: [SOURCE_SPECIFICATION_en.md](SOURCE_SPECIFICATION_en.md)
 
@@ -73,8 +73,12 @@ MyDAW/
 │   │   ├── ExportSettings.swift    Master export format (WAV/MP3, rate, bit depth, MP3 mode)
 │   │   ├── StereoPeak.swift        L/R peak value
 │   │   ├── WaveformCache.swift     Waveform peak cache
-│   │   ├── MIDIClip.swift          MIDI ticks (960 PPQ), meter (MusicalMeter), notes and channel events, MIDI clips and their saved form, overlap removal (V4.0)
+│   │   ├── MIDIClip.swift          MIDI ticks (960 PPQ), time signature type (MusicalMeter), notes and channel events, MIDI clips and their saved form, overlap removal (V4.0)
 │   │   ├── StandardMIDIFile.swift  SMF 0/1 reader (V4.0)
+│   │   ├── TempoMap.swift          Tempos and time signatures of the song; the only tick / second / bar converter (V6.0)
+│   │   ├── ClipTempo.swift         Tempo a clip was recorded at, and its stretch curve (V6.0)
+│   │   ├── ProjectState+TempoMap.swift  Changing tempos and time signatures; moving clips with the bars (V6.0)
+│   │   ├── ProjectState+FollowTempo.swift  Stretched copies of clips (V6.0)
 │   │   ├── ProjectState+MIDIClips.swift  MIDI clip selection, moves, trim, split, merge, clipboard in the arranger (V4.0)
 │   │   ├── DrumRollLayout.swift      Piano roll rows of a drum instrument (ways of striking by drum, folding, Other rows) (V4.0)
 │   │   └── PianoRollController.swift Piano roll state, note edits, quantize and adjustments (V4.0)
@@ -82,6 +86,7 @@ MyDAW/
 │   │   ├── AudioEngineManager.swift  AVAudioEngine graph, playback, recording, meters
 │   │   ├── AudioDiskWriter.swift     Asynchronous WAV writer
 │   │   ├── ExportEncoder.swift       Export conversion (sample rate, 16-bit dither, WAV, MP3 via LAME)
+│   │   ├── ClipStretching.swift      Makes stretched copies in the background, with a progress window (V6.0)
 │   │   ├── OfflineRendering.swift    Offline export (render thread, virtual host time)
 │   │   ├── ClipAudioProcessing.swift Offline processing (peak measurement, silence detection, reverse, import conversion)
 │   │   ├── AudioDeviceManager.swift  Core Audio HAL (devices, channels, buffer size)
@@ -109,6 +114,7 @@ MyDAW/
 │       ├── AudioLoadIndicator.swift  Status bar CPU meter and dropout mark
 │       ├── TransportBarView.swift    Transport, view scaling, audio settings
 │       ├── ArrangerView.swift        Timeline, ruler, punch range
+│       ├── TempoTrackView.swift      Tempo track under the ruler (V6.0)
 │       ├── TrackHeaderView.swift     Track header, colour palette, M/S button faces
 │       ├── FolderHeaderView.swift    Folder header (open/close, colour, name, G, M/S, delete); the group mark (GroupMark)
 │       ├── WaveformLaneView.swift    Waveform lane, clip gestures, overlap shading
@@ -477,7 +483,7 @@ Plan and history: `docs/TAKES_PLAN_en.md`.
 
 - **Data**: a take is an `AudioTrack` of `TrackKind.take`; `parentTrackID` is its track and `outputBus` its number. It is in `rows` / `tracks`, so undo, saving, the clean-up of unused files and optimizing cover it. The engine never gets it (`AudioEngineManager.channels(_:)` leaves it out).
 - **Recording and playback**: the track holds `armedTake` and `soloedTake`. Recording runs on the track's channel and only the clip goes to `recordingTarget`. The `TrackPlaybackPlan` is made from `playedClips` (the soloed take's, or else the track's own).
-- **Copy to Track**: a range filled by one unedited clip uses the same file. Anything else is written to a 32-bit float WAV by `TrackPlaybackPlan.mix`, which playback uses too. For files at the project's rate the copy matches the take's playback sample for sample.
+- **Copy to Track** (changed in V6.0): the take's clips in the range are placed as they are, using the same files, so a copy stays the same as the take when the tempo changes. Only where something under the range would be heard through a gap is a silent clip (`Silence_NNN.wav`) put at the bottom. Until V5.6 the range was mixed into one new WAV.
 - **Range selection**: `TakeRangeArea` lies over the lower half of the lane and uses the existing `TimeSelection`. The inversion is drawn with difference blending.
 - **Older versions**: 5.1 and earlier read and save a take as a muted audio track but keep `parentTrackID` and `outputBus`, so newer versions turn it into a take again.
 - **External control**: `take.*`. Takes are not counted in track numbers.
@@ -504,6 +510,16 @@ Plan and history: `docs/AUTOSAVE_PLAN_en.md`.
 - **Detecting an abnormal end**: a record kept only while MyDAW runs is left without its process. Process IDs are reused, so the start time is compared too. Once the quit is decided the record is deleted, before plug-ins are released.
 - **Recovery**: `loadProject(from:projectFolderURL:autosaveURL:)` reads the content from the autosave and keeps the original project's URL. A relaunch for another sample rate passes it on with `--recover`. Only autosaves made in that session, or the one it was opened with, are offered.
 - **Device settings**: just before a change, the original and the new value are recorded by UID. The next launch takes them over and puts them back at quit. A value that is no longer what MyDAW set counts as the user's choice and stays.
+
+### 4.23 Tempo and time signature changes (V6.0)
+
+Plan and history: `docs/TEMPO_MAP_PLAN_en.md`.
+
+- **Conversion**: `TempoMap` (immutable) is the only place that turns ticks into seconds and bars, and back. A length converts differently depending on where it is, so its start and end are converted separately. A song with one tempo gives the same results as before.
+- **Changing it**: `ProjectState.changeTempoMap(to:)` moves clips, automation and the view with the bars in one undo step, and makes the stretched copies it needs. Only while stopped.
+- **Stretching**: a clip whose recording tempo differs from the song's plays a stretched copy (Signalsmith Stretch, 32-bit float) in `Recordings/Stretched`; the recording is never changed. Tracks recorded together are stretched together to keep their phase. The file name comes from the recording and the curve, so missing copies are made again when the project is opened, and unused ones are deleted then. Clips can be taken out one by one.
+- **Disk use**: every tempo change writes full-length copies, and the old ones stay until the project is opened again, because undo may need them.
+- **Project file**: version 9 only when there are changes or clips with stretching data, else 8. V5.6 and earlier ignore the changes and lose them when saving.
 
 ## 5. Design decisions and lessons learned
 

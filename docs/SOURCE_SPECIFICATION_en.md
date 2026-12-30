@@ -1,6 +1,6 @@
-# MyDAW Source Code Specification (v5.6)
+# MyDAW Source Code Specification (v6.0)
 
-> Version covered: **5.6** (as of 2026-12-30) / Japanese edition: [SOURCE_SPECIFICATION_jp.md](SOURCE_SPECIFICATION_jp.md)
+> Version covered: **6.0** (as of 2026-12-30) / Japanese edition: [SOURCE_SPECIFICATION_jp.md](SOURCE_SPECIFICATION_jp.md)
 > System structure, signal paths and design decisions: [PROJECT_ANALYSIS_en.md](PROJECT_ANALYSIS_en.md)
 
 For every file under `Sources/` and `VST3Host/` (except the built-in effects in `Sources/BuiltIn`, which are copied from MyPlugIn and only summarised in section 3), this document describes responsibilities, types, the contracts of the main properties and methods, threading assumptions and side effects. Private methods are listed only where they are needed to follow the processing flow.
@@ -133,7 +133,7 @@ L/R peak values. `init(buffer:)` computes each channel's maximum absolute sample
 ### `ProjectDocument.swift` (`.mydaw` JSON)
 | Type | Main contents |
 | --- | --- |
-| `ProjectDocument` | `version` (currently 5), zoom, scroll, playhead, BPM, metronome, master volume, display scales, tracks, folders (`folders`, v2.1), FX, master plug-ins, plug-in states, punch range, song range, master export settings (file name, format, folder), sample rate, and in autosaves only `autosaveOf` (V5.5) |
+| `ProjectDocument` | `version` (8; 9 with tempo or time signature changes, or clips with stretching data), zoom, scroll, playhead, BPM and meter at the start of the song, `tempoMap` (its changes; absent when there are none, V6.0), metronome, master volume, display scales, tracks, folders (`folders`, v2.1), FX, master plug-ins, plug-in states, punch range, song range, master export settings (file name, format, folder), sample rate, and in autosaves only `autosaveOf` (V5.5) |
 | `TrackDocument` | Name, channels, input, R/M/S, **I (`isInputMonitoring`)**, volume, pan, height, colour, folder (`folderID`, v2.1), clips, plug-ins, sends |
 | `TrackFolderDocument` | A folder's ID, name, colour, open state (`isOpen`), M / S and `position`, its index among all rows of tracks and folders. `makeFolder()` turns it back into a `TrackFolder`; loading inserts folders into the track list in increasing position |
 | `ClipDocument` | ID, start, source offset, duration, original duration, gain, mute, fades, fade curves (`fadeInCurve` / `fadeOutCurve`, `.auto` if unreadable), file path (relative to the project) |
@@ -261,7 +261,7 @@ An extension of `ProjectState` for the order of tracks and folders.
 
 ### `MIDIClip.swift` (new in V4.0)
 - **`MIDITiming`**: `ticksPerBeat = 960`, `seconds(ticks:bpm:)` / `ticks(seconds:bpm:)` (tempo limited to 20–400).
-- **`MusicalMeter`**: time signature (`beatsPerBar`, `beatUnit`); `common` = 4/4; `ticksPerBeat`, `ticksPerBar`, `position(ofTick:)` (bar, beat, tick in beat, zero-based), `secondsPerBeat(bpm:)`, `secondsPerBar(bpm:)`, `isSelectable`. One per project: `AudioEngineManager.meter`, saved as `meter` in the project (absent or not selectable: 4/4). The ruler, position displays, playhead bounce, snap, metronome (clicks every meter beat, so eighths in x/8), rollback bars, MIDI recording, clip bar rounding, piano roll and `HostMusicalContext` go through it. BPM stays in quarter notes, and `swingStepTicks` stays a fixed note length. `MIDITiming.maximumTicks` bounds what is read from files, so adding positions and lengths cannot overflow.
+- **`MusicalMeter`**: time signature (`beatsPerBar`, `beatUnit`); `common` = 4/4; `ticksPerBeat`, `ticksPerBar`, `position(ofTick:)` (bar, beat, tick in beat, zero-based), `secondsPerBeat(bpm:)`, `secondsPerBar(bpm:)`, `isSelectable`. The song's time signatures are in `TempoMap` (V6.0); the first is saved as `meter` in the project (absent or not selectable: 4/4). The ruler, position displays, playhead bounce, snap, metronome (clicks every meter beat, so eighths in x/8), rollback bars, MIDI recording, clip bar rounding, piano roll and `HostMusicalContext` go through it. BPM stays in quarter notes, and `swingStepTicks` stays a fixed note length. `MIDITiming.maximumTicks` bounds what is read from files, so adding positions and lengths cannot overflow.
 - **`MIDINote`**: `startTick` (from the clip's content origin), `lengthTicks` (≥ 1), `pitch`, `velocity` (1–127), `channel` (0–15), `isMuted`. Encoded as `[start, length, pitch, velocity, channel, muted]` (the last two optional). `overlapFixes(_:)`: new lengths for notes overlapping the next of the same pitch and channel, and the shorter notes of one pitch starting together (to delete).
 - **`MIDIChannelEvent`**: a non-note channel message as raw bytes (`tick`, `status`, `data1`, `data2`), encoded as `[tick, status, data1, data2]`.
 - **`MIDIClip: ObservableObject`** (@MainActor): `startTick` (left edge on the timeline), `lengthTicks`, `contentOffsetTicks` (content tick at the left edge; changed by a left trim, may be negative), `isMuted`, `notes`, `events`. `timelineTick(ofContentTick:)`, `audibleNotes` (notes starting in the visible part), `duplicate(at:)`.
@@ -273,7 +273,7 @@ The MIDI monitor. `MIDIMonitorFeed` takes universal MIDI packets (system, channe
 ### `StandardMIDIFile.swift` (new in V4.0)
 Reads an SMF (format 0/1, beat-based division) at 960 PPQ: `tracks` (only those with notes or events; a format 0 file using several channels is split per channel), `tempo` (first tempo, BPM), `meter` (first time signature). Handles running status, note-on with velocity 0 (as note-off) and unreleased notes (closed at the track end). SMPTE-timed files throw `ReadError.unsupportedTiming`.
 
-Writing (V5.6): clips are added to an `OutputTrack` with `add(_:origin:)` (muted notes left out, notes cut at the clip's end; at one tick note-offs, then controllers, then note-ons), and `data(_:format:bpm:meter:)` makes a one-track file with the tempo and meter. `ProjectState.exportMIDIFiles()` (File menu) writes format 1 for each instrument track to `midi/[number]_[folder name or NoFolder]_[track name].mid` (`midiFileName(number:folder:track:)`; characters not allowed in file names become `-`); `midiclip.export_smf` writes format 0. Numbers follow `ControlReferences.arrangerTracks`.
+Writing (V5.6): clips are added to an `OutputTrack` with `add(_:origin:)` (muted notes left out, notes cut at the clip's end; at one tick note-offs, then controllers, then note-ons), and `data` makes a file with all tempos and meters (V6.0; a gradual tempo becomes steps of a 1/16 note). `ProjectState.exportMIDIFiles()` (File menu) writes format 1 for each instrument track to `midi/[number]_[folder name or NoFolder]_[track name].mid` (`midiFileName(number:folder:track:)`; characters not allowed in file names become `-`); `midiclip.export_smf` writes format 0. Numbers follow `ControlReferences.arrangerTracks`.
 
 ### `ProjectState+MIDIClips.swift` (new in V4.0)
 MIDI clip operations in the arranger: `selectMIDIClip(trackId:clipId:toggle:)`; `createMIDIClip(trackId:atTime:)` (a double-click on an empty part of an instrument lane: an empty one-bar clip from that bar, selected and opened in the piano roll; nothing while recording); `openOrCreateMIDIClip(trackId:atTick:)` (a double-click outside the clip in the piano roll: opens the clip there, or `createMIDIClip` when there is none); dragging (`beginMIDIClipDrag(copy:)`, `updateMIDIClipDrag(deltaTicks:)`, `endMIDIClipDrag(trackDelta:)`; vertical moves only between instrument tracks; while `midiDragVerticalOffset` is set the arranger draws the clips above every lane); trims (`trimMIDIClipStart/End`, at least a sixteenth); commands on the right-click target (the selection when the clip is in it): `toggleMuteMIDIClips`, `duplicateMIDIClips` (to the playhead), `splitMIDIClips`, `deleteMIDIClips`, `mergeSelectedMIDIClips()` (one clip per track, holding what they play; a muted clip's notes become muted notes); clipboard (`copySelectedMIDIClips`, `pasteMIDIClipboard`). All go through `beginClipEdit` / `endClipEdit` for undo.
@@ -298,18 +298,30 @@ Piano roll state and edits (@MainActor, `ObservableObject`). The target is `trac
 - **Adjustments** (selection only, one undo step): `applyLegato()` (to the next selected note's start; starts under a 32nd apart are a chord), `applyFixedLength()`, `removeOverlaps()`, `applyFixedVelocity()`, `applyVelocityScale()`, `applyVelocityOffset()`, `applySwing()` (random velocity and start within the ranges; start in 1/128 bar; notes stay within the clip; overlaps removed afterwards).
 - **Audition**: `audition(pitch:velocity:)` (0.3 s, only with `auditionsNotes`), `startAudition` / `stopAudition` (the keyboard, always sounds), through the engine's `sendLiveMIDI`.
 
+### `TempoMap.swift`, `ClipTempo.swift` (new in V6.0)
+
+- `TempoMap` (immutable, Sendable): `TempoPoint`s (tick, BPM, gradual or not) and `MeterChange`s (bar number, meter). The only converter between ticks, seconds and bars. It neither locks nor allocates when read, so the render thread can use it.
+- `ClipTempo`: the tempo a clip was recorded at. `ClipWarp`: the curve from the recording's time to the heard time; its `fileName` names the stretched copy (the same on Windows).
+
+### `ProjectState+TempoMap.swift`, `ProjectState+FollowTempo.swift` (new in V6.0)
+
+- `changeTempoMap(to:)`: the one way to change tempos and meters; keeps clips, automation and the view on their beats. `setTempo(_:atTick:isGradual:)`, `deleteTempo`, `setMeter(_:atBar:)`, `deleteMeter` and the `AtPlayhead` versions go through it.
+- `setFollowTempo`, `noteRecordedTempos()`, `refreshStretchedClips()` (makes the copies the clips need), `restoreMissingStretchedFiles`, `deleteUnusedStretchedFiles` (when a project is opened).
+- `Sources/Audio/ClipStretching.swift`: `ClipStretcher` makes the copies on background threads with a progress window that can cancel. `VST3Host/TimeStretch.cpp` wraps Signalsmith Stretch (`VST3Host/signalsmith`, MIT).
+- `Sources/Views/TempoTrackView.swift`: the tempo track under the ruler.
+
 ## 3. Audio, devices and plug-ins (`Sources/Audio`)
 
 ### `ChordTrack.swift`, `ProjectState+ChordTrack.swift`, `ChordTrackView.swift` (new in V5.0)
 
 - `ChordEvent` (`id`, `startBeat`, `lengthBeats`, `name`): position and length in quarter-note beats, so chords stay on their bars when the tempo changes. `ChordTrackDocument` is saved as `ProjectDocument.chordTrack` (nil when there is none) and sorted, with overlaps removed, when read.
 - `ChordTrack` (`ObservableObject`): `chords`, `selectedIDs`, `editingID`. Fixed height `laneHeight` = 26. `ProjectState.chordTrack` holds at most one per project.
-- `ProjectState+ChordTrack`: add/remove (an NSAlert asks when chords exist), `addChord` (one bar, cut at the next chord), `placeChord` (shortens or removes overlapped chords), rename, delete. Snapping uses the meter's beat (4 / denominator). Edits go into undo via `beginClipEdit` / `endClipEdit` (`ClipEditSnapshot.chords`).
+- `ProjectState+ChordTrack`: show/hide (the chords stay, V6.0), `addChord` (one bar, cut at the next chord), `placeChord` (shortens or removes overlapped chords), rename, delete. Snapping uses the meter's beat (4 / denominator). Edits go into undo via `beginClipEdit` / `endClipEdit` (`ClipEditSnapshot.chords`).
 - `ChordTrackLane` (in `ArrangerView` under the ruler, outside the vertical scroll): a header and `ChordLaneCanvas` (NSView) with selection, move/resize (limited to the free gap), double-click to add or rename (NSTextField) and a context menu. Chords and selection are passed as value copies so `updateNSView` runs and AI edits show at once.
 
 ### `ProjectState+Takes.swift`, `TakeHeaderView.swift` (new in V5.2)
 
-- `ProjectState+Takes`: `takes(of:)`, `parentTrack(ofTake:)`, `turnOnTakeMode(for:)` (clears the undo history), `addTake`, `deleteTake` (not while playing or recording), `toggleRecordArm(forTake:)`, `toggleSolo(forTake:)`, `soloRecordedTake` (S on after recording), `copyToTrack(from:start:end:)`, `makeClip(from:…)` (decides between sharing the file and writing a WAV), `takeNumbers(in:)` (finds the takes in files saved by 5.1 or earlier).
+- `ProjectState+Takes`: `takes(of:)`, `parentTrack(ofTake:)`, `turnOnTakeMode(for:)` (clears the undo history), `addTake`, `deleteTake` (not while playing or recording), `toggleRecordArm(forTake:)`, `toggleSolo(forTake:)`, `soloRecordedTake` (S on after recording), `copyToTrack(from:start:end:)` (V6.0: places the clips of `heardPieces`, with a silent clip below when needed), `makeClip(from:…)` (decides between sharing the file and writing a WAV), `takeNumbers(in:)` (finds the takes in files saved by 5.1 or earlier).
 - `TakeHeaderView`: number, R, S, ↑, ✕. `TakeModeControls`: ▼ / ▶, TAKE and ＋ in the track header.
 - `AudioTrack`: `armedTake`, `soloedTake`, `playedClips`, `recordingTarget`, `followParent` (colour and channel mode). `AudioClip.sourceTakeNumber`: the take a clip on a track came from (saved; nil for clips in takes).
 - `ProjectDocument` v8: `TrackDocument.areTakesShown`, `armedTakeNumber`, `ClipDocument.sourceTakeNumber`.
@@ -727,7 +739,7 @@ One `enum` per domain with `register(in:)`; `ControlCommands.registerAll` regist
 | `MIDICommands.swift` | `midiclip.*` (create, move, trim, split, delete, duplicate, set_mute, import_smf), `midi.*` (notes: get, add, set, edit, delete, transpose, quantize, set_velocity, set_length, drum_map) |
 | `ChordCommands.swift` | `chordtrack.show` (show or hide; the chords stay), `chord.list` / `add` (several at once with a `chords` array; creates the track if missing) / `set` / `delete` |
 | `TakeCommands.swift` | `take.list` / `enable` / `add` / `delete` / `set_record_arm` / `set_solo` / `copy_to_track` (addressed by `track` and `take`, its number; `clip.*` and `range.*` accept `take` too) |
-| `SettingsCommands.swift` | `project.set_tempo` / `set_meter` / `set_song_range` / `set_punch_range`, `transport.set_metronome` / `set_record_options` |
+| `SettingsCommands.swift` | `project.get_tempo_map` / `set_tempo` / `delete_tempo` / `set_meter` / `delete_meter` / `set_song_range` / `set_punch_range`, `transport.set_metronome` / `set_record_options` |
 | `PluginCommands.swift` | `plugin.*` (list_available, list, insert, remove, move, set_enabled, open_ui, close_ui, list_params, get_param, set_param, list_presets, load_preset, get_state, set_state) |
 | `AutomationCommands.swift` | `automation.get` / `set_enabled` / `set_points` / `add_points` / `delete_points` |
 | `ExportCommands.swift` | `export.mix` (background job) / `status` / `cancel`, `transport.record`, `audio.get_devices` |

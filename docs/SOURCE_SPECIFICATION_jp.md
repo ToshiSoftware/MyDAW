@@ -1,6 +1,6 @@
-# MyDAW ソースコード仕様書（v5.6）
+# MyDAW ソースコード仕様書（v6.0）
 
-> 対象バージョン: **5.6**（2026-12-30 時点）／ 英語版: [SOURCE_SPECIFICATION_en.md](SOURCE_SPECIFICATION_en.md)
+> 対象バージョン: **6.0**（2026-12-30 時点）／ 英語版: [SOURCE_SPECIFICATION_en.md](SOURCE_SPECIFICATION_en.md)
 > システム全体の構成・信号経路・設計判断: [PROJECT_ANALYSIS_jp.md](PROJECT_ANALYSIS_jp.md)
 
 本書は `Sources/` と `VST3Host/` の各ファイル（MyPlugIn からコピーした `Sources/BuiltIn` の内蔵エフェクトは 3 章で概要のみ）について、責務、型、主要なプロパティとメソッドの契約、スレッド上の前提、副作用を記載します。private なメソッドは、処理の流れを理解するのに必要なものだけを掲載します。
@@ -133,7 +133,7 @@ L/R のピーク値。`init(buffer:)` は PCM バッファから各チャンネ�
 ### `ProjectDocument.swift`（`.mydaw` JSON）
 | 型 | 主な内容 |
 | --- | --- |
-| `ProjectDocument` | `version`（現行 5）、ズーム、スクロール、プレイヘッド、BPM、メトロノーム、マスター音量、表示倍率、トラック、フォルダ（`folders`、v2.1）、FX、マスタープラグイン、プラグイン状態、パンチ範囲、曲の範囲、マスター書き出しの設定（ファイル名・形式・保存先）、サンプルレート、自動保存だけが持つ `autosaveOf`（V5.5） |
+| `ProjectDocument` | `version`（8。途中のテンポ・拍子の変更か、伸縮の情報を持つクリップがあれば 9）、ズーム、スクロール、プレイヘッド、曲の先頭の BPM と拍子、`tempoMap`（途中の変更。なければ書かない、V6.0）、メトロノーム、マスター音量、表示倍率、トラック、フォルダ（`folders`、v2.1）、FX、マスタープラグイン、プラグイン状態、パンチ範囲、曲の範囲、マスター書き出しの設定（ファイル名・形式・保存先）、サンプルレート、自動保存だけが持つ `autosaveOf`（V5.5） |
 | `TrackDocument` | 名前、チャンネル、入力、R/M/S、**I（`isInputMonitoring`）**、音量、パン、高さ、色、所属フォルダ（`folderID`、v2.1）、クリップ、プラグイン、Send |
 | `TrackFolderDocument` | フォルダの ID・名前・色・開閉（`isOpen`）・M／S と、トラックとフォルダを合わせた行の中の位置 `position`。`makeFolder()` で `TrackFolder` に戻す。読み込みでは位置の小さい順にトラック列へ差し込む |
 | `ClipDocument` | ID、開始位置、ソース位置、長さ、元の長さ、ゲイン、ミュート、フェード、フェードカーブ（`fadeInCurve`／`fadeOutCurve`、読めない場合は `.auto`）、ファイルパス（プロジェクトからの相対） |
@@ -261,7 +261,7 @@ GUI 言語（`english = "en"`／`japanese = "ja"`）。`displayName` は各言�
 
 ### `MIDIClip.swift`（V4.0 新規）
 - **`MIDITiming`**: `ticksPerBeat = 960`、`seconds(ticks:bpm:)`／`ticks(seconds:bpm:)`（テンポは 20〜400 に制限）。
-- **`MusicalMeter`**: 拍子（`beatsPerBar`、`beatUnit`）。`common`＝4/4。`ticksPerBeat`、`ticksPerBar`、`position(ofTick:)`（小節・拍・拍内ティック、0 起点）、`secondsPerBeat(bpm:)`、`secondsPerBar(bpm:)`、`isSelectable`。プロジェクトに 1 つで、`AudioEngineManager.meter` が持ち、プロジェクトに `meter` として保存する（ない、または選べない値なら 4/4）。ルーラー、位置表示、再生ヘッドの弾み、スナップ、メトロノーム（拍子の 1 拍ごと。x/8 では 8 分音符）、ロールバック小節、MIDI 録音、クリップの小節丸め、ピアノロール、`HostMusicalContext` はこれを通す。BPM は 4 分音符のままで、`swingStepTicks` は固定の音価のまま。`MIDITiming.maximumTicks` はファイルから読む値の上限で、位置と長さの足し算があふれないようにする。
+- **`MusicalMeter`**: 拍子（`beatsPerBar`、`beatUnit`）。`common`＝4/4。`ticksPerBeat`、`ticksPerBar`、`position(ofTick:)`（小節・拍・拍内ティック、0 起点）、`secondsPerBeat(bpm:)`、`secondsPerBar(bpm:)`、`isSelectable`。曲の拍子は `TempoMap` が持ち（V6.0）、先頭のものをプロジェクトに `meter` として保存する（ない、または選べない値なら 4/4）。ルーラー、位置表示、再生ヘッドの弾み、スナップ、メトロノーム（拍子の 1 拍ごと。x/8 では 8 分音符）、ロールバック小節、MIDI 録音、クリップの小節丸め、ピアノロール、`HostMusicalContext` はこれを通す。BPM は 4 分音符のままで、`swingStepTicks` は固定の音価のまま。`MIDITiming.maximumTicks` はファイルから読む値の上限で、位置と長さの足し算があふれないようにする。
 - **`MIDINote`**: `startTick`（クリップの内容の原点から）、`lengthTicks`（1 以上）、`pitch`、`velocity`（1〜127）、`channel`（0〜15）、`isMuted`。`[開始, 長さ, 音高, ベロシティ, ch, ミュート]` の配列でエンコード（末尾 2 つは省略可）。`overlapFixes(_:)`: 同じ音高・チャンネルで重なるノートの新しい長さと、同時に始まる同音のうち短いもの（削除）を返す。
 - **`MIDIChannelEvent`**: ノート以外のチャンネルメッセージを生のバイトで（`tick`、`status`、`data1`、`data2`）。`[tick, status, data1, data2]` でエンコード。
 - **`MIDIClip: ObservableObject`**（@MainActor）: `startTick`（タイムライン上の左端）、`lengthTicks`、`contentOffsetTicks`（左端に当たる内容のティック。左のトリムで変わり、負もありうる）、`isMuted`、`notes`、`events`。`timelineTick(ofContentTick:)`、`audibleNotes`（開始が見えている範囲にあるノート）、`duplicate(at:)`。
@@ -273,7 +273,7 @@ MIDI モニター。`MIDIMonitorFeed` は `MIDIInputManager.receive` から Core
 ### `StandardMIDIFile.swift`（V4.0 新規）
 SMF（Format 0/1、拍単位の分解能）を読み、960 PPQ に直す。`tracks`（ノートかイベントのあるトラックだけ。複数チャンネルの Format 0 はチャンネルごとに分ける）、`tempo`（最初のテンポ、BPM）、`meter`（最初の拍子）。ランニングステータス、ベロシティ 0 のノートオン（ノートオフ扱い）、閉じていないノート（トラックの終わりで閉じる）に対応。SMPTE 時間のファイルは `ReadError.unsupportedTiming`。
 
-書き出し（V5.6）: `OutputTrack` にクリップを `add(_:origin:)` で加え（ミュートノートを除き、クリップの終わりでノートを切る。同じ tick ではノートオフ、コントローラー、ノートオンの順）、`data(_:format:bpm:meter:)` でテンポと拍子を含む 1 トラックのファイルにする。`ProjectState.exportMIDIFiles()`（ファイルメニュー）はインストゥルメントトラックごとに Format 1 で `midi/[番号]_[フォルダ名または NoFolder]_[トラック名].mid`（`midiFileName(number:folder:track:)`。ファイル名に使えない文字は `-`）へ、`midiclip.export_smf` は Format 0 で書く。番号は `ControlReferences.arrangerTracks` の順。
+書き出し（V5.6）: `OutputTrack` にクリップを `add(_:origin:)` で加え（ミュートノートを除き、クリップの終わりでノートを切る。同じ tick ではノートオフ、コントローラー、ノートオンの順）、`data` で、すべてのテンポと拍子を含むファイルにする（V6.0。徐々に変わるテンポは 1/16 音符ごとの段階にする）。`ProjectState.exportMIDIFiles()`（ファイルメニュー）はインストゥルメントトラックごとに Format 1 で `midi/[番号]_[フォルダ名または NoFolder]_[トラック名].mid`（`midiFileName(number:folder:track:)`。ファイル名に使えない文字は `-`）へ、`midiclip.export_smf` は Format 0 で書く。番号は `ControlReferences.arrangerTracks` の順。
 
 ### `ProjectState+MIDIClips.swift`（V4.0 新規）
 アレンジャーでの MIDI クリップ操作。`selectMIDIClip(trackId:clipId:toggle:)`、`createMIDIClip(trackId:atTime:)`（インストゥルメントトラックのレーンの空き部分のダブルクリック。その小節から 1 小節の空のクリップを作って選択し、ピアノロールで開く。録音中は何もしない）、`openOrCreateMIDIClip(trackId:atTick:)`（ピアノロールのクリップの外のダブルクリック。そこにあるクリップを開き、なければ `createMIDIClip`）、ドラッグ（`beginMIDIClipDrag(copy:)`、`updateMIDIClipDrag(deltaTicks:)`、`endMIDIClipDrag(trackDelta:)`。上下の移動はインストゥルメントトラックの間だけ、`midiDragVerticalOffset` の間はアレンジャーが全レーンの上に描く）、トリム（`trimMIDIClipStart/End`、最短 1/16）、右クリックの対象（選択に入っていればその選択）に対する `toggleMuteMIDIClips`、`duplicateMIDIClips`（再生位置へ）、`splitMIDIClips`、`deleteMIDIClips`、`mergeSelectedMIDIClips()`（トラックごとに 1 つへ。鳴っている内容のまま、ミュートしたクリップのノートはミュートノートに）、クリップボード（`copySelectedMIDIClips`、`pasteMIDIClipboard`）。いずれも `beginClipEdit`／`endClipEdit` で UNDO に入る。
@@ -298,18 +298,30 @@ SMF（Format 0/1、拍単位の分解能）を読み、960 PPQ に直す。`trac
 - **調整**（選択のみ、1 回の UNDO）: `applyLegato()`（次の選択ノートの始まりまで。1/32 未満のずれは和音とみなす）、`applyFixedLength()`、`removeOverlaps()`、`applyFixedVelocity()`、`applyVelocityScale()`、`applyVelocityOffset()`、`applySwing()`（ベロシティと開始を範囲内でランダムに。開始は 1/128 小節単位、ノートはクリップの範囲を出ない。最後に重なり除去）。
 - **試聴**: `audition(pitch:velocity:)`（`auditionsNotes` のときだけ 0.3 秒）、`startAudition`／`stopAudition`（鍵盤。常に鳴る）。エンジンの `sendLiveMIDI` を使う。
 
+### `TempoMap.swift`、`ClipTempo.swift`（V6.0 新規）
+
+- `TempoMap`（不変、Sendable）: `TempoPoint`（ティック、BPM、徐々に変わるか）と `MeterChange`（小節番号、拍子）。ティック・秒・小節の換算はここだけで行う。読むときにロックもメモリの確保もしないので、オーディオのスレッドでも使える。
+- `ClipTempo`: クリップを録ったときのテンポ。`ClipWarp`: 録音の時間から聞こえる時間への曲線。`fileName` が伸縮した音のファイル名を決める（Windows 版と同じ）。
+
+### `ProjectState+TempoMap.swift`、`ProjectState+FollowTempo.swift`（V6.0 新規）
+
+- `changeTempoMap(to:)`: テンポと拍子を変える唯一の入口。クリップ、オートメーション、表示を同じ拍に保つ。`setTempo(_:atTick:isGradual:)`、`deleteTempo`、`setMeter(_:atBar:)`、`deleteMeter`、`AtPlayhead` の付くものはこれを通る。
+- `setFollowTempo`、`noteRecordedTempos()`、`refreshStretchedClips()`（クリップに必要な音を作る）、`restoreMissingStretchedFiles`、`deleteUnusedStretchedFiles`（プロジェクトを開くとき）。
+- `Sources/Audio/ClipStretching.swift`: `ClipStretcher` がバックグラウンドで音を作る。進み具合の画面からキャンセルできる。`VST3Host/TimeStretch.cpp` は Signalsmith Stretch（`VST3Host/signalsmith`、MIT）を呼ぶ。
+- `Sources/Views/TempoTrackView.swift`: ルーラーの下のテンポトラック。
+
 ## 3. 音声・デバイス・プラグイン（`Sources/Audio`）
 
 ### `ChordTrack.swift`、`ProjectState+ChordTrack.swift`、`ChordTrackView.swift`（V5.0 新規）
 
 - `ChordEvent`（`id`、`startBeat`、`lengthBeats`、`name`）: 位置と長さは四分音符の拍数。テンポを変えても小節に付いたまま。`ChordTrackDocument` は `ProjectDocument.chordTrack`（無ければ nil）に保存し、読むときに並べ替えと重なりの除去をする。
 - `ChordTrack`（`ObservableObject`）: `chords`、`selectedIDs`、`editingID`。高さは `laneHeight` = 26 で固定。`ProjectState.chordTrack` は 1 プロジェクトに 1 つ。
-- `ProjectState+ChordTrack`: 追加・削除（コードがあれば確認の NSAlert）、`addChord`（1 小節、次のコードまでに切り詰め）、`placeChord`（重なるコードは短くするか消す）、名前の変更、削除。スナップは拍子の拍（4 / 分母）。変更は `beginClipEdit`／`endClipEdit` で取り消しに入る（`ClipEditSnapshot.chords`）。
+- `ProjectState+ChordTrack`: 表示・非表示（コードは残る、V6.0）、`addChord`（1 小節、次のコードまでに切り詰め）、`placeChord`（重なるコードは短くするか消す）、名前の変更、削除。スナップは拍子の拍（4 / 分母）。変更は `beginClipEdit`／`endClipEdit` で取り消しに入る（`ClipEditSnapshot.chords`）。
 - `ChordTrackLane`（`ArrangerView` のルーラーの下、縦スクロールの外）: ヘッダーと `ChordLaneCanvas`（NSView）。選択、移動・長さの変更（空いている範囲に制限）、ダブルクリックで追加・名前の編集（NSTextField）、右クリックのメニュー。`updateNSView` が呼ばれるように、コードと選択は値のコピーで渡す（AI からの変更をすぐに描くため）。
 
 ### `ProjectState+Takes.swift`、`TakeHeaderView.swift`（V5.2 新規）
 
-- `ProjectState+Takes`: `takes(of:)`、`parentTrack(ofTake:)`、`turnOnTakeMode(for:)`（UNDO の履歴を消す）、`addTake`、`deleteTake`（再生中・録音中は不可）、`toggleRecordArm(forTake:)`、`toggleSolo(forTake:)`、`soloRecordedTake`（録音後に S を ON）、`copyToTrack(from:start:end:)`、`makeClip(from:…)`（共有するか、WAV を作るかを決める）、`takeNumbers(in:)`（5.1 以前が保存したファイルのテイクを見分ける）。
+- `ProjectState+Takes`: `takes(of:)`、`parentTrack(ofTake:)`、`turnOnTakeMode(for:)`（UNDO の履歴を消す）、`addTake`、`deleteTake`（再生中・録音中は不可）、`toggleRecordArm(forTake:)`、`toggleSolo(forTake:)`、`soloRecordedTake`（録音後に S を ON）、`copyToTrack(from:start:end:)`（V6.0: `heardPieces` のクリップを並べ、必要なら下に無音のクリップを置く）、`makeClip(from:…)`（共有するか、WAV を作るかを決める）、`takeNumbers(in:)`（5.1 以前が保存したファイルのテイクを見分ける）。
 - `TakeHeaderView`: 番号、R、S、↑、✕。`TakeModeControls`: トラックヘッダの ▼／▶、TAKE、＋。
 - `AudioTrack`: `armedTake`、`soloedTake`、`playedClips`、`recordingTarget`、`followParent`（色とチャンネルモード）。`AudioClip.sourceTakeNumber`: トラックのクリップがどのテイクから来たか（保存する。テイクの中のクリップでは nil）。
 - `ProjectDocument` v8: `TrackDocument.areTakesShown`、`armedTakeNumber`、`ClipDocument.sourceTakeNumber`。
@@ -727,7 +739,7 @@ CMake（`VST3Host/CMakeLists.txt`）で `MyDAWVST3Bridge` 静的ライブラリ�
 | `MIDICommands.swift` | `midiclip.*`（create、move、trim、split、delete、duplicate、set_mute、import_smf）、`midi.*`（ノート: get、add、set、edit、delete、transpose、quantize、set_velocity、set_length、drum_map） |
 | `ChordCommands.swift` | `chordtrack.show`（表示／非表示。コードは残る）、`chord.list`／`add`（`chords` の配列で一度に。トラックが無ければ作る）／`set`／`delete` |
 | `TakeCommands.swift` | `take.list`／`enable`／`add`／`delete`／`set_record_arm`／`set_solo`／`copy_to_track`（`track` と `take`＝番号で指定。`clip.*` と `range.*` も `take` を受け取る） |
-| `SettingsCommands.swift` | `project.set_tempo`／`set_meter`／`set_song_range`／`set_punch_range`、`transport.set_metronome`／`set_record_options` |
+| `SettingsCommands.swift` | `project.get_tempo_map`／`set_tempo`／`delete_tempo`／`set_meter`／`delete_meter`／`set_song_range`／`set_punch_range`、`transport.set_metronome`／`set_record_options` |
 | `PluginCommands.swift` | `plugin.*`（list_available、list、insert、remove、move、set_enabled、open_ui、close_ui、list_params、get_param、set_param、list_presets、load_preset、get_state、set_state） |
 | `AutomationCommands.swift` | `automation.get`／`set_enabled`／`set_points`／`add_points`／`delete_points` |
 | `ExportCommands.swift` | `export.mix`（裏で実行）／`status`／`cancel`、`transport.record`、`audio.get_devices` |
