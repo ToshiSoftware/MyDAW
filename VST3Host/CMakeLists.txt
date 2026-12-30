@@ -26,6 +26,7 @@ add_library(MyDAWVST3Bridge STATIC
     VST3HostBridge.cpp
     VST3PluginInstance.cpp
     RealtimeAtomics.cpp
+    TimeStretch.cpp
     ObjCExceptionCatcher.mm
     "${VST3_SDK_ROOT}/public.sdk/source/vst/hosting/plugprovider.cpp"
     "${VST3_SDK_ROOT}/public.sdk/source/vst/hosting/hostclasses.cpp"
@@ -48,6 +49,8 @@ target_link_libraries(
         "-framework Foundation"
 )
 target_include_directories(MyDAWVST3Bridge PRIVATE "${VST3_SDK_ROOT}")
+# Signalsmith Stretch (MIT), included in the repository.
+target_include_directories(MyDAWVST3Bridge SYSTEM PRIVATE "${CMAKE_CURRENT_LIST_DIR}/signalsmith")
 
 add_executable(MyDAWVST3Probe VST3HostProbe.cpp)
 target_compile_features(MyDAWVST3Probe PRIVATE cxx_std_17)

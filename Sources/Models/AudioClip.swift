@@ -17,6 +17,9 @@ public final class AudioClip: Identifiable, ObservableObject {
     /// The number of the take a clip on a track was copied or moved from,
     /// shown on the clip. Nil for clips in takes and all others.
     @Published public var sourceTakeNumber: Int?
+    /// The tempo it was recorded at; nil until the song's tempo changes or
+    /// it follows the tempo.
+    @Published public var tempo: ClipTempo?
     @Published public private(set) var sampleRate: Double = 48000.0
     @Published public private(set) var fileURL: URL
     @Published public private(set) var duration: Double
@@ -74,10 +77,26 @@ public final class AudioClip: Identifiable, ObservableObject {
     }
 
     public func replaceFile(with url: URL) {
+        // A stretched copy's tempo says nothing about another file.
+        if tempo?.rendered != nil { tempo = nil }
         fileURL = url
         waveformCache.clear()
         loadMetadata()
     }
+
+    /// Goes over to another copy of the same recording, or back to it.
+    func play(_ url: URL, tempo: ClipTempo, sourceStartTime: Double, duration: Double, fadeIn: Double, fadeOut: Double) {
+        self.tempo = tempo
+        setTrim(startTime: startTime, sourceStartTime: sourceStartTime, duration: duration)
+        fileURL = url
+        waveformCache.clear()
+        loadMetadata()
+        setFadeInDuration(fadeIn)
+        setFadeOutDuration(fadeOut)
+    }
+
+    /// The recording, also when a stretched copy of it is played.
+    public var recordingURL: URL { tempo?.rendered?.original ?? fileURL }
 
     public func appendLivePeaks(_ points: [(min: Float, max: Float)]) {
         waveformCache.appendLivePeaks(points)
@@ -133,6 +152,7 @@ public final class AudioClip: Identifiable, ObservableObject {
         copy.gainDB = gainDB
         copy.isMuted = isMuted
         copy.sourceTakeNumber = sourceTakeNumber
+        copy.tempo = tempo
         if start == startTime {
             copy.setFadeInDuration(fadeInDuration)
             copy.fadeInCurve = fadeInCurve
@@ -159,6 +179,7 @@ public final class AudioClip: Identifiable, ObservableObject {
         copy.fadeInCurve = fadeInCurve
         copy.fadeOutCurve = fadeOutCurve
         copy.sourceTakeNumber = sourceTakeNumber
+        copy.tempo = tempo
         return copy
     }
 }

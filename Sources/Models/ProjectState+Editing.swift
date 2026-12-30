@@ -22,6 +22,7 @@ public struct ClipboardClip {
     let fadeInCurve: FadeCurve
     let fadeOutCurve: FadeCurve
     let sourceTakeNumber: Int?
+    let tempo: ClipTempo
     /// Nil when it was not in a group folder.
     let groupPlace: ClipboardGroupPlace?
     var timeOffset: Double
@@ -443,6 +444,7 @@ extension ProjectState {
                 fadeOutCurve: item.clip.fadeOutCurve,
                 sourceTakeNumber: lanes[item.trackIndex].kind == .take
                     ? lanes[item.trackIndex].takeNumber : item.clip.sourceTakeNumber,
+                tempo: item.clip.tempo ?? recordedTempo(of: item.clip, at: tempoMap),
                 groupPlace: groupPlace(of: lanes[item.trackIndex]),
                 timeOffset: item.clip.startTime - origin,
                 trackOffset: item.trackIndex - topIndex
@@ -518,6 +520,7 @@ extension ProjectState {
             clip.fadeInCurve = item.fadeInCurve
             clip.fadeOutCurve = item.fadeOutCurve
             clip.sourceTakeNumber = track.kind == .take ? nil : item.sourceTakeNumber
+            clip.tempo = item.tempo
             track.restoreClip(clip)
             track.selectedClipIDs.insert(clip.id)
         }
@@ -782,7 +785,11 @@ extension ProjectState {
         let fadeIn = (clip.fadeInDuration, clip.fadeInCurve)
         let fadeOut = (clip.fadeOutDuration, clip.fadeOutCurve)
         clip.setTrim(startTime: clip.startTime, sourceStartTime: 0.0, duration: clip.duration)
+        let follows = clip.tempo?.follows ?? false
         clip.replaceFile(with: destination)
+        // The new file is at the tempo it was made at.
+        clip.tempo = recordedTempo(of: clip, at: tempoMap)
+        clip.tempo?.follows = follows
         clip.setFadeInDuration(fadeOut.0)
         clip.fadeInCurve = fadeOut.1
         clip.setFadeOutDuration(fadeIn.0)

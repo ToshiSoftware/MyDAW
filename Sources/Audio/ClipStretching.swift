@@ -1,0 +1,264 @@
+import AVFoundation
+import AppKit
+
+private typealias StretchPosition = @convention(c) (UnsafeMutableRawPointer?, Double) -> Double
+private typealias StretchRead = @convention(c) (UnsafeMutableRawPointer?, Int64, Int32, UnsafePointer<UnsafeMutablePointer<Float>>) -> Int32
+private typealias StretchWrite = @convention(c) (UnsafeMutableRawPointer?, UnsafePointer<UnsafePointer<Float>>, Int32) -> Int32
+
+@_silgen_name("MyDAWStretchRender")
+private func stretchRender(
+    _ channelCount: Int32, _ sampleRate: Double, _ outputFrames: Int64, _ context: UnsafeMutableRawPointer?,
+    _ position: StretchPosition, _ read: StretchRead, _ write: StretchWrite
+) -> Int32
+
+/// Stretched copies to make in one go: recordings of one length and sample
+/// rate along one curve.
+struct StretchJob: Sendable {
+    let originals: [URL]
+    let destinations: [URL]
+    let warp: ClipWarp
+    /// Length of the recordings in seconds.
+    let duration: Double
+}
+
+/// Writes stretched copies on background threads.
+final class ClipStretcher: @unchecked Sendable {
+    private let jobs: [StretchJob]
+    private let group = DispatchGroup()
+    private let lock = NSLock()
+    private var doneSeconds = 0.0
+    private var isCancelled = false
+    private var firstError: Error?
+
+    init(_ jobs: [StretchJob]) {
+        self.jobs = jobs
+    }
+
+    var error: Error? { lock.withLock { firstError } }
+    var progress: Double {
+        let total = jobs.reduce(0) { $0 + $1.duration }
+        return lock.withLock { total > 0 ? min(1, doneSeconds / total) : 1 }
+    }
+    func cancel() { lock.withLock { isCancelled = true } }
+    private var shouldStop: Bool { lock.withLock { isCancelled || firstError != nil } }
+
+    func start() {
+        // Some cores are left for the rest of the computer.
+        let queue = OperationQueue()
+        queue.maxConcurrentOperationCount = max(1, min(6, ProcessInfo.processInfo.activeProcessorCount - 2))
+        queue.qualityOfService = .userInitiated
+        for job in jobs {
+            group.enter()
+            queue.addOperation { [self] in
+                defer { group.leave() }
+                do {
+                    if shouldStop { throw CancellationError() }
+                    try render(job)
+                } catch {
+                    lock.withLock { firstError = firstError ?? error }
+                }
+            }
+        }
+    }
+
+    /// Whether everything was done (or given up) within `seconds`.
+    func wait(seconds: Double) -> Bool { group.wait(timeout: .now() + seconds) == .success }
+
+    /// One job while it runs; the C side calls back into it.
+    private final class Session {
+        let files: [AVAudioFile]
+        var outputs: [AVAudioFile] = []
+        let sampleRate: Double
+        let warp: ClipWarp
+        let readBuffers: [AVAudioPCMBuffer]
+        let writeBuffers: [AVAudioPCMBuffer]
+        var error: Error?
+        let advance: (Int) -> Bool
+
+        init(_ job: StretchJob, partURLs: [URL], advance: @escaping (Int) -> Bool) throws {
+            let files = try job.originals.map { try AVAudioFile(forReading: $0) }
+            let sampleRate = files[0].processingFormat.sampleRate
+            self.files = files
+            self.sampleRate = sampleRate
+            warp = job.warp
+            self.advance = advance
+            guard files.allSatisfy({ $0.processingFormat.sampleRate == sampleRate }) else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+            readBuffers = try files.map { file in
+                guard let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 16_384) else { throw CocoaError(.fileReadUnknown) }
+                return buffer
+            }
+            writeBuffers = try files.map { file in
+                guard let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 4096) else { throw CocoaError(.fileWriteUnknown) }
+                return buffer
+            }
+            // Float: stretched peaks can pass 0 dB.
+            for (file, url) in zip(files, partURLs) {
+                outputs.append(try AVAudioFile(forWriting: url, settings: [
+                    AVFormatIDKey: kAudioFormatLinearPCM,
+                    AVSampleRateKey: sampleRate,
+                    AVNumberOfChannelsKey: file.processingFormat.channelCount,
+                    AVLinearPCMBitDepthKey: 32,
+                    AVLinearPCMIsFloatKey: true,
+                    AVLinearPCMIsBigEndianKey: false,
+                    AVLinearPCMIsNonInterleaved: false,
+                ], commonFormat: .pcmFormatFloat32, interleaved: false))
+            }
+        }
+
+        func read(_ start: Int64, _ frames: Int, _ channels: UnsafePointer<UnsafeMutablePointer<Float>>) throws {
+            var first = 0
+            for (file, buffer) in zip(files, readBuffers) {
+                let count = Int(file.processingFormat.channelCount)
+                for channel in 0..<count { channels[first + channel].update(repeating: 0, count: frames) }
+                var at = max(0, start)
+                let end = min(file.length, start + Int64(frames))
+                if at < end, file.framePosition != at { file.framePosition = at }
+                while at < end {
+                    try file.read(into: buffer, frameCount: AVAudioFrameCount(min(Int64(buffer.frameCapacity), end - at)))
+                    guard buffer.frameLength > 0, let samples = buffer.floatChannelData else { throw CocoaError(.fileReadCorruptFile) }
+                    for channel in 0..<count {
+                        (channels[first + channel] + Int(at - start)).update(from: samples[channel], count: Int(buffer.frameLength))
+                    }
+                    at += Int64(buffer.frameLength)
+                }
+                first += count
+            }
+        }
+
+        func write(_ channels: UnsafePointer<UnsafePointer<Float>>, _ frames: Int) throws {
+            var first = 0
+            for (index, buffer) in writeBuffers.enumerated() {
+                let count = Int(buffer.format.channelCount)
+                let filled = Int(buffer.frameLength)
+                for channel in 0..<count {
+                    (buffer.floatChannelData![channel] + filled).update(from: channels[first + channel], count: frames)
+                }
+                buffer.frameLength += AVAudioFrameCount(frames)
+                if Int(buffer.frameLength) + 256 > Int(buffer.frameCapacity) { try flush(index) }
+                first += count
+            }
+        }
+
+        private func flush(_ index: Int) throws {
+            guard writeBuffers[index].frameLength > 0 else { return }
+            try outputs[index].write(from: writeBuffers[index])
+            writeBuffers[index].frameLength = 0
+        }
+
+        func finish() throws {
+            for index in writeBuffers.indices { try flush(index) }
+        }
+    }
+
+    private func render(_ job: StretchJob) throws {
+        let manager = FileManager.default
+        // Named when complete: a file under its final name is a whole one.
+        let parts = job.destinations.map { $0.deletingPathExtension().appendingPathExtension("part.wav") }
+        defer { parts.forEach { try? manager.removeItem(at: $0) } }
+        for url in job.destinations {
+            try manager.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        }
+        do {
+            var reported = 0.0
+            var written = 0
+            let length = job.warp.heardTime(atRecording: job.duration)
+            var rate = 48000.0
+            let session = try Session(job, partURLs: parts) { [self] frames in
+                written += frames
+                let share = min(1, Double(written) / rate / max(length, 0.001)) * job.duration
+                if share - reported > 0.5 {
+                    lock.withLock { doneSeconds += share - reported }
+                    reported = share
+                }
+                return !shouldStop
+            }
+            rate = session.sampleRate
+            let channels = session.files.reduce(0) { $0 + Int($1.processingFormat.channelCount) }
+            let context = Unmanaged.passUnretained(session).toOpaque()
+            let done = withExtendedLifetime(session) {
+                stretchRender(
+                    Int32(channels), session.sampleRate, max(1, Int64((length * session.sampleRate).rounded(.up))), context,
+                    { context, frame in
+                        let session = Unmanaged<Session>.fromOpaque(context!).takeUnretainedValue()
+                        return session.warp.recordingTime(atHeard: frame / session.sampleRate) * session.sampleRate
+                    },
+                    { context, start, frames, channels in
+                        let session = Unmanaged<Session>.fromOpaque(context!).takeUnretainedValue()
+                        do { try session.read(start, Int(frames), channels) } catch { session.error = error; return 0 }
+                        return 1
+                    },
+                    { context, channels, frames in
+                        let session = Unmanaged<Session>.fromOpaque(context!).takeUnretainedValue()
+                        do { try session.write(channels, Int(frames)) } catch { session.error = error; return 0 }
+                        return session.advance(Int(frames)) ? 1 : 0
+                    })
+            }
+            guard done == 1 else { throw session.error ?? CancellationError() }
+            try session.finish()
+            lock.withLock { doneSeconds += job.duration - reported }
+        }
+        for (part, destination) in zip(parts, job.destinations) {
+            _ = try? manager.removeItem(at: destination)
+            try manager.moveItem(at: part, to: destination)
+        }
+    }
+}
+
+extension ClipStretcher {
+    /// Makes the copies, with a progress window when it takes longer than a
+    /// moment. Throws `CancellationError` when cancelled there.
+    @MainActor
+    static func run(_ jobs: [StretchJob]) throws {
+        guard !jobs.isEmpty else { return }
+        let stretcher = ClipStretcher(jobs)
+        stretcher.start()
+        if !stretcher.wait(seconds: 0.5) {
+            let window = StretchProgressWindow { stretcher.cancel() }
+            // A session of its own rather than runModal: this can run inside
+            // a main-queue task (a control command), where nothing else on
+            // that queue, so no call to end the modal loop, gets its turn.
+            let session = NSApp.beginModalSession(for: window.panel)
+            while !stretcher.wait(seconds: 0.02) {
+                window.bar.doubleValue = stretcher.progress
+                _ = NSApp.runModalSession(session)
+                RunLoop.current.run(mode: .modalPanel, before: Date())
+            }
+            NSApp.endModalSession(session)
+            window.panel.orderOut(nil)
+        }
+        if let error = stretcher.error { throw error }
+    }
+}
+
+@MainActor
+private final class StretchProgressWindow: NSObject {
+    let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 380, height: 110), styleMask: [.titled], backing: .buffered, defer: false)
+    let bar = NSProgressIndicator()
+    private let onCancel: () -> Void
+
+    init(onCancel: @escaping () -> Void) {
+        self.onCancel = onCancel
+        super.init()
+        panel.title = String(localized: "Follow Tempo")
+        bar.isIndeterminate = false
+        bar.minValue = 0
+        bar.maxValue = 1
+        let label = NSTextField(labelWithString: String(localized: "Fitting recordings to the tempo…"))
+        let button = NSButton(title: String(localized: "Cancel"), target: self, action: #selector(cancel))
+        button.keyEquivalent = "\u{1b}"
+        let stack = NSStackView(views: [label, bar, button])
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 10
+        stack.edgeInsets = NSEdgeInsets(top: 16, left: 20, bottom: 16, right: 20)
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        panel.contentView = stack
+        bar.widthAnchor.constraint(equalToConstant: 340).isActive = true
+        button.trailingAnchor.constraint(equalTo: bar.trailingAnchor).isActive = true
+        panel.center()
+    }
+
+    @objc private func cancel() { onCancel() }
+}

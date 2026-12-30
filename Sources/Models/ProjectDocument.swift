@@ -165,7 +165,8 @@ public struct ProjectDocument: Codable {
         self.showsTempoTrack = showsTempoTrack || !tempoMap.isConstant ? showsTempoTrack : nil
         self.audioFollowsTempo = audioFollowsTempo
         // Only what older versions cannot read makes it a newer file.
-        self.version = self.tempoMap == nil ? 8 : Self.currentVersion
+        let hasFollowingClips = tracks.contains { $0.clips.contains { $0.tempo?.follows == true } }
+        self.version = self.tempoMap == nil && !hasFollowingClips ? 8 : Self.currentVersion
         self.pixelsPerSecond = pixelsPerSecond
         self.selectedTrackId = selectedTrackId
         self.currentTime = currentTime
@@ -517,11 +518,13 @@ public struct ClipDocument: Codable {
     /// The take the clip was copied from (see `AudioClip`); not saved when
     /// nil, and unknown to MyDAW 5.1 and earlier.
     public let sourceTakeNumber: Int?
+    /// Nil when the song has kept its tempo since the clip was recorded.
+    public let tempo: ClipTempoDocument?
     public let filePath: String
 
     private enum CodingKeys: String, CodingKey {
         case id, startTime, sourceStartTime, duration, originalDuration, gainDB, isMuted, fadeInDuration, fadeOutDuration
-        case fadeInCurve, fadeOutCurve, sourceTakeNumber, filePath
+        case fadeInCurve, fadeOutCurve, sourceTakeNumber, tempo, filePath
     }
 
     public init(
@@ -537,6 +540,7 @@ public struct ClipDocument: Codable {
         fadeInCurve: FadeCurve = .auto,
         fadeOutCurve: FadeCurve = .auto,
         sourceTakeNumber: Int? = nil,
+        tempo: ClipTempoDocument? = nil,
         filePath: String
     ) {
         self.id = id
@@ -552,6 +556,7 @@ public struct ClipDocument: Codable {
         self.fadeInCurve = fadeInCurve
         self.fadeOutCurve = fadeOutCurve
         self.sourceTakeNumber = sourceTakeNumber
+        self.tempo = tempo
         self.filePath = filePath
     }
 
@@ -569,6 +574,7 @@ public struct ClipDocument: Codable {
         fadeInCurve = (try? values.decodeIfPresent(FadeCurve.self, forKey: .fadeInCurve)) ?? .auto
         fadeOutCurve = (try? values.decodeIfPresent(FadeCurve.self, forKey: .fadeOutCurve)) ?? .auto
         sourceTakeNumber = (try? values.decodeIfPresent(Int.self, forKey: .sourceTakeNumber)) ?? nil
+        tempo = (try? values.decodeIfPresent(ClipTempoDocument.self, forKey: .tempo)) ?? nil
         filePath = try values.decode(String.self, forKey: .filePath)
     }
 }

@@ -47,11 +47,13 @@ extension ProjectState {
         }
         for track in tracks {
             let isAudio = track.kind == .audio || track.kind == .take
-            guard !isAudio || audioMoves else { continue }
             for clip in track.clips {
-                clip.startTime = moved(clip.startTime)
+                // From here on it is known what it was recorded at.
+                if clip.tempo == nil { clip.tempo = recordedTempo(of: clip, at: old) }
+                if audioMoves || clip.tempo?.follows == true { clip.startTime = moved(clip.startTime) }
             }
-            if !track.volumeAutomation.isEmpty {
+            let allFollow = !track.clips.isEmpty && track.clips.allSatisfy { $0.tempo?.follows == true }
+            if !isAudio || audioMoves || allFollow, !track.volumeAutomation.isEmpty {
                 track.volumeAutomation = movedPoints(track.volumeAutomation)
             }
         }

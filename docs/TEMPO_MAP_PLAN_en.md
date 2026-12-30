@@ -1,6 +1,6 @@
 # Tempo and Time Signature Changes: Development Plan
 
-Written: 2026-12-30. Target version: V6.0 (tentative). Status: direction decided (option B), stages 1–3 and the MIDI file and AI command parts of stage 5 implemented (2026-12-30, local commits); stage 0 awaits listening, stage 4 not begun.
+Written: 2026-12-30. Target version: V6.0 (tentative). Status: direction decided (option B), stages 0–5 implemented (2026-12-30, local commits), with method A (Signalsmith Stretch) for all stretching; the user check and the Windows port remain.
 
 ## 1. Purpose and use
 

@@ -722,3 +722,8 @@
 "Time signatures in the file: %lld, starting with %@. They replace all time signatures of the project." = "ファイルの拍子は %1$lld 個で、最初は %2$@ です。プロジェクトの拍子はすべて置き換わります。";
 "Show Chord Track" = "コードトラックを表示";
 "Hide Chord Track" = "コードトラックを隠す";
+"Follow Tempo" = "テンポに合わせる";
+"Follow Tempo (%lld)" = "テンポに合わせる (%lld)";
+"Stretches the clip to the song's tempo without changing its pitch. The recording itself is not changed." = "音程を変えずに、クリップを曲のテンポに合わせて伸び縮みさせます。録音したファイルは変わりません。";
+"Fitting recordings to the tempo…" = "録音をテンポに合わせています…";
+"The recordings could not be fitted to the tempo, so the change was taken back.\n\n%@" = "録音をテンポに合わせられなかったので、変更を取り消しました。\n\n%@";

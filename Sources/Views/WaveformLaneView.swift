@@ -486,7 +486,7 @@ private enum LaneMenu {
         } else if clip.isFileMissing {
             menu.addItem(ClosureMenuItem(number + clip.fileURL.lastPathComponent, symbol: "doc", enabled: false) {})
         } else {
-            let fileURL = clip.fileURL
+            let fileURL = clip.recordingURL
             let item = ClosureMenuItem(number + fileDescription(fileURL), symbol: "doc", enabled: true) {
                 NSWorkspace.shared.activateFileViewerSelecting([fileURL])
             }
@@ -516,6 +516,16 @@ private enum LaneMenu {
             ) {
                 projectState.stripSilenceClips(trackId: trackId, clipId: clipId)
             })
+            let follow = ClosureMenuItem(
+                isMulti ? String(localized: "Follow Tempo (\(count))") : String(localized: "Follow Tempo"),
+                symbol: "metronome", enabled: projectState.canEditTempoMap
+            ) {
+                projectState.toggleFollowTempo(trackId: trackId, clipId: clipId)
+            }
+            follow.toolTip = String(localized: "Stretches the clip to the song's tempo without changing its pitch. The recording itself is not changed.")
+            let following = targets.filter { $0.clip.tempo?.follows == true }.count
+            follow.state = following == 0 ? .off : (following == count ? .on : .mixed)
+            menu.addItem(follow)
         }
 
         menu.addItem(.separator())
@@ -1432,6 +1442,15 @@ private struct AudioClipView: View {
             if let take = clip.sourceTakeNumber,
                ClipTakeBadge.fits(take: take, layerNumber: layerNumber, clipWidth: clipWidth) {
                 ClipTakeBadge(take: take)
+            }
+            if clip.tempo?.follows == true, clipWidth >= 70 {
+                Image(systemName: "metronome")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundColor(.white)
+                    .frame(width: 13, height: 11)
+                    .background(RoundedRectangle(cornerRadius: 2.5).fill(Color(white: 0.12)))
+                    .overlay(RoundedRectangle(cornerRadius: 2.5).stroke(Color.white.opacity(0.45), lineWidth: 0.5))
+                    .allowsHitTesting(false)
             }
         }
         .offset(x: 4, y: 8)

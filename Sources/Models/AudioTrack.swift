@@ -367,6 +367,7 @@ public final class AudioTrack: Identifiable, ObservableObject {
         rightClip.setFadeOutDuration(originalFadeOutDuration)
         rightClip.fadeOutCurve = source.fadeOutCurve
         rightClip.sourceTakeNumber = source.sourceTakeNumber
+        rightClip.tempo = source.tempo
         source.setTrim(
             startTime: source.startTime,
             sourceStartTime: source.sourceStartTime,

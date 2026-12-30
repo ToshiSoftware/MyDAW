@@ -6,6 +6,14 @@ Download: [Releases](https://github.com/ToshiSoftware/MyDAW/releases) (`MyDAW.zi
 
 Release dates before 4.0 are estimated from the development records.
 
+## Changes in the next version (not released yet)
+
+- The **tempo and time signature can change during the song**. Choose Show Tempo Track in the + menu to see them under the ruler. Gradual changes (rit., accel.) are possible.
+- Recorded audio clips can **follow the song's tempo** at the same pitch (Follow Tempo in a clip's right-click menu). The recorded files are not changed.
+- When the tempo changes, audio clips and automation now move with their bars. Audio clips can also stay where they are.
+- The chord track is now **shown or hidden** instead of deleted. Hiding it keeps its chords.
+- MIDI files are read and written with their tempo and time signature changes.
+
 ## Changes in 5.6 (Latest)
 
 Released: 2026-12-30

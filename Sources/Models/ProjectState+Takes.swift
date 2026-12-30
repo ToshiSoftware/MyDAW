@@ -222,9 +222,11 @@ extension ProjectState {
         let plan = TrackPlaybackPlan.make(for: take)
         let fileURL: URL
         let sourceStartTime: Double
+        var tempo: ClipTempo?
         if let source = plan.untouchedClip(from: start, to: end, tolerance: 0.5 / rate) {
             fileURL = source.fileURL
             sourceStartTime = source.sourceStartTime + (start - source.startTime)
+            tempo = take.clips.first { $0.id == source.id }?.tempo
         } else {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             fileURL = RecordingFileName.nextURL(
@@ -241,6 +243,7 @@ extension ProjectState {
         clip.loadMetadata()
         clip.setTrim(startTime: start, sourceStartTime: sourceStartTime, duration: end - start)
         clip.sourceTakeNumber = take.takeNumber
+        clip.tempo = tempo
         return clip
     }
 

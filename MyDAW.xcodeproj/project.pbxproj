@@ -29,6 +29,7 @@
 		DAWB00B80000000000000001 /* ProjectState+Takes.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00B80000000000000001 /* ProjectState+Takes.swift */; };
 		DAWB00C00000000000000001 /* ProjectState+FolderGroup.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00C00000000000000001 /* ProjectState+FolderGroup.swift */; };
 		DAWB00A40000000000000001 /* ClipAudioProcessing.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00A40000000000000001 /* ClipAudioProcessing.swift */; };
+		DAWB01050000000000000001 /* ClipStretching.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF01050000000000000001 /* ClipStretching.swift */; };
 		DAWB00A50000000000000001 /* TrackRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00A50000000000000001 /* TrackRenderer.swift */; };
 		DAWB00F70000000000000001 /* OfflineRendering.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00F70000000000000001 /* OfflineRendering.swift */; };
 		DAWB00A60000000000000001 /* FolderHeaderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00A60000000000000001 /* FolderHeaderView.swift */; };
@@ -117,6 +118,8 @@
 		DAWB01020000000000000001 /* TempoTrackView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF01020000000000000001 /* TempoTrackView.swift */; };
 		DAWB10020000000000000001 /* ProjectState+ChordTrack.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF10020000000000000001 /* ProjectState+ChordTrack.swift */; };
 		DAWB01010000000000000001 /* ProjectState+TempoMap.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF01010000000000000001 /* ProjectState+TempoMap.swift */; };
+		DAWB01040000000000000001 /* ProjectState+FollowTempo.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF01040000000000000001 /* ProjectState+FollowTempo.swift */; };
+		DAWB01030000000000000001 /* ClipTempo.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF01030000000000000001 /* ClipTempo.swift */; };
 		DAWB10010000000000000001 /* ChordTrack.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF10010000000000000001 /* ChordTrack.swift */; };
 /* End PBXBuildFile section */
 
@@ -143,6 +146,7 @@
 		DAWF00B80000000000000001 /* ProjectState+Takes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ProjectState+Takes.swift"; sourceTree = "<group>"; };
 		DAWF00C00000000000000001 /* ProjectState+FolderGroup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ProjectState+FolderGroup.swift"; sourceTree = "<group>"; };
 		DAWF00A40000000000000001 /* ClipAudioProcessing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipAudioProcessing.swift; sourceTree = "<group>"; };
+		DAWF01050000000000000001 /* ClipStretching.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipStretching.swift; sourceTree = "<group>"; };
 		DAWF00A50000000000000001 /* TrackRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackRenderer.swift; sourceTree = "<group>"; };
 		DAWF00F70000000000000001 /* OfflineRendering.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OfflineRendering.swift; sourceTree = "<group>"; };
 		DAWF00A60000000000000001 /* FolderHeaderView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderHeaderView.swift; sourceTree = "<group>"; };
@@ -234,6 +238,8 @@
 		DAWF01020000000000000001 /* TempoTrackView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TempoTrackView.swift; sourceTree = "<group>"; };
 		DAWF10020000000000000001 /* ProjectState+ChordTrack.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ProjectState+ChordTrack.swift"; sourceTree = "<group>"; };
 		DAWF01010000000000000001 /* ProjectState+TempoMap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ProjectState+TempoMap.swift"; sourceTree = "<group>"; };
+		DAWF01040000000000000001 /* ProjectState+FollowTempo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ProjectState+FollowTempo.swift"; sourceTree = "<group>"; };
+		DAWF01030000000000000001 /* ClipTempo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ClipTempo.swift"; sourceTree = "<group>"; };
 		DAWF10010000000000000001 /* ChordTrack.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChordTrack.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -281,6 +287,8 @@
 				DAWF10010000000000000001 /* ChordTrack.swift */,
 				DAWF10020000000000000001 /* ProjectState+ChordTrack.swift */,
 				DAWF01010000000000000001 /* ProjectState+TempoMap.swift */,
+				DAWF01040000000000000001 /* ProjectState+FollowTempo.swift */,
+				DAWF01030000000000000001 /* ClipTempo.swift */,
 				DAWF00AE0000000000000001 /* ProjectState+MIDIClips.swift */,
 				DAWF00A90000000000000001 /* ProjectState+MixerGroup.swift */,
 				DAWF00A90000000000000003 /* ProjectState+OutputRouting.swift */,
@@ -321,6 +329,7 @@
 				DAWF00A50000000000000001 /* TrackRenderer.swift */,
 				DAWF00F70000000000000001 /* OfflineRendering.swift */,
 				DAWF00A40000000000000001 /* ClipAudioProcessing.swift */,
+				DAWF01050000000000000001 /* ClipStretching.swift */,
 				DAWF00060000000000000001 /* AudioDeviceManager.swift */,
 				DAWF0F050000000000000001 /* DeviceSettingsRecord.swift */,
 				DAWF00050000000000000001 /* AudioDiskWriter.swift */,
@@ -561,6 +570,7 @@
 				DAWB00B80000000000000001 /* ProjectState+Takes.swift in Sources */,
 				DAWB00C00000000000000001 /* ProjectState+FolderGroup.swift in Sources */,
 				DAWB00A40000000000000001 /* ClipAudioProcessing.swift in Sources */,
+				DAWB01050000000000000001 /* ClipStretching.swift in Sources */,
 				DAWB00A50000000000000001 /* TrackRenderer.swift in Sources */,
 				DAWB00F70000000000000001 /* OfflineRendering.swift in Sources */,
 				DAWB00A60000000000000001 /* FolderHeaderView.swift in Sources */,
@@ -625,6 +635,8 @@
 				DAWB01020000000000000001 /* TempoTrackView.swift in Sources */,
 				DAWB10020000000000000001 /* ProjectState+ChordTrack.swift in Sources */,
 				DAWB01010000000000000001 /* ProjectState+TempoMap.swift in Sources */,
+				DAWB01040000000000000001 /* ProjectState+FollowTempo.swift in Sources */,
+				DAWB01030000000000000001 /* ClipTempo.swift in Sources */,
 				DAWB10010000000000000001 /* ChordTrack.swift in Sources */,
 				DAWB0C010000000000000001 /* ControlProtocol.swift in Sources */,
 				DAWB0C020000000000000001 /* ControlReferences.swift in Sources */,

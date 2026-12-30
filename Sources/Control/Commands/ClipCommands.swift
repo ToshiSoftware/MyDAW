@@ -451,6 +451,24 @@ enum ClipCommands {
                 return groupJSON(members, in: state)
             },
             ControlCommand(
+                "clip.set_follow_tempo",
+                "Makes an audio clip follow the song's tempo: it is stretched to the bars it was recorded at, gradual changes included, at the same pitch; false plays the recording as it is. The recording is not changed. In a group folder the clips that go with it follow too.",
+                properties: ["clip": clipSchema, "track": ControlSchema.track, "take": takeSchema,
+                             "value": ControlSchema.boolean("Follow the tempo.")],
+                required: ["clip", "value"],
+                attributes: [.needsProject, .mutating, .stoppedOnly, .longRunning]
+            ) { context in
+                let state = context.state
+                let (track, clip) = try clip(context.params, in: state)
+                let value = try TrackCommands.requiredBool(context.params, "value")
+                let members = state.groupClips(of: clip, on: track)
+                if let missing = members.first(where: \.clip.isFileMissing) {
+                    throw ControlError(.notFound, "The clip's file is missing (\"\(state.recordingName(for: missing.track))\").")
+                }
+                state.setFollowTempo(value, [(track, clip)])
+                return groupJSON(members, in: state)
+            },
+            ControlCommand(
                 "clip.reverse",
                 "Reverses a clip's audio (written as a new file in Recordings; Undo goes back to the original). In a group folder the clips that go with it are reversed too: send it for one of them only.",
                 properties: ["clip": clipSchema, "track": ControlSchema.track, "take": takeSchema],

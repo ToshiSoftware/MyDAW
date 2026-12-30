@@ -179,7 +179,7 @@ struct RecoveryPlan {
 
         let since = found?.date ?? record.openedAt
         let documents = [foundDocument, Self.document(at: projectURL)].compactMap { $0 }
-        let usedNames = Set(documents.flatMap { $0.tracks.flatMap { $0.clips.map { Self.name(ofPath: $0.filePath) } } })
+        let usedNames = Set(documents.flatMap { $0.tracks.flatMap { $0.clips.flatMap { [$0.filePath] + ($0.tempo?.recordingPaths ?? []) }.map { Self.name(ofPath: $0) } } })
         let recordings = (try? FileManager.default.contentsOfDirectory(
             at: folder.appendingPathComponent("Recordings", isDirectory: true),
             includingPropertiesForKeys: [.creationDateKey],

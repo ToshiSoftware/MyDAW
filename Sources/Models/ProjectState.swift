@@ -40,6 +40,7 @@ public final class ProjectState: ObservableObject {
         let fadeOutCurve: FadeCurve
         let sourceTakeNumber: Int?
         let isMuted: Bool
+        let tempo: ClipTempo?
         let fileURL: URL
 
         var seamSource: ClipSeamSource {
@@ -712,6 +713,7 @@ public final class ProjectState: ObservableObject {
                         fadeOutCurve: clip.fadeOutCurve,
                         sourceTakeNumber: clip.sourceTakeNumber,
                         isMuted: clip.isMuted,
+                        tempo: clip.tempo,
                         fileURL: clip.fileURL
                     )
                 }
@@ -752,6 +754,17 @@ public final class ProjectState: ObservableObject {
     public func endClipEdit() {
         guard clipEditHoldDepth == 0, var snapshot = activeClipEditSnapshot else { return }
         activeClipEditSnapshot = nil
+        do {
+            try refreshStretchedClips()
+        } catch {
+            // Taken back as a whole: the clips would be off the beat.
+            snapshot.restoresTempoMap = snapshot.tempoMap != tempoMap
+            restoreClipEditSnapshot(snapshot)
+            if !(error is CancellationError) {
+                presentLater(String(localized: "The recordings could not be fitted to the tempo, so the change was taken back.\n\n\(error.localizedDescription)"))
+            }
+            return
+        }
         addSeamFades(since: snapshot)
         // A press on a handle without moving it leaves the clips unchanged;
         // don't push an undo step for it.
@@ -826,6 +839,7 @@ public final class ProjectState: ObservableObject {
             audioEngine.tempoMap = snapshot.tempoMap
             keepView(from: old, to: snapshot.tempoMap)
         }
+        Self.restoreMissingStretchedFiles(snapshot.clipsByTrack.values.flatMap { $0.map { ($0.fileURL, $0.tempo) } })
         // A track added after the snapshot is left as it is (adding tracks
         // is not undone), rather than emptied.
         for track in tracks where snapshot.clipsByTrack[track.id] != nil {
@@ -844,6 +858,7 @@ public final class ProjectState: ObservableObject {
                 clip.fadeOutCurve = item.fadeOutCurve
                 clip.sourceTakeNumber = item.sourceTakeNumber
                 clip.isMuted = item.isMuted
+                clip.tempo = item.tempo
                 return clip
             }
             track.replaceClips(restoredClips)
@@ -2011,6 +2026,7 @@ public final class ProjectState: ObservableObject {
                             fadeInCurve: clip.fadeInCurve,
                             fadeOutCurve: clip.fadeOutCurve,
                             sourceTakeNumber: clip.sourceTakeNumber,
+                            tempo: clip.tempo.map { ClipTempoDocument($0) { relativePath(for: $0, to: projectFolderURL) } },
                             filePath: relativePath(for: clip.fileURL, to: projectFolderURL)
                         )
                     },
@@ -2567,6 +2583,13 @@ public final class ProjectState: ObservableObject {
                     return plugin.newInstance()
                 }
             }
+            func recordingURL(_ path: String) -> URL {
+                let clipURL = resolveClipURL(path, relativeTo: projectFolderURL)
+                return autosaveURL == nil ? clipURL : Self.movedRecordingURL(clipURL, recordingsURL: recordingsURL)
+            }
+            Self.restoreMissingStretchedFiles(document.tracks.flatMap { track in
+                track.clips.map { (recordingURL($0.filePath), $0.tempo?.tempo(url: recordingURL)) }
+            })
             var restoredTracks: [AudioTrack] = []
             let takeNumbers = Self.takeNumbers(in: document.tracks)
             for (index, trackDocument) in document.tracks.enumerated() {
@@ -2598,11 +2621,7 @@ public final class ProjectState: ObservableObject {
                     outputDestinationID: isTake ? nil : trackDocument.outputDestinationID
                 )
                 for clipDocument in trackDocument.clips {
-                    var clipURL = resolveClipURL(clipDocument.filePath, relativeTo: projectFolderURL)
-                    if autosaveURL != nil {
-                        clipURL = Self.movedRecordingURL(clipURL, recordingsURL: recordingsURL)
-                    }
-                    let clip = AudioClip(id: clipDocument.id, startTime: clipDocument.startTime, fileURL: clipURL)
+                    let clip = AudioClip(id: clipDocument.id, startTime: clipDocument.startTime, fileURL: recordingURL(clipDocument.filePath))
                     clip.loadMetadata()
                     clip.setTrim(
                         startTime: clipDocument.startTime,
@@ -2616,6 +2635,7 @@ public final class ProjectState: ObservableObject {
                     clip.fadeInCurve = clipDocument.fadeInCurve
                     clip.fadeOutCurve = clipDocument.fadeOutCurve
                     clip.sourceTakeNumber = clipDocument.sourceTakeNumber
+                    clip.tempo = clipDocument.tempo?.tempo(url: recordingURL)
                     track.restoreClip(clip)
                 }
                 if trackDocument.kind == .instrument {
@@ -2713,6 +2733,9 @@ public final class ProjectState: ObservableObject {
                 masterPlugins: masterPlugins
             )
             audioEngine.prepareForPluginGraphRestore()
+            if autosaveURL == nil, let others = try? clipPathsOfOtherProjects() {
+                deleteUnusedStretchedFiles(keeping: others.paths)
+            }
             autosave?.projectSaved(makeProjectDocument(projectFolderURL: projectFolderURL), isNewlyOpened: true)
         } catch {
             presentProjectError(String(localized: "Could not open project: \(error.localizedDescription)"))
@@ -2806,8 +2829,11 @@ public final class ProjectState: ObservableObject {
         func key(_ url: URL) -> String {
             url.standardizedFileURL.resolvingSymlinksInPath().path
         }
-        var usedPaths = Set(tracks.flatMap { $0.clips.map { key($0.fileURL) } })
-        usedPaths.formUnion(clipboard.map { key($0.fileURL) })
+        func recordings(_ file: URL, _ tempo: ClipTempo?) -> [String] {
+            ([file] + (tempo?.rendered.map { [$0.original] + $0.together } ?? [])).map(key)
+        }
+        var usedPaths = Set(tracks.flatMap { $0.clips.flatMap { recordings($0.fileURL, $0.tempo) } })
+        usedPaths.formUnion(clipboard.flatMap { recordings($0.fileURL, $0.tempo) })
         let otherProjectCount: Int
         do {
             let otherPaths = try clipPathsOfOtherProjects()
@@ -2823,7 +2849,7 @@ public final class ProjectState: ObservableObject {
         var historyPaths = Set<String>()
         for snapshot in undoStack + redoStack {
             for clips in snapshot.clipsByTrack.values {
-                historyPaths.formUnion(clips.map { key($0.fileURL) })
+                historyPaths.formUnion(clips.flatMap { recordings($0.fileURL, $0.tempo) })
             }
         }
 
@@ -2986,7 +3012,8 @@ public final class ProjectState: ObservableObject {
         var rewrites: [(clip: AudioClip, extract: Int, sourceStartTime: Double)] = []
         var unreadable: [String] = []
         for track in tracks {
-            for clip in track.clips {
+            // A stretched copy and the recording it is made from stay as they are.
+            for clip in track.clips where clip.tempo?.rendered == nil {
                 let path = key(clip.fileURL)
                 guard let info = infos[path] ?? (try? ClipAudioProcessing.fileInfo(clip.fileURL)),
                       info.sampleRate > 0 else {
@@ -3090,6 +3117,8 @@ public final class ProjectState: ObservableObject {
             let fadeOut = clip.fadeOutDuration
             // Trimmed first: loading the new file clamps the duration to
             // what follows the source start.
+            // The new file begins later in the recording.
+            clip.tempo?.origin += clip.sourceStartTime - rewrite.sourceStartTime
             clip.setTrim(startTime: clip.startTime, sourceStartTime: rewrite.sourceStartTime, duration: clip.duration)
             clip.replaceFile(with: destinations[rewrite.extract])
             clip.setFadeInDuration(fadeIn)
@@ -3109,7 +3138,9 @@ public final class ProjectState: ObservableObject {
             return
         }
 
-        let usedPaths = Set(tracks.flatMap { $0.clips.map { key($0.fileURL) } })
+        let usedPaths = Set(tracks.flatMap { track in
+            track.clips.flatMap { clip in ([clip.fileURL] + (clip.tempo?.rendered.map { [$0.original] + $0.together } ?? [])).map(key) }
+        })
         let recordingsPath = key(recordingsURL)
         let replaced = Set(extracts.map(\.sourcePath))
             .filter { !usedPaths.contains($0) && URL(fileURLWithPath: $0).deletingLastPathComponent().path == recordingsPath }
@@ -3176,7 +3207,8 @@ public final class ProjectState: ObservableObject {
             do {
                 let document = try JSONDecoder().decode(ProjectDocument.self, from: Data(contentsOf: url))
                 for track in document.tracks {
-                    paths += track.clips.map { resolveClipURL($0.filePath, relativeTo: projectFolderURL) }
+                    paths += track.clips.flatMap { [$0.filePath] + ($0.tempo?.recordingPaths ?? []) }
+                        .map { resolveClipURL($0, relativeTo: projectFolderURL) }
                 }
             } catch {
                 throw OtherProjectReadError(fileName: url.lastPathComponent, reason: error.localizedDescription)

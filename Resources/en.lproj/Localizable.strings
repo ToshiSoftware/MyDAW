@@ -722,3 +722,8 @@
 "Time signatures in the file: %lld, starting with %@. They replace all time signatures of the project." = "Time signatures in the file: %lld, starting with %@. They replace all time signatures of the project.";
 "Show Chord Track" = "Show Chord Track";
 "Hide Chord Track" = "Hide Chord Track";
+"Follow Tempo" = "Follow Tempo";
+"Follow Tempo (%lld)" = "Follow Tempo (%lld)";
+"Stretches the clip to the song's tempo without changing its pitch. The recording itself is not changed." = "Stretches the clip to the song's tempo without changing its pitch. The recording itself is not changed.";
+"Fitting recordings to the tempo…" = "Fitting recordings to the tempo…";
+"The recordings could not be fitted to the tempo, so the change was taken back.\n\n%@" = "The recordings could not be fitted to the tempo, so the change was taken back.\n\n%@";

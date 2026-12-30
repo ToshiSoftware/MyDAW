@@ -11,6 +11,16 @@ components.
 - Used for: hosting VST3 plug-ins (`VST3Host/`, linked into MyDAW.app)
 - VST is a registered trademark of Steinberg Media Technologies GmbH.
 
+## Signalsmith Stretch and Signalsmith Linear
+
+- Source: https://github.com/Signalsmith-Audio/signalsmith-stretch
+  (commit 88061fd) and https://github.com/Signalsmith-Audio/linear
+  (commit 7bb1c8f); the headers used are in `VST3Host/signalsmith/`
+- License: MIT License, Copyright (c) Geraint Luff / Signalsmith Audio Ltd.
+  (the license texts are next to the headers)
+- Used for: stretching audio clips that follow the tempo (linked into
+  MyDAW.app)
+
 ## LAME 3.100
 
 - Source: https://lame.sourceforge.io/ (downloaded and checked by SHA-256 in

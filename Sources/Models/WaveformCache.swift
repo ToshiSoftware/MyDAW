@@ -295,7 +295,8 @@ public final class WaveformCache: ObservableObject {
                 let result = loaded ?? LoadedPeaks(
                     peaks: [], channelPeaks: [], fineChannelPeaks: [], fineCombinedPeaks: [], duration: 0.0
                 )
-                for entry in waiting {
+                // Not to a clip that went over to another file meanwhile.
+                for entry in waiting where entry.cache?.sampleSourceURL == url {
                     entry.cache?.apply(result)
                 }
             }
