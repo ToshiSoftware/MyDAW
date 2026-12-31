@@ -239,7 +239,7 @@ extension ProjectState {
         // In a group folder the range covers every audio track of it, or the
         // take with the same number on each.
         let covered = Set(selected.flatMap(groupLanes(of:)).map(\.id))
-        timeSelection = end - start >= 0.01
+        timeSelection = end - start >= AudioClip.minimumDuration
             ? TimeSelection(start: start, end: end, trackIDs: tracks.map(\.id).filter(covered.contains))
             : nil
         // The dots in the range too: the way to select dots lying over clips.
@@ -300,8 +300,8 @@ extension ProjectState {
             _ = track.splitAudio(at: [selection.start, selection.end])
             let cut = track.clips.filter { clip in
                 !before.contains(clip.id)
-                    && clip.startTime >= selection.start - 1e-3
-                    && clip.startTime + clip.duration <= selection.end + 1e-3
+                    && clip.startTime >= selection.start - 1e-6
+                    && clip.startTime + clip.duration <= selection.end + 1e-6
             }.map(\.id)
             guard !cut.isEmpty else { continue }
             track.reorderClips(ClipLayering.raising(Set(cut), primary: nil, in: track.clips.map(\.id)))
@@ -571,7 +571,8 @@ extension ProjectState {
         let time = audioEngine.currentTime
         return menuTargets(trackId: trackId, clipId: clipId).filter { target in
             let offset = time - target.clip.startTime
-            return offset > 0.02 && offset < target.clip.duration - 0.02
+            return offset >= AudioClip.minimumDuration
+                && offset <= target.clip.duration - AudioClip.minimumDuration
         }
     }
 

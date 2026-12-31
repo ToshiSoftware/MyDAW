@@ -150,8 +150,8 @@ public struct ArrangerView: View {
     }
 
     /// Control + wheel, or the plain wheel over the ruler, zooms the timeline
-    /// horizontally around the pointer; Option + wheel changes the track height; Option + Shift + wheel
-    /// changes the waveform vertical scale. `location` is in the arranger's
+    /// horizontally around the pointer; Option + wheel changes the track height;
+    /// Control + Shift + wheel changes the waveform vertical scale. `location` is in the arranger's
     /// coordinates, measured from its top-left corner. Returns true when the
     /// event was consumed.
     private func handleWheel(_ event: NSEvent, at location: CGPoint) -> Bool {
@@ -183,7 +183,9 @@ public struct ArrangerView: View {
             )
             return true
         }
-        guard modifiers == [.option] || modifiers == [.option, .shift] else { return false }
+        let isControlShift = modifiers == [.control, .shift]
+        guard isControlShift || modifiers == [.option] else { return false }
+        if isControlShift, !event.momentumPhase.isEmpty { return true }
         // macOS turns Shift + vertical wheel into horizontal scrolling.
         var delta = abs(event.scrollingDeltaY) >= abs(event.scrollingDeltaX)
             ? event.scrollingDeltaY

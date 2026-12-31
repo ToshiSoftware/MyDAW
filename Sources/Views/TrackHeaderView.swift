@@ -116,17 +116,17 @@ public struct TrackHeaderView: View {
         max(track.trackHeight, minimumRowHeight / max(scale, 0.01))
     }
 
-    /// Shortest drawn row: top padding 6 + name row 16 + gap 2 + resize
-    /// handle 4. Only the name is shown at this height.
+    /// Shortest drawn row: top padding 3 + name row 20 + gap 1 + resize
+    /// handle 4. The name, R / M / S / I and ✕ are shown at this height.
     public static let minimumRowHeight: CGFloat = 28.0
 
-    /// Shortest drawn row that still shows the buttons: top padding 6 +
-    /// name row 16 + spacing 5 + button row 22 + resize handle 4 + gap 3.
-    /// The level meter below them may be cut off. Below this height only
-    /// the name row is shown.
+    /// Shortest drawn row that still shows the second row of buttons: top
+    /// padding 3 + name row 20 + spacing 5 + second row 20 + gap 4 + resize
+    /// handle 4. The level meter below them may be cut off. Below this
+    /// height only the name row is shown.
     public static let controlsRowHeight: CGFloat = 56.0
 
-    /// Whether the row is tall enough for the buttons and the meter.
+    /// Whether the row is tall enough for the second row and the meter.
     private var showsControls: Bool {
         Self.rowHeight(for: track, scale: projectState.trackHeightScale) >= Self.controlsRowHeight - 0.5
     }
@@ -149,8 +149,9 @@ public struct TrackHeaderView: View {
                 .padding(.trailing, -6)
 
             VStack(alignment: .leading, spacing: 5) {
-                // Top Row: Track Name & Channel Mode & Delete
-                HStack(spacing: 6) {
+                // Top row: name, R / M / S / I and delete. All of it shows at
+                // the smallest row height.
+                HStack(spacing: 5) {
                     if track.kind.holdsAudioClips, let folder = projectState.folder(withID: track.folderID) {
                         GroupMark(folder: folder)
                     }
@@ -180,48 +181,8 @@ public struct TrackHeaderView: View {
                             }
                     }
 
-                    Spacer()
+                    Spacer(minLength: 4)
 
-                    // Take mode, then Mono / Stereo badge (instrument tracks
-                    // are stereo and have no takes)
-                    if track.kind == .audio {
-                    TakeModeControls(track: track, projectState: projectState, buttonBase: buttonBase)
-                    Menu {
-                        Button("Mono") { projectState.setInputRouting(for: track, channelMode: .mono) }
-                        Button("Stereo") { projectState.setInputRouting(for: track, channelMode: .stereo) }
-                    } label: {
-                        Text(track.channelMode == .mono ? LocalizedStringKey("Mono") : LocalizedStringKey("Stereo"))
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundColor(.white.opacity(isChannelModeLocked ? 0.35 : 0.8))
-                            .lineLimit(1)
-                            .fixedSize()
-                            .padding(.horizontal, 4)
-                            .frame(height: 16)
-                            .background(Color.white.opacity(isChannelModeLocked ? 0.06 : 0.15))
-                            .background(buttonBase)
-                            .cornerRadius(3)
-                    }
-                    .menuStyle(BorderlessButtonMenuStyle())
-                    .menuIndicator(.hidden)
-                    .fixedSize()
-                    .disabled(isChannelModeLocked)
-                    }
-
-                    // Delete Track Button
-                    Button(action: {
-                        projectState.confirmDeleteTrack(id: track.id)
-                    }) {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 9, weight: .bold))
-                            .foregroundColor(.white.opacity(0.4))
-                    }
-                    .buttonStyle(PlainButtonStyle())
-                    .disabled(isRecordLocked && track.isRecordArmed)
-                }
-
-                // Middle Row: R / M / S buttons & Input Selector
-                if showsControls {
-                HStack(spacing: 5) {
                     // Record Arm [R] (Record Mode vs Playback Mode)
                     Button(action: {
                         projectState.toggleRecordArm(for: track)
@@ -297,6 +258,50 @@ public struct TrackHeaderView: View {
                     .trackRowHelp(track.isInputMonitoring
                         ? (track.isRecordArmed ? "Input Monitoring (On)" : "Input Monitoring (active when Record is armed)")
                         : "Input Monitoring (Off)")
+                    } else {
+                        // Keeps R / M / S in line with the audio tracks'.
+                        Color.clear.frame(width: 22, height: 20)
+                    }
+
+                    // Delete Track Button
+                    Button(action: {
+                        projectState.confirmDeleteTrack(id: track.id)
+                    }) {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundColor(.white.opacity(0.4))
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                    .disabled(isRecordLocked && track.isRecordArmed)
+                    .padding(.leading, 2)
+                }
+                .frame(height: 20)
+
+                // Second row: takes, Mono / Stereo, automation & input selector
+                if showsControls {
+                HStack(spacing: 4) {
+                    // Instrument tracks are stereo and have no takes.
+                    if track.kind == .audio {
+                    TakeModeControls(track: track, projectState: projectState, buttonBase: buttonBase)
+                    Menu {
+                        Button("Mono") { projectState.setInputRouting(for: track, channelMode: .mono) }
+                        Button("Stereo") { projectState.setInputRouting(for: track, channelMode: .stereo) }
+                    } label: {
+                        Text(track.channelMode == .mono ? LocalizedStringKey("Mono") : LocalizedStringKey("Stereo"))
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundColor(.white.opacity(isChannelModeLocked ? 0.35 : 0.8))
+                            .lineLimit(1)
+                            .fixedSize()
+                            .padding(.horizontal, 4)
+                            .frame(height: 16)
+                            .background(Color.white.opacity(isChannelModeLocked ? 0.06 : 0.15))
+                            .background(buttonBase)
+                            .cornerRadius(3)
+                    }
+                    .menuStyle(BorderlessButtonMenuStyle())
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .disabled(isChannelModeLocked)
                     }
 
                     // Volume Automation [A]: the blue line in this track's lane.
@@ -315,7 +320,7 @@ public struct TrackHeaderView: View {
                     VolumeAutomationReadout(clock: projectState.audioEngine.transportClock, owner: track)
                         .trackRowHelp("Automation gain at the playhead")
 
-                    Spacer()
+                    Spacer(minLength: 0)
 
                     if track.kind == .instrument {
                         InstrumentSelector(track: track, projectState: projectState)
@@ -332,6 +337,7 @@ public struct TrackHeaderView: View {
                         )
                     }
                 }
+                .frame(height: 20)
 
                 // AppKit: its 30 Hz updates stay out of SwiftUI.
                 LevelMeterView(meter: track.meter, isRecordArmed: track.isAudioRecordArmed)
@@ -339,7 +345,8 @@ public struct TrackHeaderView: View {
 
             }
             .padding(.horizontal, 8)
-            .padding(.vertical, 6)
+            .padding(.top, 3)
+            .padding(.bottom, 6)
             // minHeight 0 lets the frame be shorter than its content, so the
             // content stays pinned to the top and only the meter is cut off.
             .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)

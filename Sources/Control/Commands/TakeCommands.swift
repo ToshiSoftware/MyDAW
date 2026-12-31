@@ -199,7 +199,7 @@ enum TakeCommands {
                 let take = try ControlReferences.take(context.params, in: state)
                 guard let start = try ControlUnits.position(context.params, "start", in: state) else { throw ControlError.missing("start") }
                 guard let end = try ControlUnits.position(context.params, "end", in: state) else { throw ControlError.missing("end") }
-                guard end - start >= 0.02 else { throw ControlError.invalid("end", "at least 20 ms after 'start'") }
+                guard end - start >= AudioClip.minimumDuration else { throw ControlError.invalid("end", "at least 0.1 ms after 'start'") }
                 guard state.groupLanes(of: take).contains(where: { ProjectState.hasSound(in: $0, from: start, to: end) }) else {
                     throw ControlError(.invalidParams, "Take \(take.takeNumber) has no unmuted clip in this range.", hint: "take.list shows its clips.")
                 }

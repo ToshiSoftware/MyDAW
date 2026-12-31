@@ -19,9 +19,16 @@ Released: 2026-12-30
 - Importing a MIDI file can be undone with ⌘Z.
 - Copying a range of a take to the track now **places the take's clips as they are** instead of making one clip of them. The copy stays the same as the take when the tempo changes. Only clips are copied, not the silence around or between them.
 - **Drag the lower half of an audio clip's waveform to select a range**, and the upper half to move the clip. A range cut out with ⌘T goes to the top layer.
+- The pointer is an **open hand** over the upper half of an audio clip and while you drag the clip. The clip moves only sideways until the pointer leaves its track.
+- Fixed the pointer sometimes staying an arrow over the lower half of a take instead of the text pointer.
+- **R, M, S and I are now to the right of the track name** in the track header, so they can be pressed even at the smallest track height. TAKE and Mono / Stereo moved to the row below.
+- Dragging the lower half of a waveform now **starts the range selection at once**, and very short ranges can be selected at high zoom.
+- Fixed ⌘T on a range shorter than 20 ms removing that part of the audio, or not cutting at all. Clips can now be as short as 0.1 ms.
+- The fade of a clip lying under another one can now be changed while part of the fade shows.
 - **Fades are added automatically** where the sound would break off when a clip is moved onto another one, moved away or deleted. Set their length and shape with Fade Shape Settings… in the right-click menu. Fades that are already there are not changed.
 - Where overlapping clips crossfade, **one waveform shows what is heard**. While a clip or one of its edges is dragged, the plain waveform is shown without fades.
 - **Control + mouse wheel** zooms the time axis around the pointer, and the highest zoom is now 16 times higher.
+- **Control + Shift + mouse wheel** changes the waveform height. It replaces ⌥⇧ + wheel.
 - **Strip Silence…** in a clip's right-click menu now shows the result on screen while you move the sliders for threshold, minimum silence, fade time and fade curve. OK applies it.
 - **Note**: MyDAW 5.6 and earlier do not read tempo and time signature changes during the song, and saving there loses them.
 

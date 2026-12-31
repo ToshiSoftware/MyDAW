@@ -82,11 +82,11 @@ struct ClipHandleEdit {
     }
 
     /// Moves the start edges to `time`: no further than the first sample any
-    /// of the files has, nor closer than 20 ms to an end.
+    /// of the files has, nor closer than the shortest clip to an end.
     func trimStart(to time: Double) {
         guard let dragged = members.first else { return }
         let lower = members.map { -$0.sourceStart }.max() ?? 0
-        let upper = members.map { $0.duration - 0.02 }.min() ?? 0
+        let upper = members.map { $0.duration - AudioClip.minimumDuration }.min() ?? 0
         let delta = min(upper, max(lower, time - dragged.start))
         for member in members {
             member.clip.setTrim(
@@ -98,15 +98,15 @@ struct ClipHandleEdit {
     }
 
     /// Moves the end edges to `time`: no further than the last sample any of
-    /// the files has, nor closer than 20 ms to a start.
+    /// the files has, nor closer than the shortest clip to a start.
     func trimEnd(to time: Double) {
         guard let dragged = members.first else { return }
         // A missing file's length is not known.
         let upper = members.map {
             $0.clip.originalDuration > 0
-                ? max(0.02, $0.clip.originalDuration - $0.sourceStart) - $0.duration : .infinity
+                ? max(AudioClip.minimumDuration, $0.clip.originalDuration - $0.sourceStart) - $0.duration : .infinity
         }.min() ?? 0
-        let lower = members.map { 0.02 - $0.duration }.max() ?? 0
+        let lower = members.map { AudioClip.minimumDuration - $0.duration }.max() ?? 0
         let delta = max(lower, min(upper, time - dragged.start - dragged.duration))
         for member in members {
             member.clip.setTrim(
@@ -415,7 +415,7 @@ extension ProjectState {
                   let latest = clips.map({ $0.startTime + $0.duration }).max(),
                   start - earliest + latest - end > 0,
                   start - earliest < Self.recordedClipTolerance, latest - end < Self.recordedClipTolerance,
-                  end - start >= 0.02 else { continue }
+                  end - start >= AudioClip.minimumDuration else { continue }
             for clip in clips {
                 clip.setTrim(
                     startTime: start, sourceStartTime: clip.sourceStartTime + start - clip.startTime,

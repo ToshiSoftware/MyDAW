@@ -443,7 +443,7 @@ struct VolumeAutomationReadout<Owner: VolumeAutomationOwner>: View {
             .font(.system(size: 9, weight: .semibold, design: .monospaced))
             .foregroundColor(isOn ? automationBlue : .white.opacity(0.3))
             .lineLimit(1)
-            .frame(width: 54, height: 20)
+            .frame(width: 46, height: 20)
             .background(Color.black.opacity(0.3))
             .cornerRadius(3)
     }

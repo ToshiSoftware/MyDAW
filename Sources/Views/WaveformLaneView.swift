@@ -1144,6 +1144,8 @@ private struct AudioClipView: View {
     @State private var dragStartLocationY: CGFloat?
     @State private var dragTargetTrackId: UUID?
     @State private var isRangeDragging = false
+    /// The press became a range selection, however short: not a click.
+    @State private var didRangeDrag = false
     /// The press landed in the lower half of the clip (a range drag).
     @State private var pressedInLowerHalf = false
     /// The selection was already changed at mouse-down, so mouse-up leaves it.
@@ -1209,8 +1211,16 @@ private struct AudioClipView: View {
         let clipWidth = max(4.0, CGFloat(displayDuration) * projectState.pixelsPerSecond)
         let isSelected = track.selectedClipIDs.contains(clip.id)
         let clipGainScale = CGFloat(pow(10.0, clip.gainDB / 20.0))
-        let fadeInLocked = ClipLayering.isEdgeCovered(layerSpans, clip: clip.id, atStart: true)
-        let fadeOutLocked = ClipLayering.isEdgeCovered(layerSpans, clip: clip.id, atStart: false)
+        // Not while the handle is held: it would vanish under the pointer when
+        // the fade gets short enough to lie wholly under the upper clip.
+        let fadeInLocked = fadeInStartDuration == nil && ClipLayering.isFadeLocked(
+            layerSpans, clip: clip.id, atStart: true, duration: clip.fadeInDuration)
+        let fadeOutLocked = fadeOutStartDuration == nil && ClipLayering.isFadeLocked(
+            layerSpans, clip: clip.id, atStart: false, duration: clip.fadeOutDuration)
+        let fadeInHandleProgress = ClipLayering.curveHandleProgress(
+            layerSpans, clip: clip.id, atStart: true, duration: clip.fadeInDuration)
+        let fadeOutHandleProgress = ClipLayering.curveHandleProgress(
+            layerSpans, clip: clip.id, atStart: false, duration: clip.fadeOutDuration)
         let fadeInCurve = ClipLayering.resolvedCurve(layerSpans, clip: clip.id, atStart: true)
         let fadeOutCurve = ClipLayering.resolvedCurve(layerSpans, clip: clip.id, atStart: false)
         // While a clip is moved over this lane, or the start or end of one in
@@ -1345,13 +1355,19 @@ private struct AudioClipView: View {
                 RoundedRectangle(cornerRadius: 3)
                     .stroke(isSelected ? Color.white : track.color.opacity(0.9), lineWidth: isSelected ? 2 : 1)
             )
-            // The text pointer over the lower half, where a drag selects a range.
-            .overlay(alignment: .bottom) {
+            // An open hand over the upper half, where a drag moves the clip, and
+            // the text pointer over the lower half, where it selects a range.
+            // A take's lane has these pointers itself.
+            .overlay {
                 if track.kind != .take {
-                    Color.clear
-                        .frame(height: max(20.0, height) / 2.0)
-                        .contentShape(Rectangle())
-                        .hoverCursor(.iBeam)
+                    VStack(spacing: 0) {
+                        Color.clear
+                            .contentShape(Rectangle())
+                            .hoverCursor(.openHand)
+                        Color.clear
+                            .contentShape(Rectangle())
+                            .hoverCursor(.iBeam)
+                    }
                 }
             }
             // Under every handle, so all of them stay visible and usable.
@@ -1395,8 +1411,8 @@ private struct AudioClipView: View {
                 if !fadeInLocked && !isActiveClip && !isGeometryPreview && !isMoving && fadeWidth >= 16.0 {
                     curveHandle
                         .offset(
-                            x: fadeWidth / 2.0 - 10.0,
-                            y: curveHandleY(fadeInCurve) - 10.0
+                            x: fadeWidth * fadeInHandleProgress - 10.0,
+                            y: curveHandleY(fadeInCurve, at: fadeInHandleProgress) - 10.0
                         )
                         .gesture(curveGesture(atStart: true, resolved: fadeInCurve))
                         .simultaneousGesture(TapGesture(count: 2).onEnded { resetCurve(atStart: true) })
@@ -1407,8 +1423,8 @@ private struct AudioClipView: View {
                 if !fadeOutLocked && !isActiveClip && !isGeometryPreview && !isMoving && fadeWidth >= 16.0 {
                     curveHandle
                         .offset(
-                            x: -fadeWidth / 2.0 + 10.0,
-                            y: curveHandleY(fadeOutCurve) - 10.0
+                            x: -fadeWidth * fadeOutHandleProgress + 10.0,
+                            y: curveHandleY(fadeOutCurve, at: fadeOutHandleProgress) - 10.0
                         )
                         .gesture(curveGesture(atStart: false, resolved: fadeOutCurve))
                         .simultaneousGesture(TapGesture(count: 2).onEnded { resetCurve(atStart: false) })
@@ -1434,11 +1450,12 @@ private struct AudioClipView: View {
                     let isFadeIn = curveDragIsFadeIn
                     let curve = isFadeIn ? fadeInCurve : fadeOutCurve
                     let fadeWidth = CGFloat(isFadeIn ? clip.fadeInDuration : clip.fadeOutDuration) * projectState.pixelsPerSecond
-                    let handleX = isFadeIn ? fadeWidth / 2.0 : clipWidth - fadeWidth / 2.0
+                    let progress = isFadeIn ? fadeInHandleProgress : fadeOutHandleProgress
+                    let handleX = isFadeIn ? fadeWidth * progress : clipWidth - fadeWidth * progress
                     EditValueTooltip(text: Self.formatCurve(curve))
                         .offset(
                             x: handleX + 12.0,
-                            y: curveHandleY(curve) - 8.0
+                            y: curveHandleY(curve, at: progress) - 8.0
                         )
                 }
             }
@@ -1453,7 +1470,9 @@ private struct AudioClipView: View {
             .opacity(projectState.clipDragPreview?.clipIDs.contains(clip.id) == true ? 0 : 1)
             .contentShape(Rectangle())
             .gesture(
-                    DragGesture(coordinateSpace: .named("timelineScroll"))
+                    // 1 point, so a range starts at once; moving the clip
+                    // starts later (`moveStartDistance`).
+                    DragGesture(minimumDistance: 1, coordinateSpace: .named("timelineScroll"))
                     .onChanged { value in
                             let pixelsPerSecond = projectState.pixelsPerSecond
                             if dragStartTime == nil && !isRangeDragging {
@@ -1461,12 +1480,17 @@ private struct AudioClipView: View {
                                 if modifiers.contains(.command) || pressedInLowerHalf {
                                     // Cmd-drag, or a drag from the lower half of the
                                     // waveform (as in a take), selects a time range.
+                                    // With a key held a click adds to the selection,
+                                    // so it may shake a little.
+                                    guard modifiers.isDisjoint(with: [.command, .shift]) || !value.isClick else { return }
                                     isRangeDragging = true
+                                    didRangeDrag = true
                                     projectState.beginTimeSelection(
                                         atTime: Double(value.startLocation.x / pixelsPerSecond),
                                         timelineY: value.startLocation.y
                                     )
                                 } else {
+                                    guard value.distance >= Self.moveStartDistance else { return }
                                     projectState.beginClipEdit()
                                     if !track.selectedClipIDs.contains(clip.id) {
                                         if modifiers.contains(.shift) {
@@ -1484,6 +1508,9 @@ private struct AudioClipView: View {
                                     dragTargetTrackId = track.id
                                     dragStartLocationY = value.startLocation.y
                                     projectState.beginClipDragPreview()
+                                    DragCursor.hold(.openHand) { [weak projectState] in
+                                        projectState?.clipDragPreview != nil
+                                    }
                                 }
                             }
                             if isRangeDragging {
@@ -1505,17 +1532,24 @@ private struct AudioClipView: View {
                             projectState.updateGroupDrag(delta: newStartTime - initialStartTime)
                             let targetTrackId = projectState.trackID(atTimelineY: value.location.y)
                             dragTargetTrackId = targetTrackId
+                            // Sideways only until the pointer leaves the clip's
+                            // own track, as for MIDI clips.
                             projectState.updateClipDragPreview(
-                                verticalOffset: value.location.y - (dragStartLocationY ?? value.startLocation.y),
+                                verticalOffset: targetTrackId == track.id
+                                    ? 0
+                                    : value.location.y - (dragStartLocationY ?? value.startLocation.y),
                                 trackDelta: trackDelta(to: targetTrackId)
                             )
                     }
-                    .onEnded { _ in
+                    .onEnded { value in
                             if isRangeDragging {
                                 isRangeDragging = false
                                 projectState.endTimeSelection()
+                                // Hardly moved: a click.
+                                if value.isClick { selectOnClick() }
                                 return
                             }
+                            guard dragStartTime != nil else { return }
                             projectState.endGroupDrag(trackDelta: trackDelta(to: dragTargetTrackId))
                             dragStartTime = nil
                             dragStartLocationX = nil
@@ -1617,9 +1651,14 @@ private struct AudioClipView: View {
     /// removes it from the selection.
     /// Mouse-down on an unselected clip selects it (Shift adds). Cmd waits
     /// for mouse-up, as Cmd-drag selects a time range instead.
+    /// How far (points) the pointer goes before the clip or its edge moves,
+    /// so a click does not shift it.
+    private static let moveStartDistance: CGFloat = 10
+
     private func pressDown() {
         let modifiers = NSEvent.modifierFlags
         let isSelected = track.selectedClipIDs.contains(clip.id)
+        didRangeDrag = false
         handledOnPress = !modifiers.contains(.command) && !isSelected
         guard handledOnPress else { return }
         if modifiers.contains(.shift) {
@@ -1635,7 +1674,7 @@ private struct AudioClipView: View {
     /// whole selection.
     private func pressUp(isClick: Bool) {
         defer { handledOnPress = false }
-        guard isClick, !handledOnPress else { return }
+        guard isClick, !handledOnPress, !didRangeDrag else { return }
         selectOnClick()
     }
 
@@ -1650,8 +1689,8 @@ private struct AudioClipView: View {
 
     /// Middle of a curve handle. In a take it stays in the upper half, off
     /// the fade line when the curve is low: the lower half selects ranges.
-    private func curveHandleY(_ curve: FadeCurve) -> CGFloat {
-        let y = max(20.0, height) * CGFloat(1.0 - curve.midpointGain)
+    private func curveHandleY(_ curve: FadeCurve, at progress: Double) -> CGFloat {
+        let y = max(20.0, height) * CGFloat(1.0 - curve.value(progress))
         return track.kind == .take ? min(y, max(0.0, height / 2.0 - 8.0)) : y
     }
 
@@ -1799,8 +1838,9 @@ private struct AudioClipView: View {
     }
 
     private var leftTrimGesture: some Gesture {
-        DragGesture(coordinateSpace: .named("timeline"))
+        DragGesture(minimumDistance: 1, coordinateSpace: .named("timeline"))
             .onChanged { value in
+                guard isTrimming || value.distance >= Self.moveStartDistance else { return }
                 HandleCursor.resizeRight.nsCursor.set()
                 if !isTrimming {
                     projectState.beginClipHandleEdit(clip, on: track)
@@ -1819,8 +1859,9 @@ private struct AudioClipView: View {
     }
 
     private var rightTrimGesture: some Gesture {
-        DragGesture(coordinateSpace: .named("timeline"))
+        DragGesture(minimumDistance: 1, coordinateSpace: .named("timeline"))
             .onChanged { value in
+                guard isTrimming || value.distance >= Self.moveStartDistance else { return }
                 HandleCursor.resizeLeft.nsCursor.set()
                 if !isTrimming {
                     projectState.beginClipHandleEdit(clip, on: track)
@@ -1886,6 +1927,12 @@ private struct PressModifier: ViewModifier {
     }
 }
 
+private extension DragGesture.Value {
+    var distance: CGFloat { hypot(translation.width, translation.height) }
+    /// So short a range drag is meant as a click.
+    var isClick: Bool { distance < 3 }
+}
+
 private extension View {
     func onPress(clickTolerance: CGFloat, down: @escaping () -> Void,
                  up: @escaping (_ isClick: Bool) -> Void) -> some View {
@@ -1931,10 +1978,11 @@ private struct TakeRangeArea: View {
                     .fill(Color.white.opacity(0.18))
                     .frame(height: 0.5)
             }
+            .background(TakeRangeCursorTracker())
             .contentShape(Rectangle())
             .hoverCursor(.iBeam)
             .gesture(
-                DragGesture(minimumDistance: 3, coordinateSpace: .named("timelineScroll"))
+                DragGesture(minimumDistance: 1, coordinateSpace: .named("timelineScroll"))
                     .onChanged { value in
                         let pps = projectState.pixelsPerSecond
                         if projectState.timeSelectionAnchor == nil {
@@ -1948,7 +1996,11 @@ private struct TakeRangeArea: View {
                             timelineY: value.startLocation.y
                         )
                     }
-                    .onEnded { _ in projectState.endTimeSelection() }
+                    .onEnded { value in
+                        projectState.endTimeSelection()
+                        // Hardly moved: a click.
+                        if value.isClick { projectState.timeSelection = nil }
+                    }
             )
             .onTapGesture {
                 projectState.clearSelection()
@@ -1985,6 +2037,8 @@ private struct TakeLaneCursor: ViewModifier {
 private enum HandleCursor {
     /// Time range selection.
     case iBeam
+    /// Moving a clip.
+    case openHand
     /// Clip start: the arrow points right only.
     case resizeRight
     /// Clip end: the arrow points left only.
@@ -2004,6 +2058,7 @@ private enum HandleCursor {
         case .resizeUpDown: return .resizeUpDown
         case .pointingHand: return .pointingHand
         case .iBeam: return .iBeam
+        case .openHand: return .openHand
         }
     }
 }
@@ -2036,7 +2091,31 @@ private struct HoverCursor: ViewModifier {
         case .resizeUpDown: return .rowResize
         case .pointingHand: return .link
         case .iBeam: return .horizontalText
+        case .openHand: return .grabIdle
         }
+    }
+}
+
+/// Keeps a pointer shape during a drag. The hosting view sets its own pointer
+/// again after every layout, the arrow once the dragged view is hidden, so
+/// this sets the shape last in each turn of the run loop.
+@MainActor
+private enum DragCursor {
+    /// Shows `cursor` for as long as `isDragging` is true.
+    static func hold(_ cursor: NSCursor, while isDragging: @escaping @MainActor () -> Bool) {
+        let observer = CFRunLoopObserverCreateWithHandler(
+            nil, CFRunLoopActivity.beforeWaiting.rawValue, true, .max
+        ) { observer, _ in
+            MainActor.assumeIsolated {
+                if isDragging() {
+                    if NSCursor.current != cursor { cursor.set() }
+                } else {
+                    CFRunLoopObserverInvalidate(observer)
+                }
+            }
+        }
+        CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
+        cursor.set()
     }
 }
 
@@ -2089,6 +2168,78 @@ private struct TrimCursorTracker: NSViewRepresentable {
 
         override func mouseExited(with event: NSEvent) {
             if !isButtonDown && resetsOnExit { NSCursor.arrow.set() }
+        }
+    }
+}
+
+/// The text pointer over a take's lower half also from AppKit. With SwiftUI's
+/// pointer style alone it was now and then the arrow, which the hosting view
+/// sets again after a layout. No handle lies over this area, so the pointer
+/// is kept for as long as it rests here.
+private struct TakeRangeCursorTracker: NSViewRepresentable {
+    func makeNSView(context: Context) -> TrackerView { TrackerView() }
+    func updateNSView(_ nsView: TrackerView, context: Context) {}
+
+    static func dismantleNSView(_ nsView: TrackerView, coordinator: ()) { nsView.stopHolding() }
+
+    final class TrackerView: NSView {
+        private var observer: CFRunLoopObserver?
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        override func updateTrackingAreas() {
+            super.updateTrackingAreas()
+            trackingAreas.forEach(removeTrackingArea)
+            addTrackingArea(NSTrackingArea(
+                rect: .zero,
+                options: [.mouseEnteredAndExited, .mouseMoved, .activeAlways, .inVisibleRect],
+                owner: self
+            ))
+        }
+
+        override func mouseEntered(with event: NSEvent) { hold() }
+        override func mouseMoved(with event: NSEvent) { hold() }
+
+        /// Only in the default mode: menus and drags show their own pointers.
+        private func hold() {
+            guard observer == nil else { return keepPointer() }
+            let new = CFRunLoopObserverCreateWithHandler(
+                nil, CFRunLoopActivity.beforeWaiting.rawValue, true, .max
+            ) { [weak self] observer, _ in
+                MainActor.assumeIsolated {
+                    if let self { self.keepPointer() } else { CFRunLoopObserverInvalidate(observer) }
+                }
+            }
+            observer = new
+            CFRunLoopAddObserver(CFRunLoopGetMain(), new, .defaultMode)
+            keepPointer()
+        }
+
+        func stopHolding() {
+            if let observer { CFRunLoopObserverInvalidate(observer) }
+            observer = nil
+        }
+
+        private func keepPointer() {
+            guard let window else { return stopHolding() }
+            let place = window.mouseLocationOutsideOfEventStream
+            // The visible rect alone can reach past the view's own bounds.
+            guard bounds.intersection(visibleRect).contains(convert(place, from: nil)) else {
+                stopHolding()
+                // Unless the new place has set its own: the hand in the
+                // take's upper half, else the arrow.
+                if NSCursor.current == .iBeam {
+                    let area = convert(bounds, to: nil)
+                    let isAbove = place.y >= area.maxY && place.y < area.maxY + area.height
+                        && place.x >= area.minX && place.x <= area.maxX
+                    (isAbove ? NSCursor.openHand : .arrow).set()
+                }
+                return
+            }
+            guard NSCursor.current != .iBeam, NSEvent.pressedMouseButtons == 0 else { return }
+            // Not under another window, such as a plug-in's.
+            let top = NSWindow.windowNumber(at: window.convertPoint(toScreen: place), belowWindowWithWindowNumber: 0)
+            if top == window.windowNumber { NSCursor.iBeam.set() }
         }
     }
 }

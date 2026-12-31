@@ -67,7 +67,7 @@
 | `meter`（`TrackMeter`）、`currentInputPeak`, `currentOutputPeak`, `outputStereoPeak` | メーター値。値は別オブジェクト `TrackMeter` が持ち（`update(inputPeak:outputPeak:)` は変化したときだけ通知）、30 Hz の更新でトラックを監視する全ビュー（ヘッダ・波形レーン・ミキサー）が再描画されないようにしている。表示はメーター専用のサブビュー（`TrackHeaderMeter`、`TrackFaderColumn`）だけが `meter` を監視する。3 つのプロパティは読み取り専用 |
 
 - `clips` の変更時、各クリップの `objectWillChange` をトラックへ中継する（下のクリップの重なり表示を更新するため）。
-- **`addClip(startTime:fileURL:)`**、**`moveClip(id:to:)`**、**`deleteClip(id:removeFile:)`**（他から参照されないファイルのみ削除）、**`duplicateClip(id:)`**（直後に複製）、**`splitClip(id:at:)`**（左右 20 ms 未満の分割は拒否）、**`removeClipForTransfer(id:)`**、**`restoreClip(_:)`**、**`insertClip(_:below:)`**（指定クリップの直下のレイヤーへ挿入）、**`replaceClips(_:)`**（選択は残ったクリップに絞る）。
+- **`addClip(startTime:fileURL:)`**、**`moveClip(id:to:)`**、**`deleteClip(id:removeFile:)`**（他から参照されないファイルのみ削除）、**`duplicateClip(id:)`**（直後に複製）、**`splitClip(id:at:)`**（左右が `minimumDuration` 未満の分割は拒否）、**`removeClipForTransfer(id:)`**、**`restoreClip(_:)`**、**`insertClip(_:below:)`**（指定クリップの直下のレイヤーへ挿入）、**`replaceClips(_:)`**（選択は残ったクリップに絞る）。
 - **範囲編集**: **`clipPieces(from:to:)`**（範囲部分の複製列）、**`removeAudio(from:to:)`**（範囲内を削除し、跨ぐクリップは前後に分割）、**`cropAudio(from:to:)`**（範囲内だけ残す）、**`splitAudio(at:)`**（指定時刻で分割）。いずれもレイヤー順を保って組み替え、変更があれば true を返す。
 - **`insertPlugin(_:)`／`removePlugin(id:)`／`movePlugin(id:before:)`**: インサートの編集。
 
@@ -78,10 +78,10 @@
 - 追加の属性: `gainDB`（−∞〜+36。`setGainDB` は `silenceGainDB`（−72）以下を −∞ に、`maximumGainDB`（36）で上限。JSON には −∞ を書けないため `ClipDocument` は −144 で保存し、読み込みで −∞ に戻る）、`isMuted`、`fadeInDuration`／`fadeOutDuration`、`fadeInCurve`／`fadeOutCurve`（`FadeCurve`、既定 `.auto`）、`sampleRate`、`originalDuration`（ファイル全長）、`waveformCache`。
 - **`loadMetadata()`**: ファイルのサンプルレートと長さを読み、波形ピークの非同期読込を開始する。`duration` は利用可能な範囲に制限。
 - **`gainDB` の −∞ についての注意**: 無音は本当の `-infinity` で持つ（倍率 `pow(10, gainDB / 20)` がちょうど 0 になる）。この値を使うコードを足すときは次を守る：(1) JSON などへ直接書かない（`JSONEncoder` が例外を投げて保存に失敗する。`ClipDocument` のように有限値に置き換える）、(2) 整数へ変換しない（実行時エラーで停止する）、(3) 0 を掛ける・無限大と足し引きするなど NaN になる計算をしない（ドラッグのように、計算の起点が −∞ のときは `silenceGainDB` から始める）。表示は `isFinite` で分けて「-∞ dB」とする。
-- **`setTrim(startTime:sourceStartTime:duration:)`**: 最短 0.02 秒。
+- **`setTrim(startTime:sourceStartTime:duration:)`**: 最短は `AudioClip.minimumDuration`（0.0001 秒）。
 - **`setFadeInDuration`／`setFadeOutDuration`**: 0〜`duration` に制限。
 - **`duplicate(at:)`**: 同じファイルを参照する複製（フェードとカーブも複製）。
-- **`piece(from:to:)`**: タイムライン上の区間に当たる部分を新しいクリップとして返す（20 ms 未満は nil）。フェードとカーブは元のクリップと共有する端だけ引き継ぐ。
+- **`piece(from:to:)`**: タイムライン上の区間に当たる部分を新しいクリップとして返す（`AudioClip.minimumDuration` 0.1 ms 未満は nil。選択範囲の最短も同じ）。フェードとカーブは元のクリップと共有する端だけ引き継ぐ。
 
 ### `ClipLayering.swift`
 
@@ -105,7 +105,9 @@
 | `spans(for: [AudioClip])` | クリップ配列からスパン列を作る（実際に再生可能な長さで `end` を計算） |
 | `gain(_:clip:at:)` | 時刻 t におけるクリップの最終エンベロープ = 自身のフェード × 上位クリップの透過率の積 |
 | `segments(_:clip:)` | クリップを `.plain`（無加工）／`.hidden`（上位に完全に隠れる）／`.shaped`（エンベロープ必要）の区間へ分割 |
-| `isEdgeCovered(_:clip:atStart:)` | クリップの端が上位クリップに覆われているか（フェードハンドルのロック判定） |
+| `isEdgeCovered(_:clip:atStart:)` | クリップの端が上位クリップに覆われているか |
+| `isFadeLocked(_:clip:atStart:duration:)` | フェードを操作できないか。端が覆われていて、フェードが 0 か全体が隠れているとき。一部でも見えていれば操作できる |
+| `curveHandleProgress(_:clip:atStart:duration:)` | フェードカーブのハンドルを置く位置（0〜1）。ふつうは中央。中央が覆われているときは、見えている部分の真ん中 |
 | `resolvedCurve(_:clip:atStart:)` | 描画用に `.auto` を具体化したフェードカーブ |
 | `envelope(_:clip:)` | クリップ先頭からの秒数 → 最終ゲインの関数。フェードも重なりもなければ nil（波形の振幅表示に使用） |
 
@@ -585,10 +587,10 @@ AU のパラメータツリーからスライダー一覧を生成する汎用 U
 - **ルーラーの位置**: ルーラーはトラックの実際のスクロール量でずらす（`TimelineScrollOffset` が `trackOffset` を使う。なければ `time × pixelsPerSecond`）。ズームでトラックが一瞬止められても、ボールと再生位置の線は一致する。
 - **タイムラインの長さと幅**: `songLength()` ＝ 60 秒、最後のクリップの終わり＋5 秒、終了フラグ＋5 秒のうち最大。ルーラーのクリックや再生しっぱなしでは延びない。`timelineWidth(viewportWidth:)` ＝ 表示幅と、（曲の長さ・`parkedPlayheadTime`・`playheadExtentTime` の最大）× 拡大率の大きいほう。`playheadExtentTime` は再生・録音中だけ再生位置の 1 画面＋30 秒先まで上げ（自動スクロールに 1 画面先の内容が要る）、停止で 0 に戻す。`parkedPlayheadTime` は、停止中に曲の終わりより先にある再生位置を残す（それ以外は 0。クロックから更新するので、先頭へ戻すと幅も戻る）。`pastSongShade` が曲の終わりより先のルーラーとレーンを暗くする（黒 28%、操作は受けない）。
 - **`ScrollThumbBar`**（V5.3）: スクロールバー（`axis` で横か縦）。つまみの位置と長さが見えている範囲を示す。ドラッグで動き、つまみの横のクリックで 0.9 画面分動く。`TimelineScrollBar`（トラック）と `PanelScrollBar`（ミキサー、ピアノロール）、縦の `PanelVerticalScrollBar`（トラックの右端。`trackRowsScroll`、`VerticalScrollObserver` が位置を知らせる。ピアノロールの右端。`PianoRollController.verticalScrollPosition`、単位はポイント。ルーラーと下の欄の横には出さない）が使う。`NSScroller` は、操作中の実行ループが再生位置とメーターのタイマーを止めるため使わない。
-- **`ArrangerWheelMonitor`**: アレンジャー全体（ルーラー含む）でのスクロールホイールとピンチをローカルイベントモニターで受ける。ルーラー上のホイールとピンチはポインター位置を基準に時間方向ズーム、⌥＋ホイールはトラック高さ（ポインター位置を中心）、⌥⇧＋ホイールは波形縦倍率（shift による横スクロール変換にも対応）。処理したイベントはスクロールビューへ渡さない。
+- **`ArrangerWheelMonitor`**: アレンジャー全体（ルーラー含む）でのスクロールホイールとピンチをローカルイベントモニターで受ける。ルーラー上のホイールとピンチはポインター位置を基準に時間方向ズーム、⌥＋ホイールはトラック高さ（ポインター位置を中心）、Ctrl⇧＋ホイールは波形縦倍率（shift による横スクロール変換にも対応）。処理したイベントはスクロールビューへ渡さない。
 
 ### `TrackHeaderView.swift`
-幅は `ArrangerLayout.headerWidth`。左端のカラーバー（クリックで `TrackColorPalette`：16 色プリセット＋カスタム。フォルダとミキサーの線でも使う）、名前（ダブルクリックで編集。カレントトラックは白地に黒で反転表示、編集中は通常表示）、モノ／ステレオ切替（1／2）、削除、R／M／S／I（M／S の表示は `HeaderToggleLabel`：フォルダで有効な間はグレーで点灯し、ボタンは無効）、入力チャンネル選択、メーター（録音待機時は入力、それ以外は出力）、下端ドラッグで高さ変更（`VerticalResizeHandle`。画面座標で測り、倍率で割って `trackHeight` に反映。表示の高さは `minimumRowHeight` 56pt 以上）。中身は上詰めで、低いときはメーターから下が不透明な下端の帯の裏に隠れる。それ以外の所のドラッグはトラックの並べ替え（ジェスチャーは `ArrangerView` が付ける）。（v3.1）R が ON のトラックは背景を赤みのある色にし（選択中は少し明るく）、R のボタン面（`RecordArmLabel`）は録音を待つ間 `Blinking` で赤く点滅し、そのトラックの録音中（エンジンの `isRecording`。パンチなら範囲内だけ）は点灯する（録音中も半透明にしない）。`Blinking` は表示の時刻ではなく基準時刻からの 0.5 秒の区切りで更新し、点灯・消灯も時計から決めるため、R・P・パンチ範囲の点滅はすべて同時に切り替わる。
+幅は `ArrangerLayout.headerWidth`。左端のカラーバー（クリックで `TrackColorPalette`：16 色プリセット＋カスタム。フォルダとミキサーの線でも使う）、名前（ダブルクリックで編集。カレントトラックは白地に黒で反転表示、編集中は通常表示）、R／M／S／I（M／S の表示は `HeaderToggleLabel`：フォルダで有効な間はグレーで点灯し、ボタンは無効）、削除（ここまでが 1 段目で、最小の高さ `minimumRowHeight` 28pt でもすべて見える）、2 段目（`controlsRowHeight` 56pt 以上で表示）の `TakeModeControls`、モノ／ステレオ切替、A と音量、入力チャンネル選択、メーター（録音待機時は入力、それ以外は出力）、下端ドラッグで高さ変更（`VerticalResizeHandle`。画面座標で測り、倍率で割って `trackHeight` に反映。表示の高さは `minimumRowHeight` 以上）。中身は上詰めで、低いときはメーターから下が不透明な下端の帯の裏に隠れる。それ以外の所のドラッグはトラックの並べ替え（ジェスチャーは `ArrangerView` が付ける）。（v3.1）R が ON のトラックは背景を赤みのある色にし（選択中は少し明るく）、R のボタン面（`RecordArmLabel`）は録音を待つ間 `Blinking` で赤く点滅し、そのトラックの録音中（エンジンの `isRecording`。パンチなら範囲内だけ）は点灯する（録音中も半透明にしない）。`Blinking` は表示の時刻ではなく基準時刻からの 0.5 秒の区切りで更新し、点灯・消灯も時計から決めるため、R・P・パンチ範囲の点滅はすべて同時に切り替わる。
 
 ### `FolderHeaderView.swift`（v2.1 新規）
 フォルダの行（幅 230pt、高さ `TrackFolder.rowHeight` 固定）。左端のカラーバー（`TrackColorPalette`）、▼／▶（`toggleFolderOpen`、幅は `folderIndent`）、フォルダアイコン、名前（ダブルクリックで編集）、M／S（`HeaderToggleLabel`、空のフォルダでは無効）、✕（`confirmDeleteFolder`）。背景にフォルダの色を薄く重ねる。クリックしてもカレントにならない。ドラッグと右クリックは `ArrangerView` が付ける。
@@ -601,7 +603,7 @@ AU のパラメータツリーからスライダー一覧を生成する汎用 U
 - **表示**: 波形は `ClipLayering.envelope` の音量で描画し、上位クリップに完全に隠れた区間だけを暗くする。覆われた端のフェードハンドルは非表示。
 
 ### `PreviewStretch.swift`（v2.0 新規）
-**横の拡大・縮小とトラックの縦幅**: ルーラー・ヘッダ・クリップの箱はすぐに新しい値で描くが、波形だけは `ProjectState.waveformRenderPixelsPerSecond`／`waveformRenderTrackHeightScale`（波形を描く倍率）で描いたまま、`scaleEffect` で今の箱の大きさに伸縮する。`WaveformCanvas` は `Equatable`（`.equatable()`。エンベロープは値型の `ClipLayering.Envelope`）なので、入力が変わらなければ描き直さない。倍率の変更が 0.1 秒止まると `syncWaveformRender` が描く倍率を合わせ、波形を正しく描き直す（描画範囲 `drawWindow` もこのときに合わせ直す）。プロジェクトを開いたときはすぐに合わせる。この 2 つの倍率がずれている間（変更中）は、`AudioClipView` がトリム・ゲイン・フェード・カーブのハンドルを作らない（クリップごとに何個もの部品を毎ステップ動かさずに済む）。レーンのグリッド線も `drawWindow` の中だけ描く。`ArrangerView` がスクロール追従のために持つ値（最後に読んだスクロール時刻、向かっている位置）は `@State` でなく参照型の `ScrollFollow` に置く：ズームの 1 ステップごとに書くので、`@State` だとそのたびにアレンジャー全体がもう一度作り直されていた。**波形の縦倍率**（スライダー、⌥⇧＋ホイール）は `previewWaveformVerticalScale` を呼び、操作中は値を変えずに `waveformScalePreview` の `scale` だけを変えて、描画済みの波形を `VerticalStretch`（中心基準）で伸縮する。0.1 秒止まると `commitPreviews` が本当の値を設定する。
+**横の拡大・縮小とトラックの縦幅**: ルーラー・ヘッダ・クリップの箱はすぐに新しい値で描くが、波形だけは `ProjectState.waveformRenderPixelsPerSecond`／`waveformRenderTrackHeightScale`（波形を描く倍率）で描いたまま、`scaleEffect` で今の箱の大きさに伸縮する。`WaveformCanvas` は `Equatable`（`.equatable()`。エンベロープは値型の `ClipLayering.Envelope`）なので、入力が変わらなければ描き直さない。倍率の変更が 0.1 秒止まると `syncWaveformRender` が描く倍率を合わせ、波形を正しく描き直す（描画範囲 `drawWindow` もこのときに合わせ直す）。プロジェクトを開いたときはすぐに合わせる。この 2 つの倍率がずれている間（変更中）は、`AudioClipView` がトリム・ゲイン・フェード・カーブのハンドルを作らない（クリップごとに何個もの部品を毎ステップ動かさずに済む）。レーンのグリッド線も `drawWindow` の中だけ描く。`ArrangerView` がスクロール追従のために持つ値（最後に読んだスクロール時刻、向かっている位置）は `@State` でなく参照型の `ScrollFollow` に置く：ズームの 1 ステップごとに書くので、`@State` だとそのたびにアレンジャー全体がもう一度作り直されていた。**波形の縦倍率**（スライダー、Ctrl⇧＋ホイール）は `previewWaveformVerticalScale` を呼び、操作中は値を変えずに `waveformScalePreview` の `scale` だけを変えて、描画済みの波形を `VerticalStretch`（中心基準）で伸縮する。0.1 秒止まると `commitPreviews` が本当の値を設定する。
 
 **トラック高さの中心点**: `ArrangerView.zoomTrackHeight` が、倍率を変える前に基準点を「行と、その行の高さに対する割合」として覚え、変更後にその点が画面上の同じ高さに来るよう縦の `NSScrollView` をスクロールする。スライダーは `ProjectState.zoomTrackHeightAroundCurrentTrack`（アレンジャーが登録するクロージャ）経由でカレントトラックの中央を、⌥＋ホイールはポインター位置を基準にする。内容の高さの反映が遅れて目標位置まで届かない間は、`VerticalScrollObserver` が内容のリサイズ時に再適用する。カレントトラックが表示されていない場合は従来どおり上端基準。
 
@@ -611,7 +613,7 @@ AU のパラメータツリーからスライダー一覧を生成する汎用 U
 
 ### `MixerView.swift`
 ミキサー。
-- **全体**: タイトルバーの ▼／▲ でたたむ・開く（`isCollapsed`、UserDefaults `mixer.collapsed`。たたむとタイトルバーだけの 23pt）。「ミキサーに表示」（`mixerScrollRequests`）は `ScrollViewReader` でその行の ID を左端へスクロールする（たたんでいれば開いてから、`pendingScrollID` で表示後に）。ストリップの並びは `mixerItems`（`rows` から。閉じたフォルダも隠さない）で、フォルダの始まりに `FolderEdgeLine`、最初の FX の前に `FXEdgeLine`（どちらも `MixerEdgeLine`：幅 6pt の色の線。クリックで `TrackColorPalette`。FX の線の色は全 FX チャンネルに設定）。上端ドラッグで高さ変更（SEND とフェーダー部の境目からミキサー下端までが 220pt 以上残る高さ〜1000pt。さらに、ドラッグ開始時の `growthLimit` を超えては広げない＝アレンジャーを 180pt 未満にしない。境界は AppKit の `VerticalResizeHandle` でカーソル形状とドラッグ範囲が一致）、横スクロールするトラック／FX ストリップ（下にトラックと同じ形の横スクロールバー `PanelScrollBar`。標準のオーバーレイのスクロールバーはスクロールするまで隠れ、マウスの縦ホイールでは横に動かないため。`StripsScrollFinder` がストリップの `NSScrollView` を見つけて位置を `PanelScrollPosition` に知らせ、バーからはクリップビューを直接スクロール）、右端固定の MASTER、右クリックで Add FX。
+- **全体**: タイトルバーの ▼／▲ でたたむ・開く（`isCollapsed`、UserDefaults `mixer.collapsed`。たたむとタイトルバーだけの 23pt）。「ミキサーに表示」（`mixerScrollRequests`）は `ScrollViewReader` でその行の ID を左端へスクロールする（たたんでいれば開いてから、`pendingScrollID` で表示後に）。ストリップの並びは `mixerItems`（`rows` から。閉じたフォルダも隠さない）で、フォルダの始まりに `FolderEdgeLine`、最初の FX の前に `FXEdgeLine`（どちらも `MixerEdgeLine`：幅 6pt の色の線。クリックで `TrackColorPalette`。FX の線の色は全 FX チャンネルに設定）。上端ドラッグで高さ変更（SEND とフェーダー部の境目からミキサー下端までが 240pt 以上残る高さ〜1000pt。さらに、ドラッグ開始時の `growthLimit` を超えては広げない＝アレンジャーを 180pt 未満にしない。境界は AppKit の `VerticalResizeHandle` でカーソル形状とドラッグ範囲が一致）、横スクロールするトラック／FX ストリップ（下にトラックと同じ形の横スクロールバー `PanelScrollBar`。標準のオーバーレイのスクロールバーはスクロールするまで隠れ、マウスの縦ホイールでは横に動かないため。`StripsScrollFinder` がストリップの `NSScrollView` を見つけて位置を `PanelScrollPosition` に知らせ、バーからはクリップビューを直接スクロール）、右端固定の MASTER、右クリックで Add FX。
 - **`StripSections`**: INSERT／SEND／コントロールの 3 区画（見出しは `SectionHeader`。`LocalizedStringKey` で翻訳される）と、区画の高さを変える境界（全ストリップ共通・UserDefaults 保存）。
 - **`PluginRow`／`PluginNameButton`**: インサートの 1 行。`isPluginUnavailable` のプラグインは名前を赤で表示し、ツールチップを「（`menuDisplayName`）-このプラグインは使用できません」（`isInstalled` のとき）または「…-このプラグインは見つかりません」にする。赤い行はクリックで GUI を開かず、ドロップも受けない（ツールチップを出すため `allowsHitTesting` は切らず、各ハンドラで止める）。名前はプラグイン ID（テキスト）としてドラッグする。名前の上へのドロップは `onDropPlugin`（→ `dropPlugin(_:before:on:)`）を呼び、各ストリップの INSERT 一覧の領域も末尾に追加する `pluginDropTarget`（`before: nil`）になっている。再生中・録音中のドロップは受けない。
 - **`TrackStripView`**: `audioEngine` も監視し、インサートが使用不可になった時点で赤く表示する。INSERT（＋メニュー、緑丸で ON/OFF、名前クリックで GUI、ドラッグで並べ替え（別のストリップへドラッグでコピー）、× で削除）、SEND（FX ごとのレベルバーと dB 値）、PAN、M／S（フォルダで有効な間はグレーで点灯し無効）、フェーダー値、目盛り・フェーダー・ステレオメーター、名前（クリックで選択。カレントトラックは `StripFooter` の `isCurrent` で白地に黒文字）。

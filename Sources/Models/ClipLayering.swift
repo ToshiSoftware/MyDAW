@@ -395,8 +395,40 @@ public enum ClipLayering {
         return reached >= end - tolerance
     }
 
-    /// True when the clip's edge (start or end) sits under an upper clip, so
-    /// its fade there is driven by that clip and must not be edited.
+    /// True when the clip's fade at one end cannot be edited: its edge sits
+    /// under an upper clip, and no part of the fade shows beside that clip.
+    /// What shows is heard with the clip's own fade.
+    public static func isFadeLocked(_ spans: [ClipLayerSpan], clip id: UUID, atStart: Bool, duration: Double) -> Bool {
+        isEdgeCovered(spans, clip: id, atStart: atStart)
+            && (duration <= 0 || isFadeCovered(spans, clip: id, atStart: atStart, duration: duration))
+    }
+
+    /// Where on a fade its curve handle goes, as fade progress (0 = silent
+    /// end, 1 = full level): halfway, or in the middle of the longest part
+    /// that shows when the halfway point lies under an upper clip.
+    public static func curveHandleProgress(
+        _ spans: [ClipLayerSpan], clip id: UUID, atStart: Bool, duration: Double
+    ) -> Double {
+        guard duration > 0, let span = spans.first(where: { $0.id == id }) else { return 0.5 }
+        let length = span.end - span.start
+        // In fade progress, from the clip's edge inwards.
+        let covered = coveredRanges(spans, clip: id).map { range in
+            atStart
+                ? (from: range.lowerBound / duration, to: range.upperBound / duration)
+                : (from: (length - range.upperBound) / duration, to: (length - range.lowerBound) / duration)
+        }.sorted { $0.from < $1.from }
+        guard covered.contains(where: { $0.from < 0.5 && $0.to > 0.5 }) else { return 0.5 }
+        var best = (from: 0.5, to: 0.5)
+        var reached = 0.0
+        for range in covered + [(from: 1.0, to: 1.0)] {
+            let end = min(1.0, range.from)
+            if end - reached > best.to - best.from { best = (reached, end) }
+            reached = max(reached, range.to)
+        }
+        return (best.from + best.to) / 2.0
+    }
+
+    /// True when the clip's edge (start or end) sits under an upper clip.
     public static func isEdgeCovered(_ spans: [ClipLayerSpan], clip id: UUID, atStart: Bool) -> Bool {
         guard let index = spans.firstIndex(where: { $0.id == id }) else { return false }
         let span = spans[index]

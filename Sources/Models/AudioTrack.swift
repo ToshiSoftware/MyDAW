@@ -350,7 +350,8 @@ public final class AudioTrack: Identifiable, ObservableObject {
         guard let index = clips.firstIndex(where: { $0.id == id }) else { return false }
         let source = clips[index]
         let splitOffset = timelineTime - source.startTime
-        guard splitOffset > 0.02, splitOffset < source.duration - 0.02 else { return false }
+        guard splitOffset >= AudioClip.minimumDuration,
+              splitOffset <= source.duration - AudioClip.minimumDuration else { return false }
         let originalFadeOutDuration = source.fadeOutDuration
 
         let rightClip = AudioClip(
@@ -465,7 +466,12 @@ public final class AudioTrack: Identifiable, ObservableObject {
     @discardableResult
     public func splitAudio(at times: [Double]) -> Bool {
         func cuts(_ clip: AudioClip, _ clipEnd: Double) -> [Double] {
-            times.filter { $0 > clip.startTime + 0.02 && $0 < clipEnd - 0.02 }.sorted()
+            // Every piece must be long enough to be a clip: one that is not
+            // would be lost.
+            let shortest = AudioClip.minimumDuration - 1e-9
+            return times.sorted().reduce(into: []) { cuts, time in
+                if time - (cuts.last ?? clip.startTime) >= shortest, clipEnd - time >= shortest { cuts.append(time) }
+            }
         }
         return rebuildClips { clip, clipEnd in
             let edges = [clip.startTime] + cuts(clip, clipEnd) + [clipEnd]

@@ -249,7 +249,7 @@ enum ClipCommands {
                 guard newEnd <= fileEnd + 0.0005 else {
                     throw ControlError.invalid("end", "at or before \(ControlUnits.bbtText(ticks: ControlUnits.ticks(seconds: fileEnd, in: state), in: state)) (the audio ends there)")
                 }
-                guard newEnd - newStart >= 0.02 else { throw ControlError.invalid("end", "at least 20 ms after the start") }
+                guard newEnd - newStart >= AudioClip.minimumDuration else { throw ControlError.invalid("end", "at least 0.1 ms after the start") }
                 edit(state) {
                     let startDelta = newStart - clip.startTime
                     let lengthDelta = min(newEnd, fileEnd) - newStart - clip.duration
@@ -282,8 +282,8 @@ enum ClipCommands {
                 let members = state.groupClips(of: clip, on: track)
                 let start = members.map(\.clip.startTime).max() ?? 0
                 let end = members.map { $0.clip.startTime + $0.clip.duration }.min() ?? 0
-                for time in times where !(time - start > 0.02 && end - time > 0.02) {
-                    throw ControlError.invalid("at", "inside the clip (between its start and end, at least 20 ms from each)")
+                for time in times where !(time - start >= AudioClip.minimumDuration && end - time >= AudioClip.minimumDuration) {
+                    throw ControlError.invalid("at", "inside the clip (between its start and end, at least 0.1 ms from each)")
                 }
                 let selections = members.map(\.track.selectedClipIDs)
                 let before = Set(members.flatMap { $0.track.clips.map(\.id) })

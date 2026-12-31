@@ -109,10 +109,14 @@ public final class AudioClip: Identifiable, ObservableObject {
         waveformCache.appendLiveChannelPeaks(channelPoints)
     }
 
+    /// Shortest clip and shortest selected range: a few samples, so what is
+    /// selected at the highest zoom can be cut out as it is.
+    public nonisolated static let minimumDuration = 0.0001
+
     public func setTrim(startTime: Double, sourceStartTime: Double, duration: Double) {
         self.startTime = max(0.0, startTime)
         self.sourceStartTime = max(0.0, sourceStartTime)
-        self.duration = max(0.02, duration)
+        self.duration = max(Self.minimumDuration, duration)
     }
 
     /// Highest clip gain.
@@ -138,13 +142,13 @@ public final class AudioClip: Identifiable, ObservableObject {
     }
 
     /// A new clip holding the part of this clip between two timeline times, or
-    /// nil when that part is shorter than 20 ms. Fades are kept only on the
+    /// nil when that part is shorter than `minimumDuration`. Fades are kept only on the
     /// edges the piece shares with this clip.
     public func piece(from timelineStart: Double, to timelineEnd: Double) -> AudioClip? {
         let clipEnd = startTime + duration
         let start = max(startTime, timelineStart)
         let end = min(clipEnd, timelineEnd)
-        guard end - start >= 0.02 else { return nil }
+        guard end - start >= Self.minimumDuration - 1e-9 else { return nil }
         let copy = AudioClip(startTime: start, fileURL: fileURL)
         copy.loadMetadata()
         copy.setTrim(

@@ -106,7 +106,7 @@ struct ClipLevels {
     /// all is silent.
     func keptPieces(_ settings: SilenceSettings) -> [KeptPiece] {
         let threshold = Float(pow(10.0, settings.thresholdDB / 20.0))
-        // Clips are at least 20 ms long, so a shorter sound is widened.
+        // No clip shorter than 20 ms: a shorter sound is widened.
         let shortest = 0.0205
         let fade = max(0.0, settings.fade)
         var pieces: [KeptPiece] = []

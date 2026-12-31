@@ -130,7 +130,7 @@ struct TakeHeaderView: View {
     }
 }
 
-/// An audio track's take buttons, in its name row: TAKE turns take mode on
+/// An audio track's take buttons, in its header's second row: TAKE turns take mode on
 /// (for good); then a triangle shows or hides the takes and + adds one.
 struct TakeModeControls: View {
     @ObservedObject var track: AudioTrack
@@ -139,7 +139,7 @@ struct TakeModeControls: View {
     let buttonBase: Color
 
     var body: some View {
-        HStack(spacing: 3) {
+        HStack(spacing: 2) {
             if track.hasTakes {
                 Button(action: { projectState.toggleTakesShown(of: track) }) {
                     Image(systemName: track.areTakesShown ? "arrowtriangle.down.fill" : "arrowtriangle.right.fill")

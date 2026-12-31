@@ -130,7 +130,7 @@ extension ProjectState {
     /// those with its number) and has anything to hear.
     public func canCopyToTrack(from take: AudioTrack) -> Bool {
         guard !audioEngine.isRecording, take.kind == .take,
-              let selection = timeSelection, selection.end - selection.start >= 0.02 else { return false }
+              let selection = timeSelection, selection.end - selection.start >= AudioClip.minimumDuration else { return false }
         let lanes = groupLanes(of: take)
         guard Set(selection.trackIDs) == Set(lanes.map(\.id)) else { return false }
         return lanes.contains { Self.hasSound(in: $0, from: selection.start, to: selection.end) }
