@@ -120,12 +120,14 @@ public struct ProjectDocument: Codable {
     /// Sample rate the project runs at; MyDAW sets the audio devices to it
     /// while the project is open (nil: saved before it was kept).
     public let sampleRate: Double?
+    /// The fades given to clip edges from now on (nil: the defaults).
+    public let fadeSettings: ClipFadeSettings?
     /// In an autosave only: the file name of the project it was made from.
     var autosaveOf: String?
 
     private enum CodingKeys: String, CodingKey {
         case version, pixelsPerSecond, selectedTrackId, currentTime, timelineScrollTime
-        case showsBeats, bpm, meter, tempoMap, showsTempoTrack, metronomeEnabled, metronomeTimingOffsetMs, metronomeVolume, masterVolume, isMasterVolumeAutomationEnabled, masterVolumeAutomation, manualRecordingCompensationMs, waveformVerticalScale, trackHeightScale, tracks, folders, fxChannels, masterPlugins, pluginStates, punchRange, songRange, chordTrack, showsChordTrack, masterExportFileName, masterExportSettings, masterExportFolderPath, sampleRate, autosaveOf
+        case showsBeats, bpm, meter, tempoMap, showsTempoTrack, metronomeEnabled, metronomeTimingOffsetMs, metronomeVolume, masterVolume, isMasterVolumeAutomationEnabled, masterVolumeAutomation, manualRecordingCompensationMs, waveformVerticalScale, trackHeightScale, tracks, folders, fxChannels, masterPlugins, pluginStates, punchRange, songRange, chordTrack, showsChordTrack, masterExportFileName, masterExportSettings, masterExportFolderPath, sampleRate, fadeSettings, autosaveOf
     }
 
     public init(
@@ -157,7 +159,8 @@ public struct ProjectDocument: Codable {
         masterExportFileName: String? = nil,
         masterExportSettings: ExportSettings? = nil,
         masterExportFolderPath: String? = nil,
-        sampleRate: Double? = nil
+        sampleRate: Double? = nil,
+        fadeSettings: ClipFadeSettings? = nil
     ) {
         self.tempoMap = TempoMapDocument(tempoMap)
         self.showsTempoTrack = showsTempoTrack || !tempoMap.isConstant ? showsTempoTrack : nil
@@ -193,6 +196,7 @@ public struct ProjectDocument: Codable {
         self.masterExportSettings = masterExportSettings
         self.masterExportFolderPath = masterExportFolderPath
         self.sampleRate = sampleRate
+        self.fadeSettings = fadeSettings
     }
 
     public init(from decoder: Decoder) throws {
@@ -233,6 +237,7 @@ public struct ProjectDocument: Codable {
         masterExportSettings = try values.decodeIfPresent(ExportSettings.self, forKey: .masterExportSettings)
         masterExportFolderPath = try values.decodeIfPresent(String.self, forKey: .masterExportFolderPath)
         sampleRate = ProjectFileLimits.sampleRate(try values.decodeIfPresent(Double.self, forKey: .sampleRate))
+        fadeSettings = (try? values.decodeIfPresent(ClipFadeSettings.self, forKey: .fadeSettings))?.limited
         autosaveOf = try values.decodeIfPresent(String.self, forKey: .autosaveOf)
     }
 

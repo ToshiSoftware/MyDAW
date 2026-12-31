@@ -290,11 +290,24 @@ extension ProjectState {
         }
     }
 
-    /// Splits clips at both edges of the selected range.
+    /// Splits clips at both edges of the selected range and puts the pieces
+    /// cut out on top of their tracks. Nothing moves, so nothing is faded.
     public func splitAtTimeSelection() {
-        editTimeSelection { track, selection in
-            track.splitAudio(at: [selection.start, selection.end])
+        guard !audioEngine.isRecording, let selection = timeSelection else { return }
+        beginClipEdit()
+        for track in selectedRangeTracks {
+            let before = Set(track.clips.map(\.id))
+            _ = track.splitAudio(at: [selection.start, selection.end])
+            let cut = track.clips.filter { clip in
+                !before.contains(clip.id)
+                    && clip.startTime >= selection.start - 1e-3
+                    && clip.startTime + clip.duration <= selection.end + 1e-3
+            }.map(\.id)
+            guard !cut.isEmpty else { continue }
+            track.reorderClips(ClipLayering.raising(Set(cut), primary: nil, in: track.clips.map(\.id)))
         }
+        endClipEdit(keepingSeamsWithin: selectedRangeTracks.map(\.clips))
+        audioEngine.syncAfterClipEdit(tracks, fxChannels: fxChannels)
     }
 
     // MARK: Selected clips

@@ -40,6 +40,8 @@ struct ClipHandleEdit {
         }
     }
 
+    var clipIDs: Set<UUID> { Set(members.map(\.clip.id)) }
+
     /// The dragged clip first.
     private let members: [Member]
 
@@ -487,6 +489,7 @@ extension ProjectState {
 
     func endClipHandleEdit() {
         clipHandleEdit = nil
+        if !trimmedClipIDs.isEmpty { trimmedClipIDs = [] }
         endClipEdit()
         audioEngine.syncAfterClipEdit(tracks, fxChannels: fxChannels)
     }

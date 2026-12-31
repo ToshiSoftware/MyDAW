@@ -725,3 +725,11 @@
 "Stretches the clip to the song's tempo without changing its pitch. The recording itself is not changed, and is played as it is where the tempo is the one it was recorded at." = "Stretches the clip to the song's tempo without changing its pitch. The recording itself is not changed, and is played as it is where the tempo is the one it was recorded at.";
 "Fitting recordings to the tempo…" = "Fitting recordings to the tempo…";
 "The recordings could not be fitted to the tempo, so the change was taken back.\n\n%@" = "The recordings could not be fitted to the tempo, so the change was taken back.\n\n%@";
+"Gentle" = "Gentle";
+"Steep" = "Steep";
+"Fade Shape Settings…" = "Fade Shape Settings…";
+"Fade Shape Settings" = "Fade Shape Settings";
+"Fade In" = "Fade In";
+"Fade Out" = "Fade Out";
+"Enter a time from 0 to 10000 ms." = "Enter a time from 0 to 10000 ms.";
+"Length and shape of the fades that are added automatically when a clip is moved onto another clip. Clips that already have a fade are not changed. 0 ms: no fade is added." = "Length and shape of the fades that are added automatically when a clip is moved onto another clip. Clips that already have a fade are not changed. 0 ms: no fade is added.";

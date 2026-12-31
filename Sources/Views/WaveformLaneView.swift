@@ -62,7 +62,8 @@ public struct WaveformLaneView: View {
             // Each recording session is displayed as a separate timeline clip.
             if !track.clips.isEmpty {
                 // Worked out once for the lane, not once per clip.
-                let layerSpans = ClipLayering.spans(for: projectState.layeringClips(for: track))
+                let laneClips = projectState.layeringClips(for: track)
+                let layerSpans = ClipLayering.spans(for: laneClips)
                 let layerNumbers = ClipLayering.layerNumbers(layerSpans)
                 let window = waveformDrawWindow.range
                 let builtClips = track.clips.filter { clip in
@@ -87,7 +88,8 @@ public struct WaveformLaneView: View {
                                 projectState: projectState,
                                 height: rowHeight - 4,
                                 layerSpans: layerSpans,
-                                layerNumber: layerNumbers[clip.id]
+                                layerNumber: layerNumbers[clip.id],
+                                crossfades: CrossfadeLayer.layers(under: clip, clips: laneClips, spans: layerSpans)
                             )
                         }
                     }
@@ -308,6 +310,8 @@ private enum LaneMenu {
             menu.addItem(.separator())
         }
         addEditItems(to: menu, projectState)
+        menu.addItem(.separator())
+        menu.addItem(fadeShapeItem(projectState))
         return menu
     }
 
@@ -340,6 +344,84 @@ private enum LaneMenu {
                                      enabled: !isRecording, shortcut: .split) {
             projectState.splitAtTimeSelection()
         })
+    }
+
+    /// The fade shapes to choose from, in the order of the dialog's pop-ups.
+    private static let fadeShapes: [(name: String, curve: FadeCurve)] = [
+        (String(localized: "Auto"), .auto),
+        (String(localized: "Linear"), .linear),
+        (String(localized: "Equal Power"), .equalPower),
+        (String(localized: "Gentle"), .bend(midpoint: 0.2)),
+        (String(localized: "Steep"), .bend(midpoint: 0.8)),
+    ]
+
+    /// The fades clips get by themselves. A clip's own fades are set with its
+    /// handles.
+    private static func fadeShapeItem(_ projectState: ProjectState) -> NSMenuItem {
+        ClosureMenuItem(String(localized: "Fade Shape Settings…"), symbol: "slider.horizontal.3",
+                        enabled: !projectState.audioEngine.isRecording) {
+            if let fades = askForFades(projectState.fadeSettings) {
+                projectState.fadeSettings = fades
+            }
+        }
+    }
+
+    /// A dialog with length and shape of both fades; nil when cancelled.
+    private static func askForFades(_ fades: ClipFadeSettings) -> ClipFadeSettings? {
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Fade Shape Settings")
+        alert.informativeText = String(localized: "Length and shape of the fades that are added automatically when a clip is moved onto another clip. Clips that already have a fade are not changed. 0 ms: no fade is added.")
+        alert.addButton(withTitle: String(localized: "OK"))
+        alert.addButton(withTitle: String(localized: "Cancel")).keyEquivalent = "\u{1b}"
+
+        // Placed by hand: in a stack view the fields collapsed to nothing.
+        let view = NSView(frame: NSRect(x: 0, y: 0, width: 330, height: 60))
+        func addRow(_ name: String, y: CGFloat, _ duration: Double, _ curve: FadeCurve)
+            -> (length: () -> Double?, curve: () -> FadeCurve, field: NSTextField) {
+            let label = NSTextField(labelWithString: name)
+            label.frame = NSRect(x: 0, y: y + 3, width: 92, height: 17)
+            let text = String(format: "%g", (duration * 10_000.0).rounded() / 10.0)
+            let field = NSTextField(frame: NSRect(x: 96, y: y, width: 60, height: 22))
+            field.stringValue = text
+            field.alignment = .right
+            let unit = NSTextField(labelWithString: "ms")
+            unit.frame = NSRect(x: 160, y: y + 3, width: 26, height: 17)
+            let popup = NSPopUpButton(frame: NSRect(x: 190, y: y - 2, width: 140, height: 26), pullsDown: false)
+            popup.addItems(withTitles: fadeShapes.map(\.name))
+            popup.selectItem(at: fadeShapes.firstIndex { $0.curve == curve } ?? 0)
+            for part in [label, field, unit, popup] { view.addSubview(part) }
+            let length: () -> Double? = {
+                // Left as it was: not rounded to what the field shows.
+                if field.stringValue == text { return duration }
+                let typed = (field.stringValue.applyingTransform(.fullwidthToHalfwidth, reverse: false) ?? field.stringValue)
+                    .trimmingCharacters(in: .whitespaces)
+                guard let ms = Double(typed), ms >= 0, ms <= ClipFadeSettings.maximumDuration * 1000.0 else { return nil }
+                return ms / 1000.0
+            }
+            return (length, { fadeShapes[max(0, popup.indexOfSelectedItem)].curve }, field)
+        }
+        let fadeIn = addRow(String(localized: "Fade In"), y: 34, fades.inDuration, fades.inCurve)
+        let fadeOut = addRow(String(localized: "Fade Out"), y: 2, fades.outDuration, fades.outCurve)
+        fadeIn.field.nextKeyView = fadeOut.field
+        fadeOut.field.nextKeyView = fadeIn.field
+        alert.accessoryView = view
+
+        while true {
+            // Once the alert is up, the cursor goes into the first field. Not
+            // through the main queue: the menu's action holds it until the
+            // alert is closed.
+            RunLoop.main.perform(inModes: [.modalPanel]) {
+                MainActor.assumeIsolated { _ = alert.window.makeFirstResponder(fadeIn.field) }
+            }
+            guard alert.runModal() == .alertFirstButtonReturn else { return nil }
+            if let inDuration = fadeIn.length(), let outDuration = fadeOut.length() {
+                return ClipFadeSettings(inDuration: inDuration, outDuration: outDuration,
+                                        inCurve: fadeIn.curve(), outCurve: fadeOut.curve())
+            }
+            let error = NSAlert()
+            error.messageText = String(localized: "Enter a time from 0 to 10000 ms.")
+            error.runModal()
+        }
     }
 
     /// The key of a clip command, unless a range is selected: then the same
@@ -550,6 +632,8 @@ private enum LaneMenu {
 
         menu.addItem(.separator())
         if !isMissingOnly {
+            menu.addItem(fadeShapeItem(projectState))
+            menu.addItem(.separator())
             menu.addItem(ClosureMenuItem(
                 isMulti ? String(localized: "Duplicate Recordings (\(count))") : String(localized: "Duplicate Recording"),
                 symbol: "plus.square.on.square", enabled: !isRecording, shortcut: .duplicate
@@ -1056,6 +1140,8 @@ private struct AudioClipView: View {
     @State private var dragStartLocationY: CGFloat?
     @State private var dragTargetTrackId: UUID?
     @State private var isRangeDragging = false
+    /// The press landed in the lower half of the clip (a range drag).
+    @State private var pressedInLowerHalf = false
     /// The selection was already changed at mouse-down, so mouse-up leaves it.
     @State private var handledOnPress = false
     /// A trim edge is being dragged.
@@ -1071,6 +1157,8 @@ private struct AudioClipView: View {
     let layerSpans: [ClipLayerSpan]
     /// Place in the track's layer order (1 = bottom).
     let layerNumber: Int?
+    /// The clips below that are heard through this one's fades.
+    let crossfades: [CrossfadeLayer]
     /// The playhead, passed in for the take being recorded only.
     let liveTime: Double?
 
@@ -1081,6 +1169,7 @@ private struct AudioClipView: View {
         height: CGFloat,
         layerSpans: [ClipLayerSpan],
         layerNumber: Int? = nil,
+        crossfades: [CrossfadeLayer] = [],
         liveTime: Double? = nil
     ) {
         self.clip = clip
@@ -1089,6 +1178,7 @@ private struct AudioClipView: View {
         self.height = height
         self.layerSpans = layerSpans
         self.layerNumber = layerNumber
+        self.crossfades = crossfades
         self.liveTime = liveTime
     }
 
@@ -1119,7 +1209,17 @@ private struct AudioClipView: View {
         let fadeOutLocked = ClipLayering.isEdgeCovered(layerSpans, clip: clip.id, atStart: false)
         let fadeInCurve = ClipLayering.resolvedCurve(layerSpans, clip: clip.id, atStart: true)
         let fadeOutCurve = ClipLayering.resolvedCurve(layerSpans, clip: clip.id, atStart: false)
-        let envelope = isActiveClip ? nil : ClipLayering.envelope(layerSpans, clip: clip.id)
+        // While a clip is moved over this lane, or the start or end of one in
+        // it is dragged, its clips show their plain waveforms, and nothing where they lie under another one, to line up
+        // the zero crossings. The fades show again once it is dropped.
+        let isMoving = projectState.clipDragPreview.map { preview in
+            layerSpans.contains { preview.clipIDs.contains($0.id) }
+        } ?? layerSpans.contains { projectState.trimmedClipIDs.contains($0.id) }
+        let envelope = isActiveClip || isMoving ? nil : ClipLayering.envelope(layerSpans, clip: clip.id)
+        // Where clips overlap, the top one draws what is heard, crossfades
+        // included; the ones below draw nothing.
+        let hiddenRanges = isActiveClip && !isMoving ? [] : ClipLayering.coveredRanges(layerSpans, clip: clip.id)
+        let crossfades = isActiveClip || isMoving ? [] : self.crossfades
 
         if clip.isFileMissing {
             missingFileView
@@ -1163,6 +1263,9 @@ private struct AudioClipView: View {
                             channelIndex: 0,
                             verticalScale: projectState.waveformVerticalScale * clipGainScale,
                             envelope: envelope,
+                            hiddenRanges: hiddenRanges,
+                            crossfades: crossfades,
+                            crossfadeScale: projectState.waveformVerticalScale,
                             drawWindow: projectState.waveformDrawWindow,
                             timelineOrigin: displayStartTime,
                             scalePreview: projectState.waveformScalePreview
@@ -1178,6 +1281,9 @@ private struct AudioClipView: View {
                             channelIndex: 1,
                             verticalScale: projectState.waveformVerticalScale * clipGainScale,
                             envelope: envelope,
+                            hiddenRanges: hiddenRanges,
+                            crossfades: crossfades,
+                            crossfadeScale: projectState.waveformVerticalScale,
                             drawWindow: projectState.waveformDrawWindow,
                             timelineOrigin: displayStartTime,
                             scalePreview: projectState.waveformScalePreview
@@ -1194,6 +1300,9 @@ private struct AudioClipView: View {
                         visibleDuration: displayDuration
                         , verticalScale: projectState.waveformVerticalScale * clipGainScale,
                         envelope: envelope,
+                        hiddenRanges: hiddenRanges,
+                        crossfades: crossfades,
+                        crossfadeScale: projectState.waveformVerticalScale,
                         drawWindow: projectState.waveformDrawWindow,
                         timelineOrigin: displayStartTime,
                         scalePreview: projectState.waveformScalePreview
@@ -1208,12 +1317,20 @@ private struct AudioClipView: View {
             .frame(width: clipWidth, height: max(20.0, height))
             .background(track.color.opacity(0.08))
             .overlay {
-                FadeLinesOverlay(
-                    fadeInWidth: CGFloat(clip.fadeInDuration) * projectState.pixelsPerSecond,
-                    fadeOutWidth: CGFloat(clip.fadeOutDuration) * projectState.pixelsPerSecond,
-                    fadeInCurve: fadeInCurve,
-                    fadeOutCurve: fadeOutCurve
-                )
+                if !isMoving {
+                    // A fade lying wholly under other clips has no line: it
+                    // would show through them.
+                    let fadeInHidden = ClipLayering.isFadeCovered(
+                        layerSpans, clip: clip.id, atStart: true, duration: clip.fadeInDuration)
+                    let fadeOutHidden = ClipLayering.isFadeCovered(
+                        layerSpans, clip: clip.id, atStart: false, duration: clip.fadeOutDuration)
+                    FadeLinesOverlay(
+                        fadeInWidth: fadeInHidden ? 0 : CGFloat(clip.fadeInDuration) * projectState.pixelsPerSecond,
+                        fadeOutWidth: fadeOutHidden ? 0 : CGFloat(clip.fadeOutDuration) * projectState.pixelsPerSecond,
+                        fadeInCurve: fadeInCurve,
+                        fadeOutCurve: fadeOutCurve
+                    )
+                }
             }
             .overlay {
                 if !isActiveClip {
@@ -1224,6 +1341,15 @@ private struct AudioClipView: View {
                 RoundedRectangle(cornerRadius: 3)
                     .stroke(isSelected ? Color.white : track.color.opacity(0.9), lineWidth: isSelected ? 2 : 1)
             )
+            // The text pointer over the lower half, where a drag selects a range.
+            .overlay(alignment: .bottom) {
+                if track.kind != .take {
+                    Color.clear
+                        .frame(height: max(20.0, height) / 2.0)
+                        .contentShape(Rectangle())
+                        .hoverCursor(.iBeam)
+                }
+            }
             // Under every handle, so all of them stay visible and usable.
             .overlay(alignment: .topLeading) { layerBadge(clipWidth: clipWidth) }
             .overlay(alignment: .leading) {
@@ -1245,14 +1371,14 @@ private struct AudioClipView: View {
                 }
             }
             .overlay(alignment: .topLeading) {
-                if !fadeInLocked && !isGeometryPreview {
+                if !fadeInLocked && !isGeometryPreview && !isMoving {
                     fadeInHandle
                         .offset(x: CGFloat(clip.fadeInDuration) * projectState.pixelsPerSecond - 8.0, y: -8.0)
                         .gesture(fadeInGesture)
                 }
             }
             .overlay(alignment: .topTrailing) {
-                if !fadeOutLocked && !isGeometryPreview {
+                if !fadeOutLocked && !isGeometryPreview && !isMoving {
                     fadeOutHandle
                         .offset(x: -CGFloat(clip.fadeOutDuration) * projectState.pixelsPerSecond + 8.0, y: -8.0)
                         .gesture(fadeOutGesture)
@@ -1262,7 +1388,7 @@ private struct AudioClipView: View {
             // up or down bends the curve, double-click returns it to Auto.
             .overlay(alignment: .topLeading) {
                 let fadeWidth = CGFloat(clip.fadeInDuration) * projectState.pixelsPerSecond
-                if !fadeInLocked && !isActiveClip && !isGeometryPreview && fadeWidth >= 16.0 {
+                if !fadeInLocked && !isActiveClip && !isGeometryPreview && !isMoving && fadeWidth >= 16.0 {
                     curveHandle
                         .offset(
                             x: fadeWidth / 2.0 - 10.0,
@@ -1274,7 +1400,7 @@ private struct AudioClipView: View {
             }
             .overlay(alignment: .topTrailing) {
                 let fadeWidth = CGFloat(clip.fadeOutDuration) * projectState.pixelsPerSecond
-                if !fadeOutLocked && !isActiveClip && !isGeometryPreview && fadeWidth >= 16.0 {
+                if !fadeOutLocked && !isActiveClip && !isGeometryPreview && !isMoving && fadeWidth >= 16.0 {
                     curveHandle
                         .offset(
                             x: -fadeWidth / 2.0 + 10.0,
@@ -1328,8 +1454,9 @@ private struct AudioClipView: View {
                             let pixelsPerSecond = projectState.pixelsPerSecond
                             if dragStartTime == nil && !isRangeDragging {
                                 let modifiers = NSEvent.modifierFlags
-                                if modifiers.contains(.command) {
-                                    // Cmd-drag on a clip selects a time range instead of moving.
+                                if modifiers.contains(.command) || pressedInLowerHalf {
+                                    // Cmd-drag, or a drag from the lower half of the
+                                    // waveform (as in a take), selects a time range.
                                     isRangeDragging = true
                                     projectState.beginTimeSelection(
                                         atTime: Double(value.startLocation.x / pixelsPerSecond),
@@ -1400,6 +1527,15 @@ private struct AudioClipView: View {
             )
             // Selected at mouse-down; a tap gesture waited for the mouse-up.
             .onPress(clickTolerance: 10, down: pressDown, up: pressUp)
+            // Where the press lands: the lower half selects a range, the
+            // upper half moves the clip.
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 0, coordinateSpace: .local)
+                    .onChanged { value in
+                        let isLower = value.startLocation.y > max(20.0, height) / 2.0
+                        if pressedInLowerHalf != isLower { pressedInLowerHalf = isLower }
+                    }
+            )
             // The take being recorded cannot be moved, trimmed or faded
             // until its file is finalized.
             .allowsHitTesting(!isActiveClip)
@@ -1665,6 +1801,7 @@ private struct AudioClipView: View {
                 if !isTrimming {
                     projectState.beginClipHandleEdit(clip, on: track)
                     isTrimming = true
+                    projectState.trimmedClipIDs = projectState.clipHandleEdit?.clipIDs ?? []
                 }
                 // Past the file's first sample (or the minimum length) the
                 // edge stops instead of the clip moving.
@@ -1684,6 +1821,7 @@ private struct AudioClipView: View {
                 if !isTrimming {
                     projectState.beginClipHandleEdit(clip, on: track)
                     isTrimming = true
+                    projectState.trimmedClipIDs = projectState.clipHandleEdit?.clipIDs ?? []
                 }
                 let time = max(0.0, Double(value.location.x / projectState.pixelsPerSecond))
                 projectState.clipHandleEdit?.trimEnd(to: projectState.snappedTimelineTime(time))

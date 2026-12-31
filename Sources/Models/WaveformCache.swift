@@ -49,6 +49,8 @@ public final class WaveformCache: ObservableObject {
         /// The channel average (a mono track's lane).
         public let combined: [Float]
         public var endFrame: Int { startFrame + combined.count }
+        /// Nothing follows in the file.
+        public let reachesFileEnd: Bool
 
         public func samples(for channel: Int?) -> [Float] {
             guard let channel, channel >= 0, channel < channels.count else { return combined }
@@ -95,7 +97,8 @@ public final class WaveformCache: ObservableObject {
               !range.isEmpty,
               range.count <= Self.maximumSampleRequest else { return }
         if let window = sampleWindow,
-           window.startFrame <= range.lowerBound, window.endFrame >= range.upperBound {
+           window.startFrame <= range.lowerBound,
+           window.endFrame >= range.upperBound || window.reachesFileEnd {
             return
         }
         if let pending = pendingSampleRange,
@@ -145,7 +148,8 @@ public final class WaveformCache: ObservableObject {
                     combined[index] = sum * scale
                 }
             }
-            return SampleWindow(startFrame: frames.lowerBound, channels: channels, combined: combined)
+            return SampleWindow(startFrame: frames.lowerBound, channels: channels, combined: combined,
+                                reachesFileEnd: start + Int64(length) >= file.length)
         } catch {
             return nil
         }

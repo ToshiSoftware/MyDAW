@@ -725,3 +725,11 @@
 "Stretches the clip to the song's tempo without changing its pitch. The recording itself is not changed, and is played as it is where the tempo is the one it was recorded at." = "音程を変えずに、クリップを曲のテンポに合わせて伸び縮みさせます。録音したファイルは変わりません。録音したときとテンポが同じなら、元の音をそのまま再生します。";
 "Fitting recordings to the tempo…" = "録音をテンポに合わせています…";
 "The recordings could not be fitted to the tempo, so the change was taken back.\n\n%@" = "録音をテンポに合わせられなかったので、変更を取り消しました。\n\n%@";
+"Gentle" = "ゆるやか";
+"Steep" = "急峻";
+"Fade Shape Settings…" = "フェード形状の設定…";
+"Fade Shape Settings" = "フェード形状の設定";
+"Fade In" = "フェードイン";
+"Fade Out" = "フェードアウト";
+"Enter a time from 0 to 10000 ms." = "0 から 10000 ms の時間を入力してください。";
+"Length and shape of the fades that are added automatically when a clip is moved onto another clip. Clips that already have a fade are not changed. 0 ms: no fade is added." = "クリップを動かしてほかのクリップに重ねたときに、自動で付くフェードの長さと形状を設定します。すでにフェードのあるクリップは変わりません。0 ms にすると、自動では付けません。";

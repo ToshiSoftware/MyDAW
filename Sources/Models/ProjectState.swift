@@ -151,6 +151,9 @@ public final class ProjectState: ObservableObject {
     var mixerGroupEdit: MixerGroupEdit?
     /// The drag of a clip handle in progress (see ProjectState+FolderGroup).
     var clipHandleEdit: ClipHandleEdit?
+    /// Clips whose start or end is being dragged: their lanes show plain
+    /// waveforms meanwhile, as while a clip is moved.
+    @Published public var trimmedClipIDs: Set<UUID> = []
     @Published public var clipDragPreview: ClipDragPreview?
     /// Time range selected across one or more adjacent tracks. Exclusive with
     /// clip selection: making one clears the other.
@@ -292,6 +295,9 @@ public final class ProjectState: ObservableObject {
     public var masterExportFileName: String?
     /// True when the project has its own saved export format.
     private var hasSavedMasterExportSettings = false
+    /// Length (0: none) and shape (`.auto`: worked out from what the fade
+    /// crosses) of the fades added automatically. Saved with the project.
+    @Published public var fadeSettings = ClipFadeSettings()
     private var masterExportTask: Task<Void, Never>?
     private var saveConfirmationTask: Task<Void, Never>?
     private var autosave: AutosaveController?
@@ -305,7 +311,8 @@ public final class ProjectState: ObservableObject {
     @Published public private(set) var canUndo = false
     @Published public private(set) var canRedo = false
     public static let minimumPixelsPerSecond: CGFloat = 5.0
-    public static let maximumPixelsPerSecond: CGFloat = 3200.0
+    /// About one sample per point at 48 kHz.
+    public static let maximumPixelsPerSecond: CGFloat = 51200.0
     public static let maximumWaveformVerticalScale: CGFloat = 256.0
 
     @Published public var waveformVerticalScale: CGFloat = 1.0 {
@@ -769,7 +776,7 @@ public final class ProjectState: ObservableObject {
             }
             return
         }
-        addSeamFades(since: snapshot, except: sets.map { Set($0.map(\.id)) })
+        settleFades(since: snapshot, except: sets.map { Set($0.map(\.id)) })
         // A press on a handle without moving it leaves the clips unchanged;
         // don't push an undo step for it.
         let current = makeClipEditSnapshot()
@@ -785,38 +792,226 @@ public final class ProjectState: ObservableObject {
         updateHistoryAvailability()
     }
 
+    /// One end of a clip.
+    private struct ClipEdge: Hashable {
+        let clipID: UUID
+        let atStart: Bool
+    }
+
+    /// The automatic part of an edit, in its undo step: gives the edges that
+    /// need one a fade, then fixes the shape of every fade. Neither changes a
+    /// fade that was there: once a clip has a fade, moving clips keeps it.
+    private func settleFades(since snapshot: ClipEditSnapshot, except wanted: [Set<UUID>]) {
+        let current = makeClipEditSnapshot()
+        let changed = tracks.filter { snapshot.clipsByTrack[$0.id] ?? [] != current.clipsByTrack[$0.id] ?? [] }
+        guard !changed.isEmpty else { return }
+        var moved: [UUID: Set<UUID>] = [:]
+        var deleted: Set<UUID> = []
+        // A new tempo shifts clips without the user moving any.
+        if snapshot.tempoMap == current.tempoMap {
+            deleted = Set(snapshot.clipsByTrack.values.joined().map(\.id))
+                .subtracting(current.clipsByTrack.values.joined().map(\.id))
+            for track in changed {
+                moved[track.id] = movedClips(in: current.clipsByTrack[track.id] ?? [], on: track.id, since: snapshot)
+            }
+        }
+        var (added, continuous) = addSeamFades(on: changed, from: snapshot, to: current, moved: moved, except: wanted)
+        for track in changed {
+            added.formUnion(addFarEdgeFades(on: track, moved: moved[track.id] ?? [], since: snapshot))
+            added.formUnion(addBaredEdgeFades(
+                on: track, moved: moved.values.reduce(into: []) { $0.formUnion($1) }, deleted: deleted, since: snapshot))
+        }
+        fixFadeShapes(on: changed, since: snapshot, added: added, continuous: continuous)
+    }
+
+    /// The clips that play at another place than before the edit. The pieces
+    /// of a split, and a trimmed clip, still play where they did.
+    private func movedClips(in clips: [ClipSnapshot], on trackID: UUID, since snapshot: ClipEditSnapshot) -> Set<UUID> {
+        func origin(_ clip: ClipSnapshot) -> Double { clip.startTime - clip.sourceStartTime }
+        let before = snapshot.clipsByTrack.flatMap { track, clips in clips.map { (track: track, clip: $0) } }
+        return Set(clips.filter { clip in
+            if let old = before.first(where: { $0.clip.id == clip.id }) {
+                return old.track != trackID
+                    || abs(old.clip.startTime - clip.startTime) > 1e-6 && abs(origin(old.clip) - origin(clip)) > 1e-6
+            }
+            return !before.contains { $0.clip.fileURL == clip.fileURL && abs(origin($0.clip) - origin(clip)) < 1e-5 }
+        }.map(\.id))
+    }
+
     /// Gives the clip edges that came to lie inside another clip through this
     /// edit a short crossfade, unless they have a fade: a hard cut can click.
-    /// Belongs to the edit's undo step.
-    private func addSeamFades(since snapshot: ClipEditSnapshot, except wanted: [Set<UUID>]) {
-        let current = makeClipEditSnapshot()
+    /// Returns them, and those where the sound goes on unchanged across the edge.
+    private func addSeamFades(
+        on changed: [AudioTrack], from snapshot: ClipEditSnapshot, to current: ClipEditSnapshot,
+        moved: [UUID: Set<UUID>], except wanted: [Set<UUID>]
+    ) -> (added: Set<ClipEdge>, continuous: Set<ClipEdge>) {
         var found: [(track: AudioTrack, clip: AudioClip, seam: ClipSeam)] = []
-        for track in tracks {
+        for track in changed {
             let before = snapshot.clipsByTrack[track.id] ?? []
             let after = current.clipsByTrack[track.id] ?? []
-            guard after.count > 1, before != after else { continue }
+            guard after.count > 1 else { continue }
             let seams = ClipLayering.seamsNeedingFade(
                 before: before.map(\.seamSource), after: after.map(\.seamSource),
-                wanted: wanted.map { set in after.filter { set.contains($0.id) }.map(\.seamSource) })
+                wanted: wanted.map { set in after.filter { set.contains($0.id) }.map(\.seamSource) },
+                moved: moved[track.id] ?? [])
             for seam in seams {
                 if let clip = track.clips.first(where: { $0.id == seam.clipID }) { found.append((track, clip, seam)) }
             }
         }
+        var added: Set<ClipEdge> = []
+        var continuous: Set<ClipEdge> = []
         for (track, clip, seam) in found {
             let other = seam.atStart ? clip.fadeOutDuration : clip.fadeInDuration
-            let length = min(ClipLayering.seamFadeDuration, clip.duration - other)
+            let length = min(fadeSettings.duration(atStart: seam.atStart), clip.duration - other)
             guard length > 0 else { continue }
+            added.insert(ClipEdge(clipID: clip.id, atStart: seam.atStart))
             // Clips that go together in a group fade alike.
             let together = Set(groupClips(of: clip, on: track).map(\.clip.id))
-            let isLinear = found.allSatisfy {
+            if found.allSatisfy({
                 $0.seam.isContinuous || $0.seam.atStart != seam.atStart || !together.contains($0.clip.id)
+            }) {
+                continuous.insert(ClipEdge(clipID: clip.id, atStart: seam.atStart))
             }
             if seam.atStart {
                 clip.setFadeInDuration(length)
-                if isLinear, clip.fadeInCurve == .auto { clip.fadeInCurve = .linear }
             } else {
                 clip.setFadeOutDuration(length)
-                if isLinear, clip.fadeOutCurve == .auto { clip.fadeOutCurve = .linear }
+            }
+        }
+        return (added, continuous)
+    }
+
+    /// A clip moved onto another one for the first time also gets a fade at
+    /// an edge that lies over nothing: a piece cut out of a recording and
+    /// shifted a little would otherwise break off there. Returns those edges.
+    private func addFarEdgeFades(on track: AudioTrack, moved: Set<UUID>, since snapshot: ClipEditSnapshot) -> Set<ClipEdge> {
+        var added: Set<ClipEdge> = []
+        let tolerance = 1e-6
+        func overlapping(_ span: ClipLayerSpan, in spans: [ClipLayerSpan]) -> Set<UUID> {
+            Set(spans.filter {
+                $0.id != span.id && !$0.isMuted && $0.start < span.end - tolerance && $0.end > span.start + tolerance
+            }.map(\.id))
+        }
+        let spans = ClipLayering.spans(for: track.clips)
+        let before = (snapshot.clipsByTrack[track.id] ?? []).map(\.seamSource.span)
+        for clip in track.clips where moved.contains(clip.id) && !clip.isMuted {
+            guard let span = spans.first(where: { $0.id == clip.id }) else { continue }
+            let known = before.first { $0.id == clip.id }.map { overlapping($0, in: before) } ?? []
+            guard !overlapping(span, in: spans).subtracting(known).isEmpty else { continue }
+            for atStart in [true, false] where (atStart ? clip.fadeInDuration : clip.fadeOutDuration) == 0 {
+                let edge = atStart ? span.start : span.end
+                // Inside or against another clip: a seam, or the sound goes on.
+                guard !spans.contains(where: {
+                    $0.id != clip.id && !$0.isMuted && $0.start <= edge + tolerance && $0.end >= edge - tolerance
+                }) else { continue }
+                let other = atStart ? clip.fadeOutDuration : clip.fadeInDuration
+                let length = min(fadeSettings.duration(atStart: atStart), clip.duration - other)
+                guard length > 0 else { continue }
+                added.insert(ClipEdge(clipID: clip.id, atStart: atStart))
+                if atStart {
+                    clip.setFadeInDuration(length)
+                } else {
+                    clip.setFadeOutDuration(length)
+                }
+            }
+        }
+        return added
+    }
+
+    /// Moving a clip away from one it touched, or deleting it, leaves edges with nothing next
+    /// to them any more, where the sound breaks off: they get a fade, on the
+    /// clip that stayed as well as on the moved one. So does the edge of a
+    /// clip that stayed and was under that one, and what is left of a clip
+    /// after a range was deleted from it. The beginning and the end of a
+    /// recording are no such breaks. Returns those edges.
+    private func addBaredEdgeFades(
+        on track: AudioTrack, moved: Set<UUID>, deleted: Set<UUID>, since snapshot: ClipEditSnapshot
+    ) -> Set<ClipEdge> {
+        let gone = moved.union(deleted)
+        guard !gone.isEmpty else { return [] }
+        var added: Set<ClipEdge> = []
+        let tolerance = 1e-6
+        let spans = ClipLayering.spans(for: track.clips)
+        for clip in track.clips where !clip.isMuted {
+            guard let span = spans.first(where: { $0.id == clip.id }) else { continue }
+            var lane: [ClipLayerSpan] = []
+            var old = span
+            /// The clip this one is a piece of, cut in this edit.
+            var whole: ClipLayerSpan?
+            if let clips = snapshot.clipsByTrack.values.first(where: { $0.contains { $0.id == clip.id } }) {
+                lane = clips.map(\.seamSource.span)
+                old = lane.first { $0.id == clip.id } ?? span
+            } else {
+                let clips = (snapshot.clipsByTrack[track.id] ?? []).map(\.seamSource)
+                whole = clips.first {
+                    deleted.contains($0.span.id) && $0.fileURL == clip.fileURL
+                        && abs($0.origin - (clip.startTime - clip.sourceStartTime)) < 1e-5
+                        && $0.span.start <= span.start + tolerance && $0.span.end >= span.end - tolerance
+                }?.span
+                guard whole != nil else { continue }
+                lane = clips.map(\.span)
+            }
+            let hasMoved = moved.contains(clip.id)
+            for atStart in [true, false] where (atStart ? clip.fadeInDuration : clip.fadeOutDuration) == 0 {
+                let isCut = atStart
+                    ? clip.sourceStartTime > 0.001
+                    : clip.sourceStartTime + clip.duration < clip.originalDuration - 0.001
+                let edge = atStart ? span.start : span.end
+                guard isCut, !spans.contains(where: {
+                    $0.id != clip.id && !$0.isMuted && $0.start <= edge + tolerance && $0.end >= edge - tolerance
+                }) else { continue }
+                let oldEdge = atStart ? old.start : old.end
+                let wasInside = whole.map { $0.start < oldEdge - tolerance && $0.end > oldEdge + tolerance } ?? false
+                let wasJoined = wasInside || lane.contains { other in
+                    guard other.id != clip.id, other.id != whole?.id, !other.isMuted,
+                          hasMoved || gone.contains(other.id) else { return false }
+                    return abs((atStart ? other.end : other.start) - oldEdge) <= tolerance
+                        || !hasMoved && other.start < oldEdge && other.end > oldEdge
+                }
+                guard wasJoined else { continue }
+                let other = atStart ? clip.fadeOutDuration : clip.fadeInDuration
+                let length = min(fadeSettings.duration(atStart: atStart), clip.duration - other)
+                guard length > 0 else { continue }
+                added.insert(ClipEdge(clipID: clip.id, atStart: atStart))
+                if atStart {
+                    clip.setFadeInDuration(length)
+                } else {
+                    clip.setFadeOutDuration(length)
+                }
+            }
+        }
+        return added
+    }
+
+    /// Replaces the `.auto` shape of fades by a fixed one: `.auto` follows
+    /// what the fade crosses, so moving a clip would change it. A fade that
+    /// was there keeps the shape it had before the edit; one just added gets
+    /// the shape in `fadeSettings`, or else the one that fits its place.
+    private func fixFadeShapes(on changed: [AudioTrack], since snapshot: ClipEditSnapshot, added: Set<ClipEdge>, continuous: Set<ClipEdge>) {
+        for track in changed {
+            let spans = ClipLayering.spans(for: track.clips)
+            for clip in track.clips {
+                for atStart in [true, false] {
+                    let duration = atStart ? clip.fadeInDuration : clip.fadeOutDuration
+                    guard duration > 0, (atStart ? clip.fadeInCurve : clip.fadeOutCurve) == .auto else { continue }
+                    let old = snapshot.clipsByTrack.values.lazy
+                        .compactMap { clips in clips.first { $0.id == clip.id }.map { (clip: $0, lane: clips) } }.first
+                    let oldDuration = old.map { atStart ? $0.clip.fadeInDuration : $0.clip.fadeOutDuration }
+                    let oldCurve = old.map { atStart ? $0.clip.fadeInCurve : $0.clip.fadeOutCurve }
+                    let edge = ClipEdge(clipID: clip.id, atStart: atStart)
+                    let chosen = fadeSettings.curve(atStart: atStart)
+                    let shape: FadeCurve
+                    if let old, let oldDuration, oldDuration > 0, oldCurve == .auto {
+                        shape = ClipLayering.resolvedCurve(old.lane.map(\.seamSource.span), clip: clip.id, atStart: atStart)
+                    } else if added.contains(edge), chosen != .auto {
+                        shape = chosen
+                    } else if continuous.contains(edge) {
+                        shape = .linear
+                    } else {
+                        shape = ClipLayering.resolvedCurve(spans, clip: clip.id, atStart: atStart)
+                    }
+                    if atStart { clip.fadeInCurve = shape } else { clip.fadeOutCurve = shape }
+                }
             }
         }
     }
@@ -2078,7 +2273,8 @@ public final class ProjectState: ObservableObject {
                     ? "."
                     : relativePath(for: folder, to: projectFolderURL)
             },
-            sampleRate: audioEngine.deviceSampleRate
+            sampleRate: audioEngine.deviceSampleRate,
+            fadeSettings: fadeSettings == ClipFadeSettings() ? nil : fadeSettings
         )
     }
 
@@ -2701,6 +2897,7 @@ public final class ProjectState: ObservableObject {
             masterExportFileName = document.masterExportFileName
             masterExportSettings = document.masterExportSettings ?? ExportSettings()
             hasSavedMasterExportSettings = document.masterExportSettings != nil
+            fadeSettings = document.fadeSettings ?? ClipFadeSettings()
             masterExportFolderURL = document.masterExportFolderPath.map {
                 $0 == "." ? projectFolderURL : resolveClipURL($0, relativeTo: projectFolderURL)
             }

@@ -60,6 +60,41 @@ public enum FadeCurve: Codable, Equatable, Sendable {
     }
 }
 
+/// Fade lengths (seconds) and shapes for a clip's two edges.
+public struct ClipFadeSettings: Codable, Equatable, Sendable {
+    public var inDuration: Double
+    public var outDuration: Double
+    public var inCurve: FadeCurve
+    public var outCurve: FadeCurve
+
+    /// Longest fade a dialog or a project file can ask for.
+    public static let maximumDuration = 10.0
+
+    public init(
+        inDuration: Double = ClipLayering.seamFadeDuration, outDuration: Double = ClipLayering.seamFadeDuration,
+        inCurve: FadeCurve = .auto, outCurve: FadeCurve = .auto
+    ) {
+        self.inDuration = inDuration
+        self.outDuration = outDuration
+        self.inCurve = inCurve
+        self.outCurve = outCurve
+    }
+
+    public func duration(atStart: Bool) -> Double { atStart ? inDuration : outDuration }
+    public func curve(atStart: Bool) -> FadeCurve { atStart ? inCurve : outCurve }
+
+    /// With both lengths within range (values from a file).
+    var limited: ClipFadeSettings {
+        func limit(_ value: Double) -> Double {
+            value.isFinite ? min(max(0.0, value), Self.maximumDuration) : ClipLayering.seamFadeDuration
+        }
+        var copy = self
+        copy.inDuration = limit(inDuration)
+        copy.outDuration = limit(outDuration)
+        return copy
+    }
+}
+
 /// Timeline extent of one clip, in layer order (later clips are on top).
 public struct ClipLayerSpan: Sendable, Equatable {
     public let id: UUID
@@ -332,6 +367,34 @@ public enum ClipLayering {
         return result
     }
 
+    /// The parts of the clip that lie under upper clips, whatever their
+    /// fades, in seconds from the clip's start.
+    public static func coveredRanges(_ spans: [ClipLayerSpan], clip id: UUID) -> [ClosedRange<Double>] {
+        guard let index = spans.firstIndex(where: { $0.id == id }) else { return [] }
+        let span = spans[index]
+        return spans[(index + 1)...].compactMap { upper in
+            let start = max(span.start, upper.start)
+            let end = min(span.end, upper.end)
+            return !upper.isMuted && start < end ? (start - span.start)...(end - span.start) : nil
+        }
+    }
+
+    /// True when the clip's whole fade at one end lies under upper clips,
+    /// one or several together.
+    public static func isFadeCovered(_ spans: [ClipLayerSpan], clip id: UUID, atStart: Bool, duration: Double) -> Bool {
+        guard duration > 0, let span = spans.first(where: { $0.id == id }) else { return false }
+        let tolerance = 1e-6
+        let length = span.end - span.start
+        let start = atStart ? 0 : max(0, length - duration)
+        let end = atStart ? min(length, duration) : length
+        var reached = start
+        for range in coveredRanges(spans, clip: id).sorted(by: { $0.lowerBound < $1.lowerBound }) {
+            guard range.lowerBound <= reached + tolerance else { break }
+            reached = max(reached, range.upperBound)
+        }
+        return reached >= end - tolerance
+    }
+
     /// True when the clip's edge (start or end) sits under an upper clip, so
     /// its fade there is driven by that clip and must not be edited.
     public static func isEdgeCovered(_ spans: [ClipLayerSpan], clip id: UUID, atStart: Bool) -> Bool {
@@ -427,13 +490,18 @@ public struct ClipSeam: Sendable {
 }
 
 extension ClipLayering {
-    /// Length of the fade given to a new seam (as for punch-in takes).
+    /// Length of the fade given to a new seam until the user sets another
+    /// (as for punch-in takes).
     public static let seamFadeDuration = 0.01
 
     /// The audible clip edges that lie inside another unmuted clip, in layer
     /// order. An edge where the next piece begins in the same layer (a split)
     /// is none: the sound goes on there.
-    public static func seams(_ clips: [ClipSeamSource]) -> [ClipSeam] {
+    ///
+    /// An edge under the full level of an upper clip is silent and counts
+    /// only for the clips in `moved`: those get their fades wherever the
+    /// edge lands, the clips left in place do not.
+    public static func seams(_ clips: [ClipSeamSource], moved: Set<UUID> = []) -> [ClipSeam] {
         let spans = clips.map(\.span)
         let tolerance = 1e-6
         var result: [ClipSeam] = []
@@ -444,9 +512,9 @@ extension ClipLayering {
                     $0 != index && !spans[$0].isMuted
                         && spans[$0].start < edge - tolerance && spans[$0].end > edge + tolerance
                 }
-                // Under the full level of an upper clip the edge is silent.
                 guard let partner = spanning.last,
-                      spanning.allSatisfy({ $0 < index || mask(spans, upper: $0, edge) > 1e-6 }) else { continue }
+                      moved.contains(clip.span.id)
+                        || spanning.allSatisfy({ $0 < index || mask(spans, upper: $0, edge) > 1e-6 }) else { continue }
                 let continues = spans.indices.contains { other in
                     other != index && !spans[other].isMuted
                         && abs((atStart ? spans[other].end : spans[other].start) - edge) < tolerance
@@ -474,10 +542,10 @@ extension ClipLayering {
     /// The seams of `after` that `before` did not have and whose edge has no
     /// fade. A seam that was there keeps its hard cut: it may be wanted. So
     /// does one between clips of a `wanted` set.
-    public static func seamsNeedingFade(before: [ClipSeamSource], after: [ClipSeamSource], wanted: [[ClipSeamSource]] = []) -> [ClipSeam] {
-        let known = seams(before) + wanted.flatMap(seams)
+    public static func seamsNeedingFade(before: [ClipSeamSource], after: [ClipSeamSource], wanted: [[ClipSeamSource]] = [], moved: Set<UUID> = []) -> [ClipSeam] {
+        let known = seams(before, moved: moved) + wanted.flatMap { seams($0, moved: moved) }
         let spans = Dictionary(after.map { ($0.span.id, $0.span) }, uniquingKeysWith: { first, _ in first })
-        return seams(after).filter { seam in
+        return seams(after, moved: moved).filter { seam in
             guard let span = spans[seam.clipID],
                   (seam.atStart ? span.fadeIn : span.fadeOut) == 0 else { return false }
             return !known.contains { $0.matches(seam) }

@@ -18,6 +18,10 @@ Released: 2026-12-30
 - Fixed: the shown time selection did not follow when the height of a track or take was changed.
 - Importing a MIDI file can be undone with ⌘Z.
 - Copying a range of a take to the track now **places the take's clips as they are** instead of making one clip of them. The copy stays the same as the take when the tempo changes. Only clips are copied, not the silence around or between them.
+- **Drag the lower half of an audio clip's waveform to select a range**, and the upper half to move the clip. A range cut out with ⌘T goes to the top layer.
+- **Fades are added automatically** where the sound would break off when a clip is moved onto another one, moved away or deleted. Set their length and shape with Fade Shape Settings… in the right-click menu. Fades that are already there are not changed.
+- Where overlapping clips crossfade, **one waveform shows what is heard**. While a clip or one of its edges is dragged, the plain waveform is shown without fades.
+- **Control + mouse wheel** zooms the time axis around the pointer, and the highest zoom is now 16 times higher.
 - **Note**: MyDAW 5.6 and earlier do not read tempo and time signature changes during the song, and saving there loses them.
 
 ## Changes in 5.6

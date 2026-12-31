@@ -113,7 +113,8 @@ public struct ArrangerView: View {
     @ViewBuilder
     private func clipDragPreviewWaveform(clip: AudioClip, isStereo: Bool, color: Color, landingTrack: AudioTrack) -> some View {
         let verticalScale = projectState.waveformVerticalScale * CGFloat(pow(10.0, clip.gainDB / 20.0))
-        // Faded and crossfaded as it would be where it lands.
+        // The plain waveform, to line up the zero crossings; the fades show
+        // once it is dropped. Blank where it would lie under another clip.
         let layerSpans = ClipLayering.spans(for: projectState.layeringClips(for: landingTrack))
         let channels: [Int?] = isStereo ? [0, 1] : [nil]
         VStack(spacing: 1) {
@@ -127,17 +128,13 @@ public struct ArrangerView: View {
                     visibleDuration: clip.duration,
                     channelIndex: channels[index],
                     verticalScale: verticalScale,
-                    envelope: ClipLayering.envelope(layerSpans, clip: clip.id)
+                    hiddenRanges: ClipLayering.coveredRanges(layerSpans, clip: clip.id),
+                    // Only what is on screen: zoomed in, a clip is millions
+                    // of points long, and its samples are read for that part.
+                    drawWindow: projectState.waveformDrawWindow,
+                    timelineOrigin: clip.startTime
                 )
             }
-        }
-        .overlay {
-            FadeLinesOverlay(
-                fadeInWidth: CGFloat(clip.fadeInDuration) * projectState.pixelsPerSecond,
-                fadeOutWidth: CGFloat(clip.fadeOutDuration) * projectState.pixelsPerSecond,
-                fadeInCurve: ClipLayering.resolvedCurve(layerSpans, clip: clip.id, atStart: true),
-                fadeOutCurve: ClipLayering.resolvedCurve(layerSpans, clip: clip.id, atStart: false)
-            )
         }
     }
 
@@ -152,8 +149,8 @@ public struct ArrangerView: View {
         return true
     }
 
-    /// Plain wheel over the ruler zooms the timeline horizontally around the
-    /// pointer; Option + wheel changes the track height; Option + Shift + wheel
+    /// Control + wheel, or the plain wheel over the ruler, zooms the timeline
+    /// horizontally around the pointer; Option + wheel changes the track height; Option + Shift + wheel
     /// changes the waveform vertical scale. `location` is in the arranger's
     /// coordinates, measured from its top-left corner. Returns true when the
     /// event was consumed.
@@ -169,17 +166,20 @@ public struct ArrangerView: View {
             scrollView.scrollWheel(with: event)
             return true
         }
-        if modifiers.isEmpty {
-            guard isOverRuler else { return false }
+        if modifiers.isEmpty || modifiers == [.control] {
+            let isControl = !modifiers.isEmpty
+            guard isOverRuler || isControl else { return false }
+            // A trackpad's glide after the fingers are lifted does not zoom.
+            if isControl, !event.momentumPhase.isEmpty { return true }
             var delta = event.scrollingDeltaY
             if event.hasPreciseScrollingDeltas {
                 delta /= 10.0
             }
             // Leave horizontal swipes alone.
-            guard delta != 0 else { return false }
+            guard delta != 0 else { return isControl }
             projectState.setPixelsPerSecond(
                 projectState.pixelsPerSecond * pow(1.1, delta),
-                anchorOffset: location.x - ArrangerLayout.headerColumnWidth
+                anchorOffset: max(0.0, location.x - ArrangerLayout.headerColumnWidth)
             )
             return true
         }
