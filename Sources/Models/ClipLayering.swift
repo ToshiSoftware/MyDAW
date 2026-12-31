@@ -53,8 +53,10 @@ public enum FadeCurve: Codable, Equatable, Sendable {
         case .auto: return r
         case .equalPower: return sin(r * .pi / 2)
         case .bend(let midpoint):
-            // r^p passes through (0.5, midpoint).
-            let exponent = log(midpoint) / log(0.5)
+            // r^p passes through (0.5, midpoint). Out of range (a damaged
+            // project) it would be no number, or endlessly loud.
+            let range = FadeCurve.midpointRange
+            let exponent = log(min(range.upperBound, max(range.lowerBound, midpoint))) / log(0.5)
             return pow(r, exponent)
         }
     }

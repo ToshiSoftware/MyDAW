@@ -59,7 +59,8 @@ struct ClipLevels {
     /// Seconds from the clip's start to the first block (0 or less).
     var offset: Double
     var step: Double
-    /// The largest absolute sample of any channel, with the clip's gain.
+    /// The largest absolute sample of any channel, with the clip's gain. The
+    /// last value goes on to the clip's end (where the file ends before it).
     var values: [Float]
     /// The clip's length in seconds.
     var length: Double
@@ -73,9 +74,11 @@ struct ClipLevels {
         let first = Int(clip.sourceStartTime / step)
         offset = Double(first) * step - clip.sourceStartTime
         let gain = Float(pow(10.0, clip.gainDB / 20.0))
-        values = [Float](repeating: 0, count: max(0, Int(((length - offset) / step).rounded(.up))))
+        // Past the end of the file: silent. One block stands for all of it: a
+        // damaged project can hold a clip of years, too long for a value per block.
+        let blocks = max(0, Int(((length - offset) / step).rounded(.up)))
+        values = [Float](repeating: 0, count: min(blocks, max(0, count - first) + 1))
         for channel in channels {
-            // Past the end of the file: silent.
             for index in values.indices where first + index < channel.count {
                 let peak = channel[first + index]
                 values[index] = max(values[index], max(-peak.minValue, peak.maxValue) * gain)
@@ -93,6 +96,12 @@ struct ClipLevels {
     /// Adds a clip that is cut at the same places: a place is silent only
     /// where both are.
     mutating func merge(_ other: ClipLevels) {
+        // The other file may go on after this one's end; again a silent block
+        // for the rest.
+        let otherEnd = other.offset + Double(other.values.count) * other.step
+        let blocks = max(0, Int(((length - offset) / step).rounded(.up)))
+        let needed = min(blocks, max(0, Int(((otherEnd - offset) / step).rounded(.up))) + 1)
+        if needed > values.count { values += [Float](repeating: 0, count: needed - values.count) }
         for index in values.indices {
             let start = offset + Double(index) * step
             let first = max(0, Int(((start - other.offset) / other.step).rounded(.down)))
