@@ -81,6 +81,9 @@ public struct WaveformLaneView: View {
                                 height: rowHeight - 4,
                                 layerSpans: layerSpans
                             )
+                        } else if let preview = projectState.silencePreview, preview.clipIDs.contains(clip.id) {
+                            SilencePreviewClipView(
+                                preview: preview, clip: clip, track: track, projectState: projectState, height: rowHeight - 4)
                         } else {
                             AudioClipView(
                                 clip: clip,
@@ -594,9 +597,10 @@ private enum LaneMenu {
             })
             menu.addItem(ClosureMenuItem(
                 isMulti ? String(localized: "Strip Silence… (\(count))") : String(localized: "Strip Silence…"),
-                symbol: "waveform.path.badge.minus", enabled: !isRecording
+                symbol: "waveform.path.badge.minus",
+                enabled: !isRecording && targets.contains { !$0.clip.waveformCache.fineChannelPeaks.isEmpty }
             ) {
-                projectState.stripSilenceClips(trackId: trackId, clipId: clipId)
+                projectState.showStripSilence(trackId: trackId, clipId: clipId)
             })
             let follow = ClosureMenuItem(
                 isMulti ? String(localized: "Stretch to Follow the Tempo (\(count))") : String(localized: "Stretch to Follow the Tempo"),

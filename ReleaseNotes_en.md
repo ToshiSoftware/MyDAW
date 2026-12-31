@@ -22,6 +22,7 @@ Released: 2026-12-30
 - **Fades are added automatically** where the sound would break off when a clip is moved onto another one, moved away or deleted. Set their length and shape with Fade Shape Settings… in the right-click menu. Fades that are already there are not changed.
 - Where overlapping clips crossfade, **one waveform shows what is heard**. While a clip or one of its edges is dragged, the plain waveform is shown without fades.
 - **Control + mouse wheel** zooms the time axis around the pointer, and the highest zoom is now 16 times higher.
+- **Strip Silence…** in a clip's right-click menu now shows the result on screen while you move the sliders for threshold, minimum silence, fade time and fade curve. OK applies it.
 - **Note**: MyDAW 5.6 and earlier do not read tempo and time signature changes during the song, and saving there loses them.
 
 ## Changes in 5.6

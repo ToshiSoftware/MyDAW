@@ -212,7 +212,7 @@ GUI 言語（`english = "en"`／`japanese = "ja"`）。`displayName` は各言�
 | `menuTargets`、`selectForMenu`、`splittableMenuTargets` | 右クリックの対象: 右クリックしたクリップが選択に含まれていれば選択全体、そうでなければそのクリップ（`selectForMenu` で選択）。`splittableMenuTargets` はそのうち再生位置が内側にあるもの |
 | `toggleMuteMenuTargets`、`duplicateMenuTargets`、`splitMenuTargets`、`deleteMenuTargets` | 右クリックの対象への処理。ミュートは 1 つでも未ミュートがあれば全ミュート、なければ全解除。複製は対象をかたまりのまま先頭を再生位置へ置き、複製を選択。分割は再生位置にかかる対象を分割し両側を選択。いずれも 1 回の UNDO 手順（ミュートを除く） |
 | `normalizeClips`、`reverseClips` | 右クリックの対象（選択に含まれていれば選択全体）に対する処理。ノーマライズはファイル全体のピークで 0 dBFS になるゲインを設定、逆再生は `Reverse_<トラック名>_NNN.wav`（`RecordingFileName`）を作って差し替え、フェードの前後を入れ替える |
-| `stripSilenceClips` | 対象クリップの無音（全チャンネルのサンプルの絶対値が無音レベル以下）が指定秒数以上続く区間を `silenceRanges` で求め、残す区間ごとに `piece(from:to:)` を作って `AudioTrack.replaceClip(id:with:)` で差し替える（無音区間は捨てる）。音のある区間を、無音と接する端だけフェードの長さぶん無音側へ広げてピースにし、その端にフェード（既定 10 ms。無音の最短の長さの半分までに制限するので、隣のピースとは重ならない）を付ける。元のクリップと共有する端は元のフェードを保つ。20 ms 未満のピースは捨てられる。できたピースは選択される。設定値は `askStripSilenceSettings`（NSAlert）で尋ね、UserDefaults の `MyDAW.stripSilenceThresholdDB`（既定 −72 dB、−144〜0）、`MyDAW.stripSilenceMinimumDuration`（既定 1 秒）と `MyDAW.stripSilenceFadeMilliseconds`（既定 10）に保存する。音声ファイルは変更しない |
+| `showStripSilence` / `applyStripSilence` / `cancelStripSilence`（SilenceStripping.swift） | 結果を画面で確かめながら行う無音部の切り取り。`showStripSilence` はメニューの対象クリップ（`groupedClips`。グループのクリップは、全部が無音の所を同じ位置で切る）から `SilencePreview` を作り、モーダルでない `SilenceStripWindow` を開く。`ClipLevels` は、波形の細かいピーク（64 サンプル単位）ごとの全チャンネルの絶対値の最大にクリップのゲインを掛けた値を持つ。`keptPieces` は、しきい値以下が最短の長さ以上続く区間を求め、切る端だけ音のある区間をフェードの長さぶん外へ広げる（フェードで埋まる無音は切らない。ピースは 20 ms 以上）。OK まではクリップを変えず、レーンには代わりに `SilencePreviewClipView` を描く。OK で `AudioTrack.replaceClip(id:with:)` により 1 回の取り消し単位で差し替える。元のクリップと共有する端は元のフェードを保ち、自動のフェードは付けない（`endClipEdit(keepingFadesOf:)`）。できたピースは選択される。別の編集・取り消し・プロジェクトを開く操作では、何も変えずに閉じる。最後に OK した値を UserDefaults の `MyDAW.stripSilenceThresholdDB`（既定 −72 dB、−90〜0）、`MyDAW.stripSilenceMinimumDuration`（既定 1 秒、0.05〜5）、`MyDAW.stripSilenceFadeMilliseconds`（既定 10、0〜500）、`MyDAW.stripSilenceFadeMidpoint`（既定 0.5）に保存する。音声ファイルは変更しない |
 | `beginGroupDrag`、`updateGroupDrag(delta:)`、`endGroupDrag(trackDelta:)` | 選択クリップのまとめて移動（0 秒より前に出さない。トラック間は全クリップの移動先がある場合のみ＝`canMoveSelectedClips(trackDelta:)`。トラック数は `visibleTracks` で数える） |
 | `layeringClips(for:)` | レーンの重なり計算に使うクリップ列。別トラックへのドラッグ中は、移動中のクリップを移動元から外し、移動先の最上位に加える |
 | `duplicateSelectedClipsInPlace` | option ドラッグ開始時に、元の位置へ複製を残す（元の直下のレイヤー） |
@@ -433,7 +433,6 @@ AVAudioEngine のグラフ、再生、録音、メトロノーム、メーター
 ### `ClipAudioProcessing.swift`（v1.6 新規）
 クリップが参照するファイル範囲に対するオフライン処理（メインスレッドで同期実行）。
 - **`peakAmplitude(of:sourceStartTime:duration:)`**: 全チャンネルの最大絶対値（ノーマライズ用）。
-- **`silenceRanges(of:sourceStartTime:duration:thresholdDB:minimumDuration:)`**: 範囲を 65,536 フレーム単位で読み、全チャンネルのサンプルの絶対値が `thresholdDB`（dBFS を線形に換算）以下のフレームが `minimumDuration` 以上続く区間を、範囲の先頭からの秒で返す（無音部分をトリム用）。判定はサンプル単位で、RMS などの時間平均は取らない。
 - **`writeReversed(from:sourceStartTime:duration:to:)`**: 範囲を末尾から 65,536 フレーム単位で読み、各チャンクを反転して 32-bit float WAV へ書く。
 - **`is24BitPCM(_:sampleRate:)`**: 指定レートの 24-bit 整数 PCM かどうか（取り込み時に変換が必要かの判定）。
 - **`writeConverted(from:to:sampleRate:)`**: AVAudioConverter（最高品質のサンプルレート変換）でファイル全体を指定レートの 24-bit 整数 WAV に変換（チャンネル数は維持）。

@@ -153,12 +153,6 @@
 "Strip Silence…" = "Strip Silence…";
 "Strip Silence… (%lld)" = "Strip Silence… (%lld)";
 "Strip Silence" = "Strip Silence";
-"Removes parts where every sample stays at or below the silence level for at least the given length, such as the unrecorded parts of stems from another DAW. The clips are split there and the silent pieces are deleted." = "Removes parts where every sample stays at or below the silence level for at least the given length, such as the unrecorded parts of stems from another DAW. The clips are split there and the silent pieces are deleted.";
-"Silence level:" = "Silence level:";
-"dB or lower" = "dB or lower";
-"Minimum silence length:" = "Minimum silence length:";
-"seconds" = "seconds";
-"Fade in/out:" = "Fade in/out:";
 "Mute Recordings (%lld)" = "Mute Recordings (%lld)";
 "Unmute Recordings (%lld)" = "Unmute Recordings (%lld)";
 "Duplicate Recordings (%lld)" = "Duplicate Recordings (%lld)";
@@ -733,3 +727,11 @@
 "Fade Out" = "Fade Out";
 "Enter a time from 0 to 10000 ms." = "Enter a time from 0 to 10000 ms.";
 "Length and shape of the fades that are added automatically when a clip is moved onto another clip. Clips that already have a fade are not changed. 0 ms: no fade is added." = "Length and shape of the fades that are added automatically when a clip is moved onto another clip. Clips that already have a fade are not changed. 0 ms: no fade is added.";
+"Cuts silent parts out of the clips. The fades are added outside the detected sound. The recording itself is not changed." = "Cuts silent parts out of the clips. The fades are added outside the detected sound. The recording itself is not changed.";
+"Threshold" = "Threshold";
+"Minimum Silence" = "Minimum Silence";
+"Fade Time" = "Fade Time";
+"Fade Curve" = "Fade Curve";
+"All of it is below the threshold." = "All of it is below the threshold.";
+"Nothing to remove with these settings." = "Nothing to remove with these settings.";
+"%lld → %lld clips, %@ s removed" = "%lld → %lld clips, %@ s removed";

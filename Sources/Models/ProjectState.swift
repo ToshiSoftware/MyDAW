@@ -155,6 +155,8 @@ public final class ProjectState: ObservableObject {
     /// waveforms meanwhile, as while a clip is moved.
     @Published public var trimmedClipIDs: Set<UUID> = []
     @Published public var clipDragPreview: ClipDragPreview?
+    /// Set while the Strip Silence window is open.
+    @Published var silencePreview: SilencePreview?
     /// Time range selected across one or more adjacent tracks. Exclusive with
     /// clip selection: making one clears the other.
     @Published public var timeSelection: TimeSelection?
@@ -755,13 +757,16 @@ public final class ProjectState: ObservableObject {
 
     public func beginClipEdit() {
         guard activeClipEditSnapshot == nil else { return }
+        // Its preview is of the clips as they are now.
+        cancelStripSilence()
         noteRecordedTempos()
         activeClipEditSnapshot = makeClipEditSnapshot()
     }
 
     /// `keepingSeamsWithin`: sets of clips whose cuts into one another are
-    /// wanted as they are.
-    func endClipEdit(keepingSeamsWithin sets: [[AudioClip]] = []) {
+    /// wanted as they are. `keepingFadesOf`: clips whose fades, or having
+    /// none, were chosen in this edit.
+    func endClipEdit(keepingSeamsWithin sets: [[AudioClip]] = [], keepingFadesOf chosen: Set<UUID> = []) {
         guard clipEditHoldDepth == 0, var snapshot = activeClipEditSnapshot else { return }
         activeClipEditSnapshot = nil
         do {
@@ -776,7 +781,7 @@ public final class ProjectState: ObservableObject {
             }
             return
         }
-        settleFades(since: snapshot, except: sets.map { Set($0.map(\.id)) })
+        settleFades(since: snapshot, except: sets.map { Set($0.map(\.id)) }, keepingFadesOf: chosen)
         // A press on a handle without moving it leaves the clips unchanged;
         // don't push an undo step for it.
         let current = makeClipEditSnapshot()
@@ -801,7 +806,7 @@ public final class ProjectState: ObservableObject {
     /// The automatic part of an edit, in its undo step: gives the edges that
     /// need one a fade, then fixes the shape of every fade. Neither changes a
     /// fade that was there: once a clip has a fade, moving clips keeps it.
-    private func settleFades(since snapshot: ClipEditSnapshot, except wanted: [Set<UUID>]) {
+    private func settleFades(since snapshot: ClipEditSnapshot, except wanted: [Set<UUID>], keepingFadesOf chosen: Set<UUID>) {
         let current = makeClipEditSnapshot()
         let changed = tracks.filter { snapshot.clipsByTrack[$0.id] ?? [] != current.clipsByTrack[$0.id] ?? [] }
         guard !changed.isEmpty else { return }
@@ -815,11 +820,12 @@ public final class ProjectState: ObservableObject {
                 moved[track.id] = movedClips(in: current.clipsByTrack[track.id] ?? [], on: track.id, since: snapshot)
             }
         }
-        var (added, continuous) = addSeamFades(on: changed, from: snapshot, to: current, moved: moved, except: wanted)
+        var (added, continuous) = addSeamFades(on: changed, from: snapshot, to: current, moved: moved, except: wanted, keepingFadesOf: chosen)
         for track in changed {
             added.formUnion(addFarEdgeFades(on: track, moved: moved[track.id] ?? [], since: snapshot))
             added.formUnion(addBaredEdgeFades(
-                on: track, moved: moved.values.reduce(into: []) { $0.formUnion($1) }, deleted: deleted, since: snapshot))
+                on: track, moved: moved.values.reduce(into: []) { $0.formUnion($1) }, deleted: deleted,
+                keepingFadesOf: chosen, since: snapshot))
         }
         fixFadeShapes(on: changed, since: snapshot, added: added, continuous: continuous)
     }
@@ -843,7 +849,7 @@ public final class ProjectState: ObservableObject {
     /// Returns them, and those where the sound goes on unchanged across the edge.
     private func addSeamFades(
         on changed: [AudioTrack], from snapshot: ClipEditSnapshot, to current: ClipEditSnapshot,
-        moved: [UUID: Set<UUID>], except wanted: [Set<UUID>]
+        moved: [UUID: Set<UUID>], except wanted: [Set<UUID>], keepingFadesOf chosen: Set<UUID>
     ) -> (added: Set<ClipEdge>, continuous: Set<ClipEdge>) {
         var found: [(track: AudioTrack, clip: AudioClip, seam: ClipSeam)] = []
         for track in changed {
@@ -854,7 +860,7 @@ public final class ProjectState: ObservableObject {
                 before: before.map(\.seamSource), after: after.map(\.seamSource),
                 wanted: wanted.map { set in after.filter { set.contains($0.id) }.map(\.seamSource) },
                 moved: moved[track.id] ?? [])
-            for seam in seams {
+            for seam in seams where !chosen.contains(seam.clipID) {
                 if let clip = track.clips.first(where: { $0.id == seam.clipID }) { found.append((track, clip, seam)) }
             }
         }
@@ -925,14 +931,14 @@ public final class ProjectState: ObservableObject {
     /// after a range was deleted from it. The beginning and the end of a
     /// recording are no such breaks. Returns those edges.
     private func addBaredEdgeFades(
-        on track: AudioTrack, moved: Set<UUID>, deleted: Set<UUID>, since snapshot: ClipEditSnapshot
+        on track: AudioTrack, moved: Set<UUID>, deleted: Set<UUID>, keepingFadesOf chosen: Set<UUID>, since snapshot: ClipEditSnapshot
     ) -> Set<ClipEdge> {
         let gone = moved.union(deleted)
         guard !gone.isEmpty else { return [] }
         var added: Set<ClipEdge> = []
         let tolerance = 1e-6
         let spans = ClipLayering.spans(for: track.clips)
-        for clip in track.clips where !clip.isMuted {
+        for clip in track.clips where !clip.isMuted && !chosen.contains(clip.id) {
             guard let span = spans.first(where: { $0.id == clip.id }) else { continue }
             var lane: [ClipLayerSpan] = []
             var old = span
@@ -1023,6 +1029,7 @@ public final class ProjectState: ObservableObject {
     }
 
     func clearClipEditHistory() {
+        cancelStripSilence()
         undoStack.removeAll()
         redoStack.removeAll()
         updateHistoryAvailability()
@@ -1093,6 +1100,11 @@ public final class ProjectState: ObservableObject {
     }
 
     public func undo() {
+        // Nothing was done yet: undoing is not doing it.
+        guard silencePreview == nil else {
+            cancelStripSilence()
+            return
+        }
         // Not until the takes are finalized: the snapshot has no take yet.
         guard !audioEngine.isPlaying && !audioEngine.isRecordingLocked,
               let snapshot = undoStack.popLast() else { return }
@@ -1104,6 +1116,7 @@ public final class ProjectState: ObservableObject {
     }
 
     public func redo() {
+        cancelStripSilence()
         guard !audioEngine.isPlaying && !audioEngine.isRecordingLocked,
               let snapshot = redoStack.popLast() else { return }
         var current = makeClipEditSnapshot()

@@ -61,10 +61,12 @@ public struct WaveformCanvas: View, Equatable {
     public let crossfades: [CrossfadeLayer]
     /// `verticalScale` without the clip's own gain, for `crossfades`.
     public let crossfadeScale: CGFloat
+    /// The parts to draw while silence is being stripped.
+    let silenceCuts: SilenceCuts?
     /// Counts changes of the `crossfades` waveforms, to draw again.
     @State private var crossfadeChanges = 0
 
-    public init(
+    init(
         waveformCache: WaveformCache,
         trackColor: Color,
         sampleRate: Double = 48000.0,
@@ -77,6 +79,7 @@ public struct WaveformCanvas: View, Equatable {
         hiddenRanges: [ClosedRange<Double>] = [],
         crossfades: [CrossfadeLayer] = [],
         crossfadeScale: CGFloat = 1.0,
+        silenceCuts: SilenceCuts? = nil,
         drawWindow: DrawWindowState? = nil,
         timelineOrigin: Double = 0.0,
         scalePreview: PreviewScale? = nil
@@ -96,6 +99,7 @@ public struct WaveformCanvas: View, Equatable {
         self.hiddenRanges = hiddenRanges
         self.crossfades = crossfades
         self.crossfadeScale = crossfadeScale
+        self.silenceCuts = silenceCuts
     }
 
     public static func == (lhs: WaveformCanvas, rhs: WaveformCanvas) -> Bool {
@@ -113,6 +117,7 @@ public struct WaveformCanvas: View, Equatable {
             && lhs.hiddenRanges == rhs.hiddenRanges
             && lhs.crossfades == rhs.crossfades
             && lhs.crossfadeScale == rhs.crossfadeScale
+            && lhs.silenceCuts == rhs.silenceCuts
             && lhs.timelineOrigin == rhs.timelineOrigin
     }
 
@@ -134,7 +139,7 @@ public struct WaveformCanvas: View, Equatable {
             var centerLine = Path()
             centerLine.move(to: CGPoint(x: 0, y: centerY))
             centerLine.addLine(to: CGPoint(x: size.width, y: centerY))
-            context.stroke(centerLine, with: .color(Color.white.opacity(0.12)), lineWidth: 1)
+            if silenceCuts == nil { context.stroke(centerLine, with: .color(Color.white.opacity(0.12)), lineWidth: 1) }
 
             // The coarse level while each of its peaks fits in a column;
             // zoomed in further, the fine level (when loaded), so the
@@ -190,6 +195,11 @@ public struct WaveformCanvas: View, Equatable {
                     let time = (Double(column) + 0.5) / pointsPerSecond
                     if hiddenRanges.contains(where: { $0.contains(time) }) { continue }
                 }
+                var cutGain = 1.0
+                if let silenceCuts {
+                    guard let gain = silenceCuts.gain(at: (Double(column) + 0.5) / pointsPerSecond) else { continue }
+                    cutGain = gain
+                }
                 let columnStart = startSample + Double(column) * samplesPerColumn
                 var low: Float = .infinity
                 var high: Float = -.infinity
@@ -223,7 +233,7 @@ public struct WaveformCanvas: View, Equatable {
                 }
                 let gain = envelope.map {
                     CGFloat($0.gain(at: $0.span.start + (Double(column) + 0.5) / pointsPerSecond))
-                } ?? 1.0
+                } ?? CGFloat(cutGain)
                 var topY = centerY - CGFloat(high) * maxAmplitude * gain
                 var bottomY = centerY - CGFloat(low) * maxAmplitude * gain
                 if !mixers.isEmpty {

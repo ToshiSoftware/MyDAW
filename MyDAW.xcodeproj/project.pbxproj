@@ -52,6 +52,7 @@
 		DAWB00120000000000000001 /* WaveformLaneView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00120000000000000001 /* WaveformLaneView.swift */; };
 		DAWB00E40000000000000001 /* VolumeAutomationViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00E40000000000000001 /* VolumeAutomationViews.swift */; };
 		DAWB00130000000000000001 /* WaveformCanvas.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00130000000000000001 /* WaveformCanvas.swift */; };
+		DAWB10070000000000000001 /* SilenceStripView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF10070000000000000001 /* SilenceStripView.swift */; };
 		DAWB00140000000000000001 /* FXChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00140000000000000001 /* FXChannel.swift */; };
 		DAWB00150000000000000001 /* AudioClip.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00150000000000000001 /* AudioClip.swift */; };
 		DAWB00160000000000000001 /* ProjectDocument.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00160000000000000001 /* ProjectDocument.swift */; };
@@ -67,6 +68,7 @@
 		DAWB00230000000000000001 /* WindowCloseHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00230000000000000001 /* WindowCloseHandler.swift */; };
 		DAWB00240000000000000001 /* GenericAUParameterView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00240000000000000001 /* GenericAUParameterView.swift */; };
 		DAWB00250000000000000001 /* ClipLayering.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00250000000000000001 /* ClipLayering.swift */; };
+		DAWB10060000000000000001 /* SilenceStripping.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF10060000000000000001 /* SilenceStripping.swift */; };
 		DAWB00E20000000000000001 /* ProjectState+VolumeAutomation.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00E20000000000000001 /* ProjectState+VolumeAutomation.swift */; };
 		DAWB00E10000000000000001 /* VolumeAutomation.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00E10000000000000001 /* VolumeAutomation.swift */; };
 		DAWB00260000000000000001 /* StereoPeak.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00260000000000000001 /* StereoPeak.swift */; };
@@ -170,6 +172,7 @@
 		DAWF00120000000000000001 /* WaveformLaneView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WaveformLaneView.swift; sourceTree = "<group>"; };
 		DAWF00E40000000000000001 /* VolumeAutomationViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "VolumeAutomationViews.swift"; sourceTree = "<group>"; };
 		DAWF00130000000000000001 /* WaveformCanvas.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WaveformCanvas.swift; sourceTree = "<group>"; };
+		DAWF10070000000000000001 /* SilenceStripView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SilenceStripView.swift; sourceTree = "<group>"; };
 		DAWF00140000000000000001 /* FXChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FXChannel.swift; sourceTree = "<group>"; };
 		DAWF00150000000000000001 /* AudioClip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioClip.swift; sourceTree = "<group>"; };
 		DAWF00160000000000000001 /* ProjectDocument.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectDocument.swift; sourceTree = "<group>"; };
@@ -185,6 +188,7 @@
 		DAWF00230000000000000001 /* WindowCloseHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowCloseHandler.swift; sourceTree = "<group>"; };
 		DAWF00240000000000000001 /* GenericAUParameterView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GenericAUParameterView.swift; sourceTree = "<group>"; };
 		DAWF00250000000000000001 /* ClipLayering.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipLayering.swift; sourceTree = "<group>"; };
+		DAWF10060000000000000001 /* SilenceStripping.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SilenceStripping.swift; sourceTree = "<group>"; };
 		DAWF00E20000000000000001 /* ProjectState+VolumeAutomation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ProjectState+VolumeAutomation.swift"; sourceTree = "<group>"; };
 		DAWF00E10000000000000001 /* VolumeAutomation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "VolumeAutomation.swift"; sourceTree = "<group>"; };
 		DAWF00260000000000000001 /* StereoPeak.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StereoPeak.swift; sourceTree = "<group>"; };
@@ -308,6 +312,7 @@
 				DAWF00150000000000000001 /* AudioClip.swift */,
 				DAWF00020000000000000001 /* AudioTrack.swift */,
 				DAWF00250000000000000001 /* ClipLayering.swift */,
+				DAWF10060000000000000001 /* SilenceStripping.swift */,
 				DAWF00E20000000000000001 /* ProjectState+VolumeAutomation.swift */,
 				DAWF00E10000000000000001 /* VolumeAutomation.swift */,
 				DAWF00140000000000000001 /* FXChannel.swift */,
@@ -379,6 +384,7 @@
 				DAWF00970000000000000001 /* AudioLoadIndicator.swift */,
 				DAWF0097000000000000AA01 /* MIDIInputIndicator.swift */,
 				DAWF00130000000000000001 /* WaveformCanvas.swift */,
+				DAWF10070000000000000001 /* SilenceStripView.swift */,
 				DAWF00120000000000000001 /* WaveformLaneView.swift */,
 				DAWF00E40000000000000001 /* VolumeAutomationViews.swift */,
 				DAWF00230000000000000001 /* WindowCloseHandler.swift */,
@@ -593,6 +599,7 @@
 				DAWB00120000000000000001 /* WaveformLaneView.swift in Sources */,
 				DAWB00E40000000000000001 /* VolumeAutomationViews.swift in Sources */,
 				DAWB00130000000000000001 /* WaveformCanvas.swift in Sources */,
+				DAWB10070000000000000001 /* SilenceStripView.swift in Sources */,
 				DAWB00140000000000000001 /* FXChannel.swift in Sources */,
 				DAWB00150000000000000001 /* AudioClip.swift in Sources */,
 				DAWB00160000000000000001 /* ProjectDocument.swift in Sources */,
@@ -608,6 +615,7 @@
 				DAWB00230000000000000001 /* WindowCloseHandler.swift in Sources */,
 				DAWB00240000000000000001 /* GenericAUParameterView.swift in Sources */,
 				DAWB00250000000000000001 /* ClipLayering.swift in Sources */,
+				DAWB10060000000000000001 /* SilenceStripping.swift in Sources */,
 				DAWB00E20000000000000001 /* ProjectState+VolumeAutomation.swift in Sources */,
 				DAWB00E10000000000000001 /* VolumeAutomation.swift in Sources */,
 				DAWB00260000000000000001 /* StereoPeak.swift in Sources */,
