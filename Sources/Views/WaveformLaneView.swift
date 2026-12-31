@@ -1617,7 +1617,7 @@ private struct AudioClipView: View {
                ClipTakeBadge.fits(take: take, layerNumber: layerNumber, clipWidth: clipWidth) {
                 ClipTakeBadge(take: take)
             }
-            if clip.tempo?.rendered != nil, clipWidth >= 70 {
+            if clip.tempo?.isStretched == true, clipWidth >= 70 {
                 Image(systemName: "metronome")
                     .font(.system(size: 9, weight: .bold))
                     .foregroundColor(.white)

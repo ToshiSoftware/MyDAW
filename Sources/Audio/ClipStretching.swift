@@ -7,18 +7,22 @@ private typealias StretchWrite = @convention(c) (UnsafeMutableRawPointer?, Unsaf
 
 @_silgen_name("MyDAWStretchRender")
 private func stretchRender(
-    _ channelCount: Int32, _ sampleRate: Double, _ outputFrames: Int64, _ context: UnsafeMutableRawPointer?,
+    _ channelCount: Int32, _ sampleRate: Double, _ outputFrames: Int64,
+    _ semitones: Double, _ formantBase: Double, _ context: UnsafeMutableRawPointer?,
     _ position: StretchPosition, _ read: StretchRead, _ write: StretchWrite
 ) -> Int32
 
-/// Stretched copies to make in one go: recordings of one length and sample
-/// rate along one curve.
+/// Converted copies to make in one go: recordings of one length and sample
+/// rate along one curve, with one change of pitch.
 struct StretchJob: Sendable {
     let originals: [URL]
     let destinations: [URL]
     let warp: ClipWarp
-    /// Length of the recordings in seconds.
+    /// Where the converted part begins in the recordings, and its length, in
+    /// seconds. `warp` counts from there.
+    var start = 0.0
     let duration: Double
+    var pitch: ClipPitch?
 }
 
 /// Writes stretched copies on background threads.
@@ -70,6 +74,8 @@ final class ClipStretcher: @unchecked Sendable {
         var outputs: [AVAudioFile] = []
         let sampleRate: Double
         let warp: ClipWarp
+        /// Where the converted part begins in the files.
+        let firstFrame: Int64
         let readBuffers: [AVAudioPCMBuffer]
         let writeBuffers: [AVAudioPCMBuffer]
         var error: Error?
@@ -83,6 +89,7 @@ final class ClipStretcher: @unchecked Sendable {
             self.files = files
             self.sampleRate = sampleRate
             warp = job.warp
+            firstFrame = Int64(saturating: (job.start * sampleRate).rounded())
             self.advance = advance
             // Below this a file is written as if at 8000 Hz, and at a few Hz
             // the stretching has no samples to work with.
@@ -111,7 +118,8 @@ final class ClipStretcher: @unchecked Sendable {
             }
         }
 
-        func read(_ start: Int64, _ frames: Int, _ channels: UnsafePointer<UnsafeMutablePointer<Float>>) throws {
+        func read(_ partStart: Int64, _ frames: Int, _ channels: UnsafePointer<UnsafeMutablePointer<Float>>) throws {
+            let start = firstFrame + partStart
             var first = 0
             for (file, buffer) in zip(files, readBuffers) {
                 let count = Int(file.processingFormat.channelCount)
@@ -183,11 +191,16 @@ final class ClipStretcher: @unchecked Sendable {
             rate = session.sampleRate
             frameCount = max(1, Int64(saturating: (length * session.sampleRate).rounded(.up)))
             try checkSpace(for: session.files, frameCount: frameCount, in: job.destinations)
+            let semitones = job.pitch.map { Double($0.cents) / 100 } ?? 0
+            var formantBase = 0.0
+            if job.pitch?.keepsFormants == true {
+                formantBase = try BasePitch.find(in: session.files, start: job.start, duration: job.duration) ?? BasePitch.fallback
+            }
             let channels = session.files.reduce(0) { $0 + Int($1.processingFormat.channelCount) }
             let context = Unmanaged.passUnretained(session).toOpaque()
             let done = withExtendedLifetime(session) {
                 stretchRender(
-                    Int32(channels), session.sampleRate, frameCount, context,
+                    Int32(channels), session.sampleRate, frameCount, semitones, formantBase, context,
                     { context, frame in
                         let session = Unmanaged<Session>.fromOpaque(context!).takeUnretainedValue()
                         return session.warp.recordingTime(atHeard: frame / session.sampleRate) * session.sampleRate

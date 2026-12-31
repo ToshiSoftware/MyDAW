@@ -74,7 +74,7 @@ public struct SongRangeDocument: Codable, Hashable {
 
 public struct ProjectDocument: Codable {
     /// The newest format this version writes and reads.
-    public static let currentVersion = 9
+    public static let currentVersion = 10
     public let version: Int
     public private(set) var pixelsPerSecond: Double
     public private(set) var selectedTrackId: UUID?
@@ -166,7 +166,8 @@ public struct ProjectDocument: Codable {
         self.showsTempoTrack = showsTempoTrack || !tempoMap.isConstant ? showsTempoTrack : nil
         // Only what older versions cannot read makes it a newer file.
         let hasStretchedOrFixedClips = tracks.contains { $0.clips.contains { $0.tempo?.rendered != nil || $0.tempo?.follows == false } }
-        self.version = self.tempoMap == nil && !hasStretchedOrFixedClips ? 8 : Self.currentVersion
+        let hasPitchChanges = tracks.contains { $0.clips.contains { $0.tempo?.pitch != nil || $0.tempo?.rendered?.start != nil } }
+        self.version = hasPitchChanges ? Self.currentVersion : self.tempoMap == nil && !hasStretchedOrFixedClips ? 8 : 9
         self.pixelsPerSecond = pixelsPerSecond
         self.selectedTrackId = selectedTrackId
         self.currentTime = currentTime

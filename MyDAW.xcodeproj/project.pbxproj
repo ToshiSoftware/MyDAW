@@ -30,6 +30,7 @@
 		DAWB00C00000000000000001 /* ProjectState+FolderGroup.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00C00000000000000001 /* ProjectState+FolderGroup.swift */; };
 		DAWB00A40000000000000001 /* ClipAudioProcessing.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00A40000000000000001 /* ClipAudioProcessing.swift */; };
 		DAWB01050000000000000001 /* ClipStretching.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF01050000000000000001 /* ClipStretching.swift */; };
+		DAWB01060000000000000001 /* BasePitch.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF01060000000000000001 /* BasePitch.swift */; };
 		DAWB00A50000000000000001 /* TrackRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00A50000000000000001 /* TrackRenderer.swift */; };
 		DAWB00F70000000000000001 /* OfflineRendering.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00F70000000000000001 /* OfflineRendering.swift */; };
 		DAWB00A60000000000000001 /* FolderHeaderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00A60000000000000001 /* FolderHeaderView.swift */; };
@@ -149,6 +150,7 @@
 		DAWF00C00000000000000001 /* ProjectState+FolderGroup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ProjectState+FolderGroup.swift"; sourceTree = "<group>"; };
 		DAWF00A40000000000000001 /* ClipAudioProcessing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipAudioProcessing.swift; sourceTree = "<group>"; };
 		DAWF01050000000000000001 /* ClipStretching.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipStretching.swift; sourceTree = "<group>"; };
+		DAWF01060000000000000001 /* BasePitch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BasePitch.swift; sourceTree = "<group>"; };
 		DAWF00A50000000000000001 /* TrackRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackRenderer.swift; sourceTree = "<group>"; };
 		DAWF00F70000000000000001 /* OfflineRendering.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OfflineRendering.swift; sourceTree = "<group>"; };
 		DAWF00A60000000000000001 /* FolderHeaderView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderHeaderView.swift; sourceTree = "<group>"; };
@@ -335,6 +337,7 @@
 				DAWF00F70000000000000001 /* OfflineRendering.swift */,
 				DAWF00A40000000000000001 /* ClipAudioProcessing.swift */,
 				DAWF01050000000000000001 /* ClipStretching.swift */,
+				DAWF01060000000000000001 /* BasePitch.swift */,
 				DAWF00060000000000000001 /* AudioDeviceManager.swift */,
 				DAWF0F050000000000000001 /* DeviceSettingsRecord.swift */,
 				DAWF00050000000000000001 /* AudioDiskWriter.swift */,
@@ -577,6 +580,7 @@
 				DAWB00C00000000000000001 /* ProjectState+FolderGroup.swift in Sources */,
 				DAWB00A40000000000000001 /* ClipAudioProcessing.swift in Sources */,
 				DAWB01050000000000000001 /* ClipStretching.swift in Sources */,
+				DAWB01060000000000000001 /* BasePitch.swift in Sources */,
 				DAWB00A50000000000000001 /* TrackRenderer.swift in Sources */,
 				DAWB00F70000000000000001 /* OfflineRendering.swift in Sources */,
 				DAWB00A60000000000000001 /* FolderHeaderView.swift in Sources */,

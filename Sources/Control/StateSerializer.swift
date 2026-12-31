@@ -158,7 +158,7 @@ enum StateSerializer {
         ]
         if let take = clip.sourceTakeNumber { entry["sourceTake"] = take }
         entry["followsTempo"] = clip.followsTempo
-        if clip.tempo?.rendered != nil { entry["stretched"] = true }
+        if clip.tempo?.isStretched == true { entry["stretched"] = true }
         return entry
     }
 
