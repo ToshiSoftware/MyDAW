@@ -63,7 +63,7 @@ The app is published on the [Releases](../../releases) page (`MyDAW.zip`). It is
 - WAV import by drag and drop from Finder. Files at another sample rate or bit depth are converted to 24-bit WAV at the current rate.
 - Detailed waveforms: one min–max bar per point, from the samples themselves when zoomed in far, so single cycles are visible.
 - The timeline is as long as the song (clips and end flag, at least 60 s); the part past it is darkened. Ruler clicks and playing on do not lengthen it.
-- View: mouse wheel over the ruler or a pinch zooms horizontally (5–3200 px/s), option+wheel sets track height, option+shift+wheel sets waveform height.
+- View: control+wheel, the mouse wheel over the ruler or a pinch zooms horizontally (5–51200 px/s), option+wheel sets track height, option+shift+wheel sets waveform height.
 - **Chord track** (+ → Show Chord Track, one per project): a fixed-height row under the ruler, always in view, for chord names. Double-click to write a chord (one bar long); move and resize the boxes like clips. The AI can write chords too.
 - **Auto-scroll**: the view follows the playhead while playing or recording; turn it on/off with the |→ button at the right end of the transport bar. The horizontal scroll bar shows which part of the song is in view; drag it, or click beside it to move by about one screen. The vertical scroll bar at the right edge moves the tracks up and down.
 
