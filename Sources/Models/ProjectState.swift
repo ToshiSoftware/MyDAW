@@ -1705,6 +1705,8 @@ public final class ProjectState: ObservableObject {
         to url: URL, startTime: Double, endTime: Double, inRealTime: Bool,
         onStage: (MasterExportStage) -> Void, progress: @escaping (Double) -> Void
     ) async throws {
+        // A note held in the plug-in's window is not part of the mix.
+        ARAClipEditor.shared.close()
         try await audioEngine.waitForPluginStates(of: tracks, fxChannels: fxChannels)
         let ownInstrumentTracks = audioEngine.tracksWithOwnInstruments(tracks)
         if !ownInstrumentTracks.isEmpty {

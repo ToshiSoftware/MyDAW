@@ -61,7 +61,7 @@ enum BasePitch {
         var reduced = [Float](repeating: 0, count: detector.inputSize)
         return try stride(from: Double(first), through: Double(last), by: spacing).map { position in
             file.framePosition = Int64(position)
-            try file.read(into: buffer, frameCount: AVAudioFrameCount(frames))
+            try file.readFully(into: buffer, frameCount: AVAudioFrameCount(frames))
             guard Int(buffer.frameLength) == frames, let channels = buffer.floatChannelData else { throw CocoaError(.fileReadCorruptFile) }
             vDSP_vclr(&mono, 1, vDSP_Length(frames))
             for channel in 0..<Int(format.channelCount) {

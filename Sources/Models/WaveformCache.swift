@@ -134,7 +134,7 @@ public final class WaveformCache: ObservableObject {
             guard count > 0,
                   let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: count) else { return nil }
             file.framePosition = start
-            try file.read(into: buffer, frameCount: count)
+            try file.readFully(into: buffer, frameCount: count)
             guard let data = buffer.floatChannelData else { return nil }
             let length = Int(buffer.frameLength)
             let channelCount = Int(format.channelCount)

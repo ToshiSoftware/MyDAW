@@ -164,6 +164,8 @@ enum StateSerializer {
             entry["pitchSemitones"] = Double(pitch.cents) / 100
             entry["keepsFormants"] = pitch.keepsFormants
         }
+        // By hand, in a plug-in's window: no command changes that.
+        if let edit = clip.tempo?.ara { entry["editedWith"] = ARAPlugin.named(edit.plugin)?.name ?? edit.plugin }
         return entry
     }
 

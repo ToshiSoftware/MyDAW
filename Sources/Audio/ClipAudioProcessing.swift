@@ -1,6 +1,27 @@
 import Foundation
 import AVFoundation
 
+extension AVAudioFile {
+    /// Fills `buffer` with `frames` frames, fewer only at the file's end.
+    /// One `read` can return up to 1023 too few from a mono 32-bit float
+    /// file when asked for 16384 or more.
+    func readFully(into buffer: AVAudioPCMBuffer, frameCount frames: AVAudioFrameCount) throws {
+        let end = min(length, framePosition + AVAudioFramePosition(frames))
+        try read(into: buffer, frameCount: frames)
+        guard framePosition < end, let channels = buffer.floatChannelData,
+              let rest = AVAudioPCMBuffer(pcmFormat: processingFormat, frameCapacity: 8192) else { return }
+        while framePosition < end {
+            try read(into: rest, frameCount: AVAudioFrameCount(min(8192, end - framePosition)))
+            guard rest.frameLength > 0, let samples = rest.floatChannelData else { return }
+            let filled = Int(buffer.frameLength)
+            for channel in 0..<Int(processingFormat.channelCount) {
+                (channels[channel] + filled).update(from: samples[channel], count: Int(rest.frameLength))
+            }
+            buffer.frameLength += rest.frameLength
+        }
+    }
+}
+
 /// Offline reads and renders over the part of an audio file a clip plays.
 enum ClipAudioProcessing {
     private static let chunkFrames: AVAudioFrameCount = 65_536
@@ -73,8 +94,8 @@ enum ClipAudioProcessing {
         while chunkEnd > range.lowerBound {
             let chunkStart = max(range.lowerBound, chunkEnd - AVAudioFramePosition(chunkFrames))
             source.framePosition = chunkStart
-            try source.read(into: buffer, frameCount: AVAudioFrameCount(chunkEnd - chunkStart))
-            guard let channels = buffer.floatChannelData, buffer.frameLength > 0 else {
+            try source.readFully(into: buffer, frameCount: AVAudioFrameCount(chunkEnd - chunkStart))
+            guard let channels = buffer.floatChannelData, Int64(buffer.frameLength) == chunkEnd - chunkStart else {
                 throw CocoaError(.fileReadCorruptFile)
             }
             let count = Int(buffer.frameLength)

@@ -1,7 +1,12 @@
 import Foundation
 
 extension ProjectState {
-    var canEditWithARA: Bool { !audioEngine.isRecording && !audioEngine.isRecordingLocked && !audioEngine.isRecordPass }
+    /// Not while the clips' sound must stay as it is either. The plug-in's
+    /// window closes when this becomes false.
+    var canEditWithARA: Bool {
+        !audioEngine.isRecording && !audioEngine.isRecordingLocked && !audioEngine.isRecordPass
+            && !isExportingMasterMix && !isOptimizingRecordings
+    }
 
     /// Opens the clip in the plug-in's window.
     func editWithARA(_ plugin: ARAPlugin, trackId: UUID, clipId: UUID) {

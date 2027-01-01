@@ -1,6 +1,6 @@
 # ARA support (Melodyne and others): development plan
 
-Written: 2027-01-01. Target version: V6.2 (planned). Status: approved (2027-01-01), stage 2 implemented (waiting for the user's check)
+Written: 2027-01-01. Target version: V6.2 (planned). Status: approved (2027-01-01), stages 1 and 2 confirmed, stage 3 implemented (waiting for the user's check)
 
 Opens a chosen audio clip in Melodyne to correct its pitch note by note. Melodyne's editor is shown in a window of its own, as for effect plug-ins. The recordings are not changed.
 
@@ -251,3 +251,6 @@ Not included:
 - 2027-01-01: Added the handling of exceptions, hangs and missing licenses (3.9). Checked with a test plug-in that fails on purpose and with Melodyne while its license file was hidden from it.
 - 2027-01-01: Stage 2 implemented. Checked by operating the real Melodyne window from a test program: dragging a note is heard (+240 cents), one edit is one undo step, redo, editing during playback, hearing a held note, moving, splitting and tempo changes shown in the window, saving and opening, removing the edits, and the window closing when recording, when the clip is deleted, when the project is changed and when the setting is turned off. The question of the watchdog and the restart were also tried for real. Not checked: use in the app itself, real vocals, ⌘Z and the space bar, Melodyne's own transport buttons, takes.
 - For tests: Melodyne opens at varying vertical positions. A drag at fixed coordinates can miss the note and look as if edits had no effect.
+- 2027-01-01: The user checked stage 2 in the app and found no problems. Stage 3 started.
+- 2027-01-01: Stage 3 implemented and tested, also with the window open: duplicating, pasting, cutting, splitting, drawing out edges, normalizing, reversing, Change Pitch, gradual tempo changes, taking over from takes, moving unused recordings, optimizing recordings and exporting. Changed: no editing while exporting or optimizing recordings; the window closes. The AI's clip list has `editedWith` (the plug-in's name).
+- 2027-01-01: Also fixed an older fault found by these tests. Reversing a mono 32-bit float file (sound made by Change Pitch, following the tempo or ARA, or already reversed) lost up to about 20 ms every 1.4 seconds, because `AVAudioFile` can return fewer frames than asked for. Reversing recordings themselves, and playback, were not affected.
