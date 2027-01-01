@@ -277,32 +277,54 @@ extension ClipStretcher {
     }
 
     /// Makes the copies, with a progress window when it takes longer than a
-    /// moment. Throws `CancellationError` when cancelled there.
+    /// moment. Throws `CancellationError` when cancelled there. The sound
+    /// edited in ARA plug-ins (`ara`) is written first: it may be what is
+    /// converted.
     @MainActor
-    static func run(_ jobs: [StretchJob]) throws {
-        guard !jobs.isEmpty else { return }
+    static func run(_ jobs: [StretchJob], ara: [ARARenderJob] = []) throws {
+        guard !jobs.isEmpty || !ara.isEmpty else { return }
         // Not from within the wait for another edit: that one goes on, and
         // this one is taken back as if cancelled.
         guard !isRunning else { throw CancellationError() }
         isRunning = true
         defer { finishRunning() }
+        try ARAClipHost.render(ara) { progress, isDone in
+            var isCancelled = false
+            wait(progress: progress, cancel: { isCancelled = true }) { seconds in
+                let end = Date(timeIntervalSinceNow: seconds)
+                while !isCancelled, !isDone() {
+                    guard Date() < end else { return false }
+                    usleep(2000)
+                }
+                return true
+            }
+            if isCancelled { throw CancellationError() }
+        }
+        guard !jobs.isEmpty else { return }
         let stretcher = ClipStretcher(jobs)
         stretcher.start()
-        if !stretcher.wait(seconds: 0.5) {
-            let window = StretchProgressWindow { stretcher.cancel() }
+        wait(progress: { stretcher.progress }, cancel: { stretcher.cancel() }) { stretcher.wait(seconds: $0) }
+        if let error = stretcher.error { throw error }
+    }
+
+    /// Waits until `isDone`, which takes up to the seconds it is given, with
+    /// a progress window when it takes longer than a moment.
+    @MainActor
+    private static func wait(progress: () -> Double, cancel: @escaping () -> Void, isDone: (Double) -> Bool) {
+        if !isDone(0.5) {
+            let window = StretchProgressWindow(onCancel: cancel)
             // A session of its own rather than runModal: this can run inside
             // a main-queue task (a control command), where nothing else on
             // that queue, so no call to end the modal loop, gets its turn.
             let session = NSApp.beginModalSession(for: window.panel)
-            while !stretcher.wait(seconds: 0.02) {
-                window.bar.doubleValue = stretcher.progress
+            while !isDone(0.02) {
+                window.bar.doubleValue = progress()
                 _ = NSApp.runModalSession(session)
                 RunLoop.current.run(mode: .modalPanel, before: Date())
             }
             NSApp.endModalSession(session)
             window.panel.orderOut(nil)
         }
-        if let error = stretcher.error { throw error }
     }
 }
 

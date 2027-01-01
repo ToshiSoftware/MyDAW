@@ -80,7 +80,7 @@ public struct SongRangeDocument: Codable, Hashable {
 
 public struct ProjectDocument: Codable {
     /// The newest format this version writes and reads.
-    public static let currentVersion = 10
+    public static let currentVersion = 11
     public let version: Int
     public private(set) var pixelsPerSecond: Double
     public private(set) var selectedTrackId: UUID?
@@ -128,12 +128,14 @@ public struct ProjectDocument: Codable {
     public let sampleRate: Double?
     /// The fades given to clip edges from now on (nil: the defaults).
     public let fadeSettings: ClipFadeSettings?
+    /// The edits made in ARA plug-ins that clips refer to (nil: none).
+    let araEdits: [ClipARAEditDocument]?
     /// In an autosave only: the file name of the project it was made from.
     var autosaveOf: String?
 
     private enum CodingKeys: String, CodingKey {
         case version, pixelsPerSecond, selectedTrackId, currentTime, timelineScrollTime
-        case showsBeats, bpm, meter, tempoMap, showsTempoTrack, metronomeEnabled, metronomeTimingOffsetMs, metronomeVolume, masterVolume, isMasterVolumeAutomationEnabled, masterVolumeAutomation, manualRecordingCompensationMs, waveformVerticalScale, trackHeightScale, tracks, folders, fxChannels, masterPlugins, pluginStates, punchRange, songRange, chordTrack, showsChordTrack, masterExportFileName, masterExportSettings, masterExportFolderPath, sampleRate, fadeSettings, autosaveOf
+        case showsBeats, bpm, meter, tempoMap, showsTempoTrack, metronomeEnabled, metronomeTimingOffsetMs, metronomeVolume, masterVolume, isMasterVolumeAutomationEnabled, masterVolumeAutomation, manualRecordingCompensationMs, waveformVerticalScale, trackHeightScale, tracks, folders, fxChannels, masterPlugins, pluginStates, punchRange, songRange, chordTrack, showsChordTrack, masterExportFileName, masterExportSettings, masterExportFolderPath, sampleRate, fadeSettings, araEdits, autosaveOf
     }
 
     public init(
@@ -166,14 +168,15 @@ public struct ProjectDocument: Codable {
         masterExportSettings: ExportSettings? = nil,
         masterExportFolderPath: String? = nil,
         sampleRate: Double? = nil,
-        fadeSettings: ClipFadeSettings? = nil
+        fadeSettings: ClipFadeSettings? = nil,
+        araEdits: [ClipARAEdit] = []
     ) {
         self.tempoMap = TempoMapDocument(tempoMap)
         self.showsTempoTrack = showsTempoTrack || !tempoMap.isConstant ? showsTempoTrack : nil
         // Only what older versions cannot read makes it a newer file.
         let hasStretchedOrFixedClips = tracks.contains { $0.clips.contains { $0.tempo?.rendered != nil || $0.tempo?.follows == false } }
         let hasPitchChanges = tracks.contains { $0.clips.contains { $0.tempo?.pitch != nil || $0.tempo?.rendered?.start != nil } }
-        self.version = hasPitchChanges ? Self.currentVersion : self.tempoMap == nil && !hasStretchedOrFixedClips ? 8 : 9
+        self.version = !araEdits.isEmpty ? Self.currentVersion : hasPitchChanges ? 10 : self.tempoMap == nil && !hasStretchedOrFixedClips ? 8 : 9
         self.pixelsPerSecond = pixelsPerSecond
         self.selectedTrackId = selectedTrackId
         self.currentTime = currentTime
@@ -204,6 +207,7 @@ public struct ProjectDocument: Codable {
         self.masterExportFolderPath = masterExportFolderPath
         self.sampleRate = sampleRate
         self.fadeSettings = fadeSettings
+        self.araEdits = araEdits.isEmpty ? nil : araEdits.compactMap(ClipARAEditDocument.init)
     }
 
     public init(from decoder: Decoder) throws {
@@ -245,7 +249,19 @@ public struct ProjectDocument: Codable {
         masterExportFolderPath = try values.decodeIfPresent(String.self, forKey: .masterExportFolderPath)
         sampleRate = ProjectFileLimits.sampleRate(try values.decodeIfPresent(Double.self, forKey: .sampleRate))
         fadeSettings = (try? values.decodeIfPresent(ClipFadeSettings.self, forKey: .fadeSettings))?.limited
+        // A damaged entry does not take the others with it.
+        araEdits = ((try? values.decodeIfPresent([LossyARAEdit].self, forKey: .araEdits)) ?? nil)?.compactMap(\.value)
         autosaveOf = try values.decodeIfPresent(String.self, forKey: .autosaveOf)
+    }
+
+    private struct LossyARAEdit: Decodable {
+        let value: ClipARAEditDocument?
+        init(from decoder: Decoder) { value = try? ClipARAEditDocument(from: decoder) }
+    }
+
+    /// The edits by the ID clips refer to them with.
+    var araEditsByID: [String: ClipARAEdit] {
+        Dictionary((araEdits ?? []).compactMap(\.edit).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     }
 
     /// The project file's bytes.

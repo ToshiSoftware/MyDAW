@@ -752,3 +752,9 @@
 "All of it is below the threshold." = "All of it is below the threshold.";
 "Nothing to remove with these settings." = "Nothing to remove with these settings.";
 "%lld → %lld clips, %@ s removed" = "%lld → %lld clips, %@ s removed";
+"%@ could not be opened." = "%@ could not be opened.";
+"%@ could not process the recording." = "%@ could not process the recording.";
+"%@ has more than two channels." = "%@ has more than two channels.";
+"%lld clips were edited with %@, and the edited sound could not be found or made here. They play the original recordings. The edits are kept in the project." = "%lld clips were edited with %@, and the edited sound could not be found or made here. They play the original recordings. The edits are kept in the project.";
+"%@ has no valid license on this Mac." = "%@ has no valid license on this Mac.";
+"%@ stopped responding. It is not used again until MyDAW is restarted." = "%@ stopped responding. It is not used again until MyDAW is restarted.";

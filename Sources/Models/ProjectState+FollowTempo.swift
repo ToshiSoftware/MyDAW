@@ -8,6 +8,11 @@ extension ProjectState {
         audioEngine.recordingsDirectory.standardizedFileURL.appendingPathComponent("Stretched", isDirectory: true)
     }
 
+    /// The sound edited in ARA plug-ins, and their analyses.
+    var araFolder: URL {
+        audioEngine.recordingsDirectory.standardizedFileURL.appendingPathComponent("ARA", isDirectory: true)
+    }
+
     // MARK: Turning it on and off
 
     /// Turns following on for the clips, and the ones that go with them in a
@@ -83,10 +88,16 @@ extension ProjectState {
         /// Ticks in the recording of the clip's edges and its fades' ends.
         let start: Double, end: Double, fadeInEnd: Double, fadeOutStart: Double
         var together: [URL]
-        /// What a copy with another pitch covers; nil: all of the recording.
+        /// The ARA plug-in's edits; nil also when they cannot be had here.
+        let ara: ClipARAEdit?
+        /// The plug-in is not there: only the part it has edited can be played.
+        let isARAFixed: Bool
+        /// What a copy with another pitch or edits covers; nil: all of the recording.
         var part: RecordingPart?
 
         var warp: ClipWarp { ClipWarp(tempo: tempo, tempos: tempos, offset: offset, start: part?.start ?? 0) }
+
+        var needsPart: Bool { tempo.pitch != nil || ara != nil }
 
         /// The clip's edges in the recording, in seconds.
         var used: RecordingPart {
@@ -97,19 +108,21 @@ extension ProjectState {
         /// The part its present copy covers, while the clip's edges are not
         /// too near its ends.
         var presentPart: RecordingPart? {
-            guard let rendered = tempo.rendered, rendered.pitch == tempo.pitch, let start = rendered.start else { return nil }
+            guard let rendered = tempo.rendered, let start = rendered.start, rendered.ara?.editID == ara?.id,
+                  ara != nil || rendered.pitch == tempo.pitch else { return nil }
             let part = RecordingPart(start: start, end: start + rendered.duration)
+            if isARAFixed { return part }
             let used = used
             guard part.start <= 0 || part.start <= used.start - RecordingPart.leastSpare,
                   part.end >= duration - 0.001 || part.end >= used.end + RecordingPart.leastSpare else { return nil }
             return part
         }
 
-        private var changesOnlyPitch: Bool { tempos == tempo.tempos && offset == 0 }
+        var changesOnlyPitch: Bool { tempos == tempo.tempos && offset == 0 }
 
         /// Whether one copy can serve both.
         func sharesCopy(with other: StretchPlan) -> Bool {
-            guard together == other.together, tempo.pitch == other.tempo.pitch else { return false }
+            guard together == other.together, tempo.pitch == other.tempo.pitch, ara == other.ara, !isARAFixed, !other.isARAFixed else { return false }
             // Without stretching it does not matter where they were recorded.
             return changesOnlyPitch && other.changesOnlyPitch
                 || tempo.tempos == other.tempo.tempos && abs(tempo.origin - other.tempo.origin) < 1e-6
@@ -141,7 +154,7 @@ extension ProjectState {
     }
 
     /// Gives every following clip the copy for the song's tempo where it now
-    /// is, and every clip with a changed pitch one with that pitch. Its start
+    /// is, and every clip with a changed pitch or ARA edits one with them. Its start
     /// stays where it is; its end and fades keep their place in the
     /// recording. Throws without changing a clip.
     func refreshStretchedClips() throws {
@@ -157,7 +170,9 @@ extension ProjectState {
             track.clips.compactMap { clip -> (track: AudioTrack, clip: AudioClip)? in
                 // Without a noted tempo the song's has not changed since. A
                 // recording that is gone must not stand in the way of the rest.
-                guard let tempo = clip.tempo, tempo.follows || tempo.rendered != nil || tempo.pitch != nil, clip.originalDuration > 0,
+                guard let tempo = clip.tempo, tempo.follows || tempo.rendered != nil || tempo.pitch != nil || tempo.ara != nil,
+                      // A plug-in's sound may be missing: the recording is there.
+                      clip.originalDuration > 0 || tempo.rendered?.ara != nil,
                       exists(clip.recordingURL) else { return nil }
                 return (track: track, clip: clip)
             }
@@ -170,18 +185,21 @@ extension ProjectState {
         var newParts: [(members: [Int], part: RecordingPart)] = []
         let ids = Set(targets.map(\.clip.id))
         for set in groupedClips(targets) {
-            var members = set.filter { ids.contains($0.clip.id) }.map { plan(for: $0.clip, at: map, lengths: &lengths) }
-            // Recorded together: converted together.
-            let isTogether = members.count > 1 && members.allSatisfy { isAlongside($0, members[0]) }
+            var members = set.filter { ids.contains($0.clip.id) }.map { plan(for: $0.clip, at: map, lengths: &lengths, exists: exists) }
+            // Recorded together: converted together, except those a plug-in
+            // has changed, whose phase is another.
+            members.sort { $0.ara == nil && $1.ara != nil }
+            let plain = members.firstIndex { $0.ara != nil } ?? members.count
+            let isTogether = plain > 1 && members[..<plain].allSatisfy { isAlongside($0, members[0]) }
             if isTogether {
-                let all = Array(Set(members.map(\.original))).sorted { $0.lastPathComponent < $1.lastPathComponent }
-                for index in members.indices { members[index].together = all }
+                let all = Array(Set(members[..<plain].map(\.original))).sorted { $0.lastPathComponent < $1.lastPathComponent }
+                for index in 0..<plain { members[index].together = all }
             }
             let first = plans.count
             plans += members
             let indices = Array(first..<plans.count)
-            for shared in isTogether ? [indices] : indices.map({ [$0] }) {
-                guard let lead = shared.first.map({ plans[$0] }), lead.needsCopy, lead.tempo.pitch != nil else { continue }
+            for shared in isTogether ? [Array(indices[..<plain])] + indices[plain...].map({ [$0] }) : indices.map({ [$0] }) {
+                guard let lead = shared.first.map({ plans[$0] }), lead.needsCopy, lead.needsPart else { continue }
                 if let part = lead.presentPart, shared.allSatisfy({ plans[$0].presentPart == part }) {
                     for index in shared { plans[index].part = part }
                     continue
@@ -204,35 +222,47 @@ extension ProjectState {
 
         var changes: [(plan: StretchPlan, warp: ClipWarp, url: URL)] = []
         var jobs: [String: StretchJob] = [:]
+        var araJobs: [String: ARARenderJob] = [:]
         for plan in plans {
             guard plan.needsCopy else {
                 if plan.tempo.rendered != nil { changes.append((plan, plan.warp, plan.original)) }
                 continue
             }
             let duration = plan.part.map { $0.end - $0.start } ?? plan.duration
+            let editedURL = plan.ara.flatMap { edit in
+                plan.part.map { araFolder.appendingPathComponent(edit.fileName(original: plan.original, start: $0.start, duration: duration)) }
+            }
             // Most clips of an edit: still the same copy.
             if let rendered = plan.tempo.rendered, rendered.tempos == plan.tempos,
                abs(rendered.offset - plan.offset) < 0.001, rendered.together == plan.together,
-               rendered.pitch == plan.tempo.pitch, rendered.start == plan.part?.start, abs(rendered.duration - duration) < 1e-6,
+               rendered.pitch == plan.tempo.pitch, rendered.ara?.file == editedURL, rendered.start == plan.part?.start, abs(rendered.duration - duration) < 1e-6,
                exists(plan.clip.fileURL) { continue }
             let warp = plan.warp
             func url(_ original: URL) -> URL {
                 stretchedFolder.appendingPathComponent(warp.fileName(
-                    original: original, together: plan.together, start: plan.part?.start, duration: duration, pitch: plan.tempo.pitch))
+                    original: original, together: plan.together, start: plan.part?.start, duration: duration, pitch: plan.tempo.pitch,
+                    araEditID: plan.ara?.id))
             }
-            let destination = url(plan.original)
+            let isOnlyEdited = plan.ara != nil && plan.changesOnlyPitch && plan.tempo.pitch == nil
+            let destination = isOnlyEdited ? editedURL ?? url(plan.original) : url(plan.original)
             changes.append((plan, warp, destination))
             if !exists(destination) {
+                if let editedURL, let edit = plan.ara, let part = plan.part, !exists(editedURL) {
+                    araJobs[editedURL.path] = ARARenderJob(
+                        original: plan.original, edit: edit, start: part.start, duration: duration, destination: editedURL)
+                }
+                guard destination != editedURL else { continue }
+                // The edited sound is a file of its own, of that part only.
                 let job = StretchJob(
-                    originals: plan.together, destinations: plan.together.map(url), warp: warp,
-                    start: plan.part?.start ?? 0, duration: duration, pitch: plan.tempo.pitch)
+                    originals: editedURL.map { [$0] } ?? plan.together, destinations: plan.together.map(url), warp: warp,
+                    start: editedURL == nil ? plan.part?.start ?? 0 : 0, duration: duration, pitch: plan.tempo.pitch)
                 jobs[job.destinations.map(\.path).joined(separator: "/")] = job
             }
         }
-        try ClipStretcher.run(jobs.sorted { $0.key < $1.key }.map(\.value))
+        try ClipStretcher.run(jobs.sorted { $0.key < $1.key }.map(\.value), ara: araJobs.sorted { $0.key < $1.key }.map(\.value))
         // Nothing should change the clips during the wait; if something did,
         // the whole edit is taken back rather than half of it kept.
-        if !jobs.isEmpty {
+        if !jobs.isEmpty || !araJobs.isEmpty {
             let present = Set(tracks.flatMap(\.clips).map(ObjectIdentifier.init))
             guard plans.allSatisfy({ present.contains(ObjectIdentifier($0.clip)) }) else { throw CancellationError() }
         }
@@ -242,7 +272,13 @@ extension ProjectState {
             tempo.rendered = url == plan.original ? nil : ClipTempo.Rendered(
                 original: plan.original, together: plan.together, start: plan.part?.start,
                 duration: plan.part.map { $0.end - $0.start } ?? plan.duration,
-                pitch: tempo.pitch, tempos: plan.tempos, offset: plan.offset)
+                pitch: tempo.pitch, tempos: plan.tempos, offset: plan.offset,
+                ara: plan.ara.flatMap { edit in
+                    plan.part.map { part in
+                        ClipTempo.EditedSound(editID: edit.id, file: araFolder.appendingPathComponent(
+                            edit.fileName(original: plan.original, start: part.start, duration: part.end - part.start)))
+                    }
+                })
             guard url != plan.clip.fileURL else {
                 // Moved, but still the same copy.
                 if tempo != plan.clip.tempo { plan.clip.tempo = tempo }
@@ -260,7 +296,7 @@ extension ProjectState {
     }
 
     /// `lengths`: of recordings looked up so far.
-    private func plan(for clip: AudioClip, at map: TempoMap, lengths: inout [URL: Double]) -> StretchPlan {
+    private func plan(for clip: AudioClip, at map: TempoMap, lengths: inout [URL: Double], exists: (URL) -> Bool) -> StretchPlan {
         let tempo = clip.tempo ?? recordedTempo(of: clip, at: map)
         let rendered = tempo.rendered
         let original = rendered?.original ?? clip.fileURL
@@ -279,16 +315,26 @@ extension ProjectState {
         let isStretchedForNow = rendered.map { tempo.isStretched && $0.tempos == map.tempos && abs($0.offset - place) < 0.001 } ?? false
         let stretches = tempo.follows
             && (isStretchedForNow || !ClipWarp(tempo: tempo, tempos: map.tempos, offset: place).isUnchanged(duration: duration))
-        return StretchPlan(
+        // The plug-in is asked for only when there is something to make.
+        var plan = makePlan(ara: tempo.ara, isARAFixed: false)
+        if let edit = tempo.ara {
+            let hasSound = rendered?.ara.map { $0.editID == edit.id && exists($0.file) } ?? false
+            if !(hasSound && plan.presentPart != nil), !ARAClipHost.canUse(edit) {
+                plan = makePlan(ara: hasSound ? edit : nil, isARAFixed: hasSound)
+            }
+        }
+        return plan
+
+        func makePlan(ara: ClipARAEdit?, isARAFixed: Bool) -> StretchPlan { StretchPlan(
             clip: clip, tempo: tempo, original: original, duration: duration, place: place,
-            needsCopy: stretches || tempo.pitch != nil,
+            needsCopy: stretches || tempo.pitch != nil || ara != nil,
             tempos: stretches ? map.tempos : tempo.tempos,
             offset: stretches ? place : 0,
             start: start,
             end: tempo.contentTick(atFileTime: edge + clip.duration),
             fadeInEnd: tempo.contentTick(atFileTime: edge + clip.fadeInDuration),
             fadeOutStart: tempo.contentTick(atFileTime: edge + clip.duration - clip.fadeOutDuration),
-            together: [original])
+            together: [original], ara: ara, isARAFixed: isARAFixed) }
     }
 
     private func isAlongside(_ a: StretchPlan, _ b: StretchPlan) -> Bool {
@@ -301,10 +347,23 @@ extension ProjectState {
     /// they were. What cannot be made stays missing.
     static func restoreMissingStretchedFiles(_ clips: [(file: URL, tempo: ClipTempo?)]) {
         var jobs: [String: StretchJob] = [:]
+        var araJobs: [String: ARARenderJob] = [:]
         for clip in clips {
             guard let tempo = clip.tempo, let rendered = tempo.rendered, let warp = tempo.warp,
                   !FileManager.default.fileExists(atPath: clip.file.path),
                   rendered.together.allSatisfy({ FileManager.default.fileExists(atPath: $0.path) }) else { continue }
+            if let sound = rendered.ara {
+                if !FileManager.default.fileExists(atPath: sound.file.path) {
+                    guard let edit = tempo.ara, edit.id == sound.editID, ARAClipHost.canUse(edit) else { continue }
+                    araJobs[sound.file.path] = ARARenderJob(
+                        original: rendered.original, edit: edit, start: rendered.start ?? 0, duration: rendered.duration, destination: sound.file)
+                }
+                if clip.file != sound.file {
+                    jobs[clip.file.path] = StretchJob(
+                        originals: [sound.file], destinations: [clip.file], warp: warp, duration: rendered.duration, pitch: rendered.pitch)
+                }
+                continue
+            }
             let folder = clip.file.deletingLastPathComponent()
             let destinations = rendered.together.map {
                 $0 == rendered.original
@@ -317,18 +376,37 @@ extension ProjectState {
                 start: rendered.start ?? 0, duration: rendered.duration, pitch: rendered.pitch)
         }
         do {
-            try ClipStretcher.run(jobs.sorted { $0.key < $1.key }.map(\.value))
+            try ClipStretcher.run(jobs.sorted { $0.key < $1.key }.map(\.value), ara: araJobs.sorted { $0.key < $1.key }.map(\.value))
         } catch {
             print("Could not make converted recordings again: \(error)")
         }
     }
 
-    /// Deletes stretched copies no project here plays: they are made again
-    /// when needed.
+    /// After a project is opened: clips whose edited sound is missing play
+    /// their recording when the plug-in is not there either, and the plug-in's
+    /// sound again when it is back.
+    func settleARAClips() {
+        let clips = tracks.flatMap(\.clips).filter { $0.tempo?.ara != nil }
+        guard !clips.isEmpty else { return }
+        do {
+            try refreshStretchedClips()
+        } catch {
+            print("Could not bring back the sound edited in plug-ins: \(error)")
+        }
+        let silentEdits = clips.filter { $0.tempo?.rendered?.ara == nil || $0.isFileMissing }
+        guard !silentEdits.isEmpty else { return }
+        let names = Set(silentEdits.compactMap { $0.tempo?.ara?.plugin }).map { ARAPlugin.named($0)?.name ?? $0 }.sorted()
+        presentLater(String(localized: "\(silentEdits.count) clips were edited with \(names.joined(separator: ", ")), and the edited sound could not be found or made here. They play the original recordings. The edits are kept in the project."))
+    }
+
+    /// Deletes stretched copies and edited sound no project here plays: they
+    /// are made again when needed.
     func deleteUnusedStretchedFiles(keeping others: [URL]) {
         let key = { (url: URL) in url.standardizedFileURL.path.precomposedStringWithCanonicalMapping }
-        let used = Set((tracks.flatMap { $0.clips.map(\.fileURL) } + others).map(key))
-        let files = (try? FileManager.default.contentsOfDirectory(at: stretchedFolder, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? []
+        let used = Set((tracks.flatMap { $0.clips.flatMap { [$0.fileURL, $0.tempo?.rendered?.ara?.file].compactMap { $0 } } } + others).map(key))
+        let files = [stretchedFolder, araFolder].flatMap {
+            (try? FileManager.default.contentsOfDirectory(at: $0, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? []
+        }
         for file in files where file.pathExtension.lowercased() == "wav" && !used.contains(key(file)) {
             // Only what this folder's names look like: recording, "_", ten hex digits.
             let name = file.deletingPathExtension().lastPathComponent

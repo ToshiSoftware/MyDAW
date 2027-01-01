@@ -28,6 +28,7 @@ add_library(MyDAWVST3Bridge STATIC
     RealtimeAtomics.cpp
     TimeStretch.cpp
     ObjCExceptionCatcher.mm
+    ARAHost.mm
     "${VST3_SDK_ROOT}/public.sdk/source/vst/hosting/plugprovider.cpp"
     "${VST3_SDK_ROOT}/public.sdk/source/vst/hosting/hostclasses.cpp"
     "${VST3_SDK_ROOT}/public.sdk/source/common/memorystream.cpp"
@@ -38,7 +39,7 @@ set_source_files_properties(
     "${VST3_SDK_ROOT}/public.sdk/source/vst/hosting/module_mac.mm"
     PROPERTIES COMPILE_FLAGS "-fobjc-arc"
 )
-set_source_files_properties(ObjCExceptionCatcher.mm PROPERTIES COMPILE_FLAGS "-fobjc-arc")
+set_source_files_properties(ObjCExceptionCatcher.mm ARAHost.mm PROPERTIES COMPILE_FLAGS "-fobjc-arc")
 
 target_compile_features(MyDAWVST3Bridge PRIVATE cxx_std_17)
 target_link_libraries(
@@ -47,6 +48,7 @@ target_link_libraries(
         sdk_hosting
         "-framework CoreFoundation"
         "-framework Foundation"
+        "-framework AudioToolbox"
 )
 target_include_directories(MyDAWVST3Bridge PRIVATE "${VST3_SDK_ROOT}")
 # Signalsmith Stretch (MIT), included in the repository.

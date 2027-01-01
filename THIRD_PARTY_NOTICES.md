@@ -21,6 +21,15 @@ components.
 - Used for: stretching audio clips that follow the tempo (linked into
   MyDAW.app)
 
+## ARA SDK 2.3.0
+
+- Source: https://github.com/Celemony/ARA_SDK (tag releases/2.3.0); the two
+  headers used are in `VST3Host/ara/`
+- License: Apache License 2.0 (the license text is next to the headers),
+  Copyright (c) 2012-2025 Celemony Software GmbH
+- Used for: editing audio clips in ARA plug-ins (linked into MyDAW.app)
+- Melodyne is a trademark of Celemony Software GmbH and is not included.
+
 ## LAME 3.100
 
 - Source: https://lame.sourceforge.io/ (downloaded and checked by SHA-256 in

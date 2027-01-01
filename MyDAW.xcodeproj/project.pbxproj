@@ -31,6 +31,8 @@
 		DAWB00A40000000000000001 /* ClipAudioProcessing.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00A40000000000000001 /* ClipAudioProcessing.swift */; };
 		DAWB01050000000000000001 /* ClipStretching.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF01050000000000000001 /* ClipStretching.swift */; };
 		DAWB01060000000000000001 /* BasePitch.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF01060000000000000001 /* BasePitch.swift */; };
+		DAWB010C0000000000000001 /* ARAClipHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF010C0000000000000001 /* ARAClipHost.swift */; };
+		DAWB010B0000000000000001 /* ARAPluginCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF010B0000000000000001 /* ARAPluginCatalog.swift */; };
 		DAWB00A50000000000000001 /* TrackRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00A50000000000000001 /* TrackRenderer.swift */; };
 		DAWB01090000000000000001 /* TransportLoop.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF01090000000000000001 /* TransportLoop.swift */; };
 		DAWB00F70000000000000001 /* OfflineRendering.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00F70000000000000001 /* OfflineRendering.swift */; };
@@ -126,6 +128,7 @@
 		DAWB01010000000000000001 /* ProjectState+TempoMap.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF01010000000000000001 /* ProjectState+TempoMap.swift */; };
 		DAWB01040000000000000001 /* ProjectState+FollowTempo.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF01040000000000000001 /* ProjectState+FollowTempo.swift */; };
 		DAWB01030000000000000001 /* ClipTempo.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF01030000000000000001 /* ClipTempo.swift */; };
+		DAWB010A0000000000000001 /* ClipARAEdit.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF010A0000000000000001 /* ClipARAEdit.swift */; };
 		DAWB10010000000000000001 /* ChordTrack.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF10010000000000000001 /* ChordTrack.swift */; };
 /* End PBXBuildFile section */
 
@@ -154,6 +157,8 @@
 		DAWF00A40000000000000001 /* ClipAudioProcessing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipAudioProcessing.swift; sourceTree = "<group>"; };
 		DAWF01050000000000000001 /* ClipStretching.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipStretching.swift; sourceTree = "<group>"; };
 		DAWF01060000000000000001 /* BasePitch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BasePitch.swift; sourceTree = "<group>"; };
+		DAWF010C0000000000000001 /* ARAClipHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ARAClipHost.swift; sourceTree = "<group>"; };
+		DAWF010B0000000000000001 /* ARAPluginCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ARAPluginCatalog.swift; sourceTree = "<group>"; };
 		DAWF00A50000000000000001 /* TrackRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackRenderer.swift; sourceTree = "<group>"; };
 		DAWF01090000000000000001 /* TransportLoop.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransportLoop.swift; sourceTree = "<group>"; };
 		DAWF00F70000000000000001 /* OfflineRendering.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OfflineRendering.swift; sourceTree = "<group>"; };
@@ -252,6 +257,7 @@
 		DAWF01010000000000000001 /* ProjectState+TempoMap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ProjectState+TempoMap.swift"; sourceTree = "<group>"; };
 		DAWF01040000000000000001 /* ProjectState+FollowTempo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ProjectState+FollowTempo.swift"; sourceTree = "<group>"; };
 		DAWF01030000000000000001 /* ClipTempo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ClipTempo.swift"; sourceTree = "<group>"; };
+		DAWF010A0000000000000001 /* ClipARAEdit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipARAEdit.swift; sourceTree = "<group>"; };
 		DAWF10010000000000000001 /* ChordTrack.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChordTrack.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -301,6 +307,7 @@
 				DAWF01010000000000000001 /* ProjectState+TempoMap.swift */,
 				DAWF01040000000000000001 /* ProjectState+FollowTempo.swift */,
 				DAWF01030000000000000001 /* ClipTempo.swift */,
+				DAWF010A0000000000000001 /* ClipARAEdit.swift */,
 				DAWF00AE0000000000000001 /* ProjectState+MIDIClips.swift */,
 				DAWF00A90000000000000001 /* ProjectState+MixerGroup.swift */,
 				DAWF00A90000000000000003 /* ProjectState+OutputRouting.swift */,
@@ -346,6 +353,8 @@
 				DAWF00A40000000000000001 /* ClipAudioProcessing.swift */,
 				DAWF01050000000000000001 /* ClipStretching.swift */,
 				DAWF01060000000000000001 /* BasePitch.swift */,
+				DAWF010C0000000000000001 /* ARAClipHost.swift */,
+				DAWF010B0000000000000001 /* ARAPluginCatalog.swift */,
 				DAWF00060000000000000001 /* AudioDeviceManager.swift */,
 				DAWF0F050000000000000001 /* DeviceSettingsRecord.swift */,
 				DAWF00050000000000000001 /* AudioDiskWriter.swift */,
@@ -590,6 +599,8 @@
 				DAWB00A40000000000000001 /* ClipAudioProcessing.swift in Sources */,
 				DAWB01050000000000000001 /* ClipStretching.swift in Sources */,
 				DAWB01060000000000000001 /* BasePitch.swift in Sources */,
+				DAWB010C0000000000000001 /* ARAClipHost.swift in Sources */,
+				DAWB010B0000000000000001 /* ARAPluginCatalog.swift in Sources */,
 				DAWB00A50000000000000001 /* TrackRenderer.swift in Sources */,
 				DAWB01090000000000000001 /* TransportLoop.swift in Sources */,
 				DAWB00F70000000000000001 /* OfflineRendering.swift in Sources */,
@@ -661,6 +672,7 @@
 				DAWB01010000000000000001 /* ProjectState+TempoMap.swift in Sources */,
 				DAWB01040000000000000001 /* ProjectState+FollowTempo.swift in Sources */,
 				DAWB01030000000000000001 /* ClipTempo.swift in Sources */,
+				DAWB010A0000000000000001 /* ClipARAEdit.swift in Sources */,
 				DAWB10010000000000000001 /* ChordTrack.swift in Sources */,
 				DAWB0C010000000000000001 /* ControlProtocol.swift in Sources */,
 				DAWB0C020000000000000001 /* ControlReferences.swift in Sources */,
@@ -772,6 +784,8 @@
 					CoreFoundation,
 					"-framework",
 					Foundation,
+					"-framework",
+					AudioToolbox,
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.tokada.MyDAW;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -813,6 +827,8 @@
 					CoreFoundation,
 					"-framework",
 					Foundation,
+					"-framework",
+					AudioToolbox,
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.tokada.MyDAW;
 				PRODUCT_NAME = "$(TARGET_NAME)";

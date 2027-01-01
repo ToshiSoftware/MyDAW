@@ -752,3 +752,9 @@
 "All of it is below the threshold." = "全体がしきい値以下です。";
 "Nothing to remove with these settings." = "この設定では、切り取る無音部はありません。";
 "%lld → %lld clips, %@ s removed" = "%1$lld → %2$lld クリップ、%3$@ 秒を削除";
+"%@ could not be opened." = "%@を開けませんでした。";
+"%@ could not process the recording." = "%@で録音を処理できませんでした。";
+"%@ has more than two channels." = "%@は3チャンネル以上あります。";
+"%lld clips were edited with %@, and the edited sound could not be found or made here. They play the original recordings. The edits are kept in the project." = "%2$@で編集したクリップが%1$lld個あります。編集後の音が見つからず、このMacでは作り直せないため、元の録音を再生します。編集内容はプロジェクトに残っています。";
+"%@ has no valid license on this Mac." = "このMacでは%@のライセンスを使えません。";
+"%@ stopped responding. It is not used again until MyDAW is restarted." = "%@が応答しなくなりました。MyDAWを再起動するまで使いません。";

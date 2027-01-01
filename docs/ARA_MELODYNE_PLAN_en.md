@@ -132,7 +132,7 @@ Not yet checked: real vocals, stereo recordings, showing clips stretched to the 
 ### 3.4 Data
 
 - `ara: ClipARAEdit?` is added to the present `ClipTempo`, next to `pitch`, so that splitting, duplicating, pasting, undo and adopting takes carry it along.
-- `ClipARAEdit` holds the plug-in's ID and the ID of the edit data (a hash of its content). The plug-in's ID is the ARA factory ID; whether AU and VST3 share it will be checked before the Windows version. `ClipTempo.Rendered` also records it, and the copy is made again when it differs.
+- `ClipARAEdit` holds the plug-in's ID and the ID of the edit data (a hash of its content). The plug-in's ID is a fixed name from MyDAW's list (`celemony.melodyne` for Melodyne). The ARA factory ID cannot be used, because Melodyne's changes with each version. Being fixed, the name also serves the Windows version. `ClipTempo.Rendered` also records it, and the copy is made again when it differs.
 - `refreshStretchedClips` also makes a copy when there are ARA edits. The 5 spare seconds and making the copy again when an edge is drawn out work as for Change Pitch.
 
 | Stored | Where | When lost |
@@ -161,9 +161,9 @@ Not yet checked: real vocals, stereo recordings, showing clips stretched to the 
 | ARA version | Only 2.0 and later is used |
 | Stretching | Whether the shown region is stretched (3.3) |
 | Content it can analyse | Whether to ask for the analysis and wait for it |
-| Head and tail time | Added to the rendered range |
 | Latency | Aligning the start of the rendered sound |
 
+- Head and tail time are not asked for: the 5 spare seconds on each side cover them.
 - The Mac version uses AU only. ARA plug-ins that exist only as VST3 are left out for now.
 
 ### 3.7 Files
@@ -182,6 +182,19 @@ Not yet checked: real vocals, stereo recordings, showing clips stretched to the 
 - With incomplete host callbacks the plug-in rendered silence without an error. It worked with a non-null host pointer, both the old and new transport callbacks, and the global sample rate set (fixed together, so which one mattered is not known).
 - While rendering, the host must answer "playing" and give the position in samples.
 - The first time its editor opens, Melodyne shows an information panel in it. It can be turned off in Melodyne.
+
+### 3.9 Plug-in failures and licenses
+
+| What happens | What MyDAW does |
+|---|---|
+| The plug-in throws an exception during a call | Catches it, takes the edit back and does not use the plug-in until restarted |
+| It hangs while rendering | Gives up 3 seconds after Cancel, or after 60 seconds without progress, and does not use it until restarted. The stuck thread and its memory are not freed |
+| Its analysis does not get on | Gives up after 60 seconds |
+| Its license cannot be used | Asks with `isLicensedForCapabilities` before any edit and does not use it. Plays the corrected sound if there is one, otherwise the recording, and keeps the edit data. Once the license is back, opening the project restores the edit |
+
+- Without a license Melodyne reports no error and renders edited parts wrongly (seen in a test), so it must always be asked first.
+- Not prevented: a call on the main thread that never returns (opening the plug-in, restoring), an exception on a thread of the plug-in's own, and a crash from corrupted memory. After a forced quit, autosave brings the project back.
+- To be added in stage 2 (approved 2027-01-01): another thread watches for a main thread that does not come back and offers to wait or to restart with ARA off; and a setting to turn ARA on and off.
 
 ## 4. Points to note
 
@@ -232,3 +245,5 @@ Not included:
 - 2027-01-01: Looked into the ARA SDK and Melodyne 5.4.2 and measured the table in section 2 with a test host. Wrote the design.
 - 2027-01-01: Changed at the user's request from Melodyne only to ARA plug-ins in general. Corrected the wrong statement that no other plug-in could be tried, after looking up those on this Mac.
 - 2027-01-01: Design approved. Stage 1 started.
+- 2027-01-01: Stage 1 implemented (talking to ARA, rendering, data, saving); there is no user interface yet. Checked with tests built from the app's code: unedited sound identical to the recording (stereo, 44.1 kHz), an edit of +240 cents heard, undo and redo, saving and opening, making lost analyses and sound again, cancelling, a missing plug-in, and combinations with Change Pitch, tempo, splitting and groups. Real vocals and a full disk are not checked.
+- 2027-01-01: Added the handling of exceptions, hangs and missing licenses (3.9). Checked with a test plug-in that fails on purpose and with Melodyne while its license file was hidden from it.

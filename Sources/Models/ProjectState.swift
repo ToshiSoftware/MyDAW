@@ -1058,7 +1058,7 @@ public final class ProjectState: ObservableObject {
         }
         let before = byID(snapshot.clipsByTrack[track.id]), after = byID(current.clipsByTrack[track.id])
         let changed = Set(after.values.filter { clip in
-            before[clip.id].map { $0.tempo?.pitch != clip.tempo?.pitch } ?? false
+            before[clip.id].map { $0.tempo?.pitch != clip.tempo?.pitch || $0.tempo?.ara != clip.tempo?.ara } ?? false
         }.map(\.id))
         guard !changed.isEmpty else { return [] }
         func goesOn(_ first: ClipSnapshot, _ second: ClipSnapshot) -> Bool {
@@ -2396,7 +2396,8 @@ public final class ProjectState: ObservableObject {
                     : relativePath(for: folder, to: projectFolderURL)
             },
             sampleRate: audioEngine.deviceSampleRate,
-            fadeSettings: fadeSettings == ClipFadeSettings() ? nil : fadeSettings
+            fadeSettings: fadeSettings == ClipFadeSettings() ? nil : fadeSettings,
+            araEdits: Set(tracks.flatMap { $0.clips.compactMap(\.tempo?.ara) }).sorted { $0.id < $1.id }
         )
     }
 
@@ -2919,8 +2920,10 @@ public final class ProjectState: ObservableObject {
                 let clipURL = resolveClipURL(path, relativeTo: projectFolderURL)
                 return autosaveURL == nil ? clipURL : Self.movedRecordingURL(clipURL, recordingsURL: recordingsURL)
             }
+            ARAClipHost.closeAll()
+            let araEdits = document.araEditsByID
             Self.restoreMissingStretchedFiles(document.tracks.flatMap { track in
-                track.clips.map { (recordingURL($0.filePath), $0.tempo?.tempo(url: recordingURL)) }
+                track.clips.map { (recordingURL($0.filePath), $0.tempo?.tempo(araEdits: araEdits, url: recordingURL)) }
             })
             var restoredTracks: [AudioTrack] = []
             let takeNumbers = Self.takeNumbers(in: document.tracks)
@@ -2967,7 +2970,7 @@ public final class ProjectState: ObservableObject {
                     clip.fadeInCurve = clipDocument.fadeInCurve
                     clip.fadeOutCurve = clipDocument.fadeOutCurve
                     clip.sourceTakeNumber = clipDocument.sourceTakeNumber
-                    clip.tempo = clipDocument.tempo?.tempo(url: recordingURL)
+                    clip.tempo = clipDocument.tempo?.tempo(araEdits: araEdits, url: recordingURL)
                     track.restoreClip(clip)
                 }
                 if trackDocument.kind == .instrument {
@@ -3059,6 +3062,7 @@ public final class ProjectState: ObservableObject {
             audioEngine.recordingsDirectory = recordingsURL
             isProjectOpen = true
             RecentProjects.shared.noteOpened(url)
+            settleARAClips()
 
             audioEngine.syncTracks(
                 tracks,
@@ -3345,8 +3349,9 @@ public final class ProjectState: ObservableObject {
         var rewrites: [(clip: AudioClip, extract: Int, sourceStartTime: Double)] = []
         var unreadable: [String] = []
         for track in tracks {
-            // A stretched copy and the recording it is made from stay as they are.
-            for clip in track.clips where clip.tempo?.rendered == nil {
+            // A stretched copy and the recording it is made from stay as they
+            // are, also when a plug-in's edits cannot be played here.
+            for clip in track.clips where clip.tempo?.rendered == nil && clip.tempo?.ara == nil {
                 let path = key(clip.fileURL)
                 guard let info = infos[path] ?? (try? ClipAudioProcessing.fileInfo(clip.fileURL)),
                       info.sampleRate > 0 else {
