@@ -28,6 +28,13 @@ Released: 2026-12-30
 - **Fades are added automatically** where the sound would break off when a clip is moved onto another one, moved away or deleted. Set their length and shape with Fade Shape Settings… in the right-click menu. Fades that are already there are not changed.
 - Where overlapping clips crossfade, **one waveform shows what is heard**. While a clip or one of its edges is dragged, the plain waveform is shown without fades.
 - **Control + mouse wheel** zooms the time axis around the pointer, and the highest zoom is now 16 times higher.
+- The **pitch of an audio clip can be changed** without changing its length, in semitones and cents (hundredths of a semitone): Change Pitch… in the right-click menu. Use it to correct notes that are slightly out of tune. The character of a voice can be kept. The recorded files are not changed.
+- Added **repeat playback**: the Repeat button to the left of Play plays a range again and again without a gap. It uses the same range as the punch-in, so turning one on turns the other off. Recordings and exports do not repeat.
+- Right-click a selected range to choose **Repeat This Range** or **Punch This Range**.
+- The range on the ruler shows "PUNCH" only while punch is on, and "REPEAT" only while repeat is on.
+- Fixed the Delete key in a plug-in or other window sometimes deleting the selected clips.
+
+**Opening in an older MyDAW**: a project with clips whose pitch was changed gives a warning in a MyDAW without this feature. If you edit it there anyway, the pitch may go back or the sound may shift.
 - **Control + Shift + mouse wheel** changes the waveform height. It replaces ⌥⇧ + wheel.
 - **Strip Silence…** in a clip's right-click menu now shows the result on screen while you move the sliders for threshold, minimum silence, fade time and fade curve. OK applies it.
 - **Note**: MyDAW 5.6 and earlier do not read tempo and time signature changes during the song, and saving there loses them.

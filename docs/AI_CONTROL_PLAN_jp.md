@@ -158,7 +158,7 @@ AI は UUID を覚えにくいので、どのコマンドも次のどれでも�
 | `project.set_tempo` / `project.set_meter` | M | BPM（`at` の位置から、`gradual` で連続変化）、拍子（1〜16 / 4・8、`bar` の小節から） |
 | `project.delete_tempo` / `project.delete_meter` | M S | 変更点を削除 |
 | `project.set_song_range` | M | 曲の開始・終了フラグ |
-| `project.set_punch_range` | M | パンチの範囲と ON／OFF |
+| `project.set_punch_range` | M | パンチの範囲と ON／OFF。`repeat` で、同じ範囲のリピート再生の ON／OFF（V6.0。パンチと同時には ON にできない） |
 | `project.optimize_recordings` | D L | 録音の最適化（今のメニューと同じ） |
 | `project.move_unused_recordings` | D | 未使用の録音を Unused へ |
 
@@ -210,6 +210,7 @@ AI は UUID を覚えにくいので、どのコマンドも次のどれでも�
 | `clip.bring_to_top` | M | クリップをトラックのいちばん上の層にする（番号＝層の順なので番号が変わる） |
 | `clip.delete` / `clip.duplicate` / `clip.copy` / `clip.cut` / `clip.paste` | M | 既存の編集と同じ（paste は位置・トラックを指定） |
 | `clip.set` | M | ゲイン（dB）、フェードイン／アウトの長さと曲線、ミュート |
+| `clip.set_pitch` | M L | 長さを変えずにピッチを変える（V6.0）。`semitones`（−12〜12、0.01 単位）、`keep_formants`。グループのクリップは一緒に変わる |
 | `clip.normalize` / `clip.reverse` / `clip.strip_silence` | M L | 既存の処理（strip_silence はしきい値などの引数） |
 | `range.split` / `range.delete` / `range.crop` | M | 時間範囲（＋トラック）に対する分割・削除・切り抜き（今のタイムセレクションの操作） |
 

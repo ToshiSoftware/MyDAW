@@ -1,6 +1,6 @@
 # Clip pitch: development plan
 
-Written: 2027-01-01. Target version: V6.1 (planned). Status: approved (2027-01-01), stages 1 to 3 implemented (stage 3 awaits checking)
+Written: 2027-01-01. Target version: V6.1 (planned). Status: approved (2027-01-01), stages 1 to 4 done (awaiting checks)
 
 Raises or lowers the pitch of the selected audio clips without changing their length. The recordings are not changed.
 
@@ -222,3 +222,4 @@ Not included (can be added on request):
 - 2027-01-01: Stage 2 committed (Update16 for V6.0). Stage 3 (`clip.set_pitch` and the fields in the state) implemented.
   - The parameter is called `keep_formants`, in line with the other commands. Values are rounded to a cent.
   - Passed: range and invalid values, formants kept from before, 0 going back to the recording, Undo, groups, together with a tempo change, during playback, a missing file, a conversion that fails.
+- 2027-01-01: Stage 3 committed (Update18 for V6.0). Stage 4 (manual, release notes, analysis, specification, README, AI control plan) written, together with repeat playback.

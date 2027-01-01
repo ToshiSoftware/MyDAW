@@ -135,13 +135,13 @@ L/R のピーク値。`init(buffer:)` は PCM バッファから各チャンネ�
 ### `ProjectDocument.swift`（`.mydaw` JSON）
 | 型 | 主な内容 |
 | --- | --- |
-| `ProjectDocument` | `version`（8。途中のテンポ・拍子の変更か、伸縮の情報を持つクリップがあれば 9）、ズーム、スクロール、プレイヘッド、曲の先頭の BPM と拍子、`tempoMap`（途中の変更。なければ書かない、V6.0）、メトロノーム、マスター音量、表示倍率、トラック、フォルダ（`folders`、v2.1）、FX、マスタープラグイン、プラグイン状態、パンチ範囲、曲の範囲、マスター書き出しの設定（ファイル名・形式・保存先）、サンプルレート、自動保存だけが持つ `autosaveOf`（V5.5） |
+| `ProjectDocument` | `version`（8。途中のテンポ・拍子の変更か、伸縮の情報を持つクリップがあれば 9、ピッチを変えたクリップがあれば 10）、ズーム、スクロール、プレイヘッド、曲の先頭の BPM と拍子、`tempoMap`（途中の変更。なければ書かない、V6.0）、メトロノーム、マスター音量、表示倍率、トラック、フォルダ（`folders`、v2.1）、FX、マスタープラグイン、プラグイン状態、パンチ範囲、曲の範囲、マスター書き出しの設定（ファイル名・形式・保存先）、サンプルレート、自動保存だけが持つ `autosaveOf`（V5.5） |
 | `TrackDocument` | 名前、チャンネル、入力、R/M/S、**I（`isInputMonitoring`）**、音量、パン、高さ、色、所属フォルダ（`folderID`、v2.1）、クリップ、プラグイン、Send |
 | `TrackFolderDocument` | フォルダの ID・名前・色・開閉（`isOpen`）・M／S と、トラックとフォルダを合わせた行の中の位置 `position`。`makeFolder()` で `TrackFolder` に戻す。読み込みでは位置の小さい順にトラック列へ差し込む |
 | `ClipDocument` | ID、開始位置、ソース位置、長さ、元の長さ、ゲイン、ミュート、フェード、フェードカーブ（`fadeInCurve`／`fadeOutCurve`、読めない場合は `.auto`）、ファイルパス（プロジェクトからの相対） |
 | `FXChannelDocument` | FX の名前・音量・パン・ミュート・ソロ・色・プラグイン（古いプロジェクトではミュート・ソロは OFF） |
 | `PluginStateDocument` | `pluginID`、`stateData`、`format`（AU は plist、VST3 は `"vst3-state"`） |
-| `PunchRangeDocument` | `startBeat`、`endBeat`、`enabled` |
+| `PunchRangeDocument` | `startBeat`、`endBeat`、`enabled`（パンチ）、`repeats`（リピート再生、V6.0。省略可。`enabled` と同時に ON にはならない） |
 | `SongRangeDocument` | 曲の開始・終了フラグ。`startBeat`、`endBeat`（どちらも省略可） |
 | `ProjectDocument.masterExportFileName` | マスター書き出しで最後に使ったファイル名（拡張子付き、省略可）。ダイアログには拡張子を除いて表示。無ければ `<プロジェクト名>_Master_Mix` |
 | `ProjectDocument.masterExportSettings` | （v2.2）マスター書き出しで最後に使った `ExportSettings`（省略可。最初の書き出しまでは無く、そのときダイアログはハードウェアのレートが 44.1／48／96 kHz ならそれで始まる） |
@@ -161,6 +161,7 @@ L/R のピーク値。`init(buffer:)` は PCM バッファから各チャンネ�
 - **クリップ**: `selectClip`（そのクリップだけを選択し、範囲選択を解除）、`moveClip`（トラック間移動）、`deleteSelectedClip`（範囲選択があれば範囲内を削除、なければ選択クリップすべてを削除）、`splitSelectedClip`／`splitClip`、ドラッグプレビュー（`ClipDragPreview`：移動中のクリップ ID の集合、縦の移動量、移動先までのトラック数。`beginClipDragPreview()`／`updateClipDragPreview(verticalOffset:trackDelta:)`／`endClipDragPreview()`。移動先がないクリップがあるときトラック数は 0）。選択・範囲・クリップボード・まとめて移動は `ProjectState+Editing.swift`。
 - **UNDO/REDO**: `beginClipEdit()` で編集前スナップショット（クリップの位置・範囲・ゲイン・ミュート・フェードとカーブ・ファイル、各トラックの選択）を取り、`endClipEdit()` で履歴に積む。クリップが変わっていなければ積まない（ハンドルをクリックしただけの場合など）。`undo()`／`redo()` は再生・録音中と、録音停止後にテイクが確定するまで（`isRecordingLocked`）は無効。録音（エンジンがテイクを加える直前の `onRecordingWillAddTakes`）と WAV の取り込みも、それぞれ 1 手順として積む。スナップショットの後に追加したトラックは、復元で空にせずそのまま残す。
 - **パンチ**: `setPunchRange`、`setPunchStartBeat`、`setPunchEndBeat`、`setPunchEnabled`。
+- **リピート再生**（V6.0）: 範囲はパンチと兼用。`setRepeatEnabled`（ON にするとパンチを OFF）、`useTimeSelection(repeating:)`（範囲選択をリピートかパンチの範囲にする。スナップが ON なら `widenedToGrid` で拍まで広げる）。どちらも `AudioEngineManager.setRepeatRange(_:entering:)` へ渡す。
 - **録音時のロールバック**: `recordRollbackEnabled`（UserDefaults `MyDAW.recordRollback`）と `recordRollbackBars`（`MyDAW.recordRollbackBars`、初期値 2、`recordRollbackBarsRange` 1...16）。`toggleTransport` が「小節数 × 4 × 1 拍の秒数」（OFF なら 0）をエンジンの `recordRollbackDuration` に渡す。
 - **未使用の録音ファイル**: `moveUnusedRecordings()`（ファイルメニュー。`canMoveUnusedRecordings` はプロジェクトが開いていて、停止中で、録音の確定処理中でないこと）。まず保存の確認（プロジェクトを保存して実行／キャンセル）を出して保存し、そのあと Recordings 直下の WAV のうち、クリップとクリップボードのどちらからも参照されていないものを `Recordings/Unused` へ移動し（同名は番号付き）、NSAlert で一覧を表示します。同じフォルダーのほかの `.mydaw`（`clipPathsOfOtherProjects()` で `ProjectDocument` をデコード）のクリップも使用中として扱い、読めないファイルがあれば何も移動せずにエラーを表示します。移動したファイルが Undo／Redo のスナップショットに含まれていた場合は、両方の履歴を消去します。
 - **録音ファイルの最適化**: `optimizeRecordings()`（ファイルメニュー。`canOptimizeRecordings` は `canMoveUnusedRecordings` と同じ）。同じフォルダーにほかの `.mydaw` があれば（`otherProjectFileNames()`）、Recordings を共有しているため何もせずに警告します。確認（実行／キャンセル。アクセサリにチェックボックス 3 つ — サンプリング周波数、ビット数、CH 数。毎回すべて ON から始まる — と、アップコンバートしない旨の注記）のあと保存し、全トラックのクリップについて、`ClipAudioProcessing.extractDecision()`（`.nothing`／`.keep`／`.extract(ExtractPlan)`）で、元ファイルの再生範囲（`sourceStartTime` の切り捨て〜終端の切り上げのフレーム）、チャンネル数（モノラルトラックは 1、ステレオトラックは元ファイルの数で最大 2）、サンプルレート（`hardwareSampleRate` より高いときだけ下げる）、ビット数（24-bit 以下の整数はそのまま、それ以外は 24-bit 整数）を決めます。チェックを外した項目（`reducesSampleRate`／`reducesBitDepth`／`reducesChannels`）は元ファイルの値を保ちます（ビット数は浮動小数点も含めて元の形式のまま。`writeExtract` の `isFloat`）。どの項目もアップコンバートはしません。これらが元ファイルと同じでファイル全体を使うクリップはそのまま残し、ほかは `RecordingExtract`（元ファイル・範囲・チャンネル数が同じなら共有）ごとに `ClipAudioProcessing.writeExtract()` で `Optimized_NNN.wav` を書きます。モノラル化は再生と同じ (L+R)/2、SRC は `AVAudioConverter`（品質 max）。書き込みはバックグラウンドで行い、キャンセルできる進捗パネル（`RecordingOptimizeProgress`、`NSApp.runModal`）を表示します。失敗・キャンセル時は書いたファイルをすべて消して何も変えません。成功したら各クリップの `sourceStartTime` を 1 サンプル未満の端数にしてファイルを差し替え、Undo／Redo とクリップボードを消去し、`syncTracks` して保存します。そのあと、使われなくなった元ファイル（Recordings 直下のもの）を `moveToUnusedFolder()` で `Recordings/Unused` へ移動し、生成数と処理前後の合計サイズを表示します。
@@ -303,7 +304,7 @@ SMF（Format 0/1、拍単位の分解能）を読み、960 PPQ に直す。`trac
 ### `TempoMap.swift`、`ClipTempo.swift`（V6.0 新規）
 
 - `TempoMap`（不変、Sendable）: `TempoPoint`（ティック、BPM、徐々に変わるか）と `MeterChange`（小節番号、拍子）。ティック・秒・小節の換算はここだけで行う。読むときにロックもメモリの確保もしないので、オーディオのスレッドでも使える。
-- `ClipTempo`: クリップを録ったときのテンポ。`ClipWarp`: 録音の時間から聞こえる時間への曲線。`fileName` が伸縮した音のファイル名を決める（Windows 版と同じ）。
+- `ClipTempo`: クリップを録ったときのテンポ。`ClipWarp`: 録音の時間から聞こえる時間への曲線。`fileName` が伸縮した音のファイル名を決める（Windows 版と同じ）。`ClipPitch`（`ClipTempo.pitch`）: ピッチの変更量（セント、0 以外）と、フォルマントを保つか。変えていなければ nil。
 
 ### `ProjectState+TempoMap.swift`、`ProjectState+FollowTempo.swift`（V6.0 新規）
 
@@ -311,6 +312,14 @@ SMF（Format 0/1、拍単位の分解能）を読み、960 PPQ に直す。`trac
 - `setFollowTempo`、`noteRecordedTempos()`、`refreshStretchedClips()`（クリップに必要な音を作る）、`restoreMissingStretchedFiles`、`deleteUnusedStretchedFiles`（プロジェクトを開くとき）。
 - `Sources/Audio/ClipStretching.swift`: `ClipStretcher` がバックグラウンドで音を作る。進み具合の画面からキャンセルできる。動いている間（`isRunning`）は、Finder からのプロジェクトを開く操作と終了を待たせ（`whenIdle`）、外部操作には `BUSY` を返し、ショートカットは無視する。`VST3Host/TimeStretch.cpp` は Signalsmith Stretch（`VST3Host/signalsmith`、MIT）を呼ぶ。
 - `Sources/Views/TempoTrackView.swift`: ルーラーの下のテンポトラック。
+
+### `ClipPitchEditing.swift`、`ClipPitchView.swift`、`BasePitch.swift`（V6.0 新規）
+
+- `ClipPitchEditor`: ピッチ変更の画面の値（`semitones`、`cents`、`keepsFormants`）。クリップの値が違う項目は nil で、適用しても各クリップの値を残す。対象は ID で持つ。
+- `ProjectState.showClipPitch`／`applyClipPitch`（1 回が 1 つの UNDO。画面は開いたまま）／`closeClipPitch`。別の編集や取り消しで画面は閉じる。録音中は使えない（`canChangeClipPitch`）。
+- `setPitch(of:to:)`（`ProjectState+FollowTempo.swift`）: 画面と `clip.set_pitch` の共通の入口。グループのクリップは一緒に変える。
+- `ClipPitchWindow`／`ClipPitchView`: モーダルでない画面。スライダーは離したとき、チェックと「0 に戻す」は押したときに適用する。
+- `BasePitch`: フォルマントを保つための基準音高と、画面に出す今の音程（`steadyPitch`）を求める。
 
 ## 3. 音声・デバイス・プラグイン（`Sources/Audio`）
 
@@ -464,6 +473,10 @@ VST3 インスタンスを AVAudioEngine グラフへ組み込むアプリ内 AU
 - **`ClipReader`**: ファイルを出力レートのステレオとして読む。レートが違うファイルは `AVAudioConverter` で連続的に変換する。
 - **アトミック操作**: Swift の Atomics は macOS 15 以降のため、`VST3Host/RealtimeAtomics.cpp` の `MyDAWAtomicLoad64`／`MyDAWAtomicStore64`／`MyDAWMemoryFence` を `@_silgen_name` で呼ぶ。
 
+### `TransportLoop.swift`（V6.0 新規）
+- `TransportLoop`: トランスポートの時計から曲の中の位置を求める値（`offset`、`start`、`end`）。`position(_:)`、`framesLeft(from:)`、`isRepeating`。`TrackRenderer`、`InstrumentMIDIFeeder`、`VolumeAutomationAudioUnit`、メトロノーム、再生位置がこれを使う。
+- `AudioEngineManager.setRepeatRange(_:entering:)` → `updateTransportLoop` が、再生中の変更をそのまま反映するか、`seek` で再生し直す。働くのは普通の再生だけ（`isRepeatablePass`）。`InstrumentMIDIFeeder` は折り返しで、`MIDIPlaybackPlan.returnMessages(to:from:)` のメッセージを送る。
+
 ### `InstrumentHost.swift`（V4.0 新規）
 - **`MIDIPlaybackPlan`**（Sendable）: インストゥルメントトラックの MIDI を、タイムラインのフレーム（出力レート）と詰めたメッセージ（status | data1 << 8 | data2 << 16 | length << 24）の配列にしたもの。`make(for:bpm:sampleRate:)`（メイン。ミュートしたクリップ・ノートを除き、ノートはクリップの終わりで切る。同じフレームでは ノートオフ → その他 → ノートオン）、`chase(before:)`（その位置までのプログラム・CC（120 未満）・ピッチベンド・プレッシャー。後でベンドするチャンネルは中央から）。
 - **`InstrumentMIDIFeeder`**: 1 つの音源へ MIDI を渡す。`attach(to:sampleRate:)` で `scheduleMIDIEventBlock` を取り、レンダーオブザーバー（PreRender、サイクルで最初に引かれたバス）を付ける。即時のキュー（`enqueue`、`silence`＝全チャンネルのサスティンオフと All Notes Off）と計画の再生（`setPlan`、`start(anchorHost:anchorFrame:renderFrom:chase:)`、`setAnchorFrame`、`stop`）。描画側は `os_unfair_lock_trylock` だけで、取れない周期は次へ回す。計画のノートだけを数え（鍵盤の音は数えない）、新しい計画では鳴っているノートのうち以降で離されないものだけを止め（`reconcileActiveNotes`）、停止で全部止める。
@@ -570,14 +583,14 @@ AU のパラメータツリーからスライダー一覧を生成する汎用 U
 ステータスバーの「CPU [バー] 34% ●音飛び」。`AudioLoadMonitor` を監視（再描画はこのビューだけで最大 10 Hz）。バー（64 × 7 pt のカプセル、0.1 秒のリニアアニメーション）の色は緑（0）→黄（0.6）→オレンジ（0.8）→赤（1.0）を補間。数値は 100% を超えることもある。音飛びマークは非表示でも場所を確保（opacity）し、表示がずれない。ツールチップは表示時に文字列を作る AppKit のツールチップ（`DynamicToolTip`、`NSViewToolTipOwner`）で、頻繁な再描画でも表示される。
 
 ### `TransportBarView.swift`
-- ボタン（左から）: 設定、Undo、Redo、Rewind、Play／Pause（Space）、Record（armed トラックを録音。R キー）、P（パンチ有効化）、ロールバック（↺ と小節数。`recordRollbackEnabled` を切り替え。パンチ ON の間は薄く表示、再生中は無効。ツールチップは `rollbackHelp`）、メトロノーム（再生・録音中も切り替え可。右クリック（`RightClickCatcher`：ローカルイベントモニター）でクリックの音量の縦フェーダー `ClickVolumeFader` をポップオーバーで開き、`metronomeVolume` を再生中も即時変更）、チューナー（v3.1。音叉。`isTunerVisible` を切り替え。開くとき、選択中のトラックが録音待機ならその入力をチューナーの入力にする）、保存、開く、スナップ、自動スクロール（`ProjectState.autoScrollEnabled`。UserDefaults `MyDAW.autoScroll` に保存）。ツールチップは標準 `.help`。 P は `isRecordPass` の間は無効で、パンチが ON ならその間、パンチ範囲のバーと同じく、範囲外では `Blinking` で点滅し、範囲内の録音中（`isPunchRecording`）は点灯する（v3.1）。
+- ボタン（左から）: 設定、Undo、Redo、Rewind、リピート（`setRepeatEnabled`。録音中は無効、V6.0）、Play／Pause（Space）、Record（armed トラックを録音。R キー）、P（パンチ有効化）、ロールバック（↺ と小節数。`recordRollbackEnabled` を切り替え。パンチ ON の間は薄く表示、再生中は無効。ツールチップは `rollbackHelp`）、メトロノーム（再生・録音中も切り替え可。右クリック（`RightClickCatcher`：ローカルイベントモニター）でクリックの音量の縦フェーダー `ClickVolumeFader` をポップオーバーで開き、`metronomeVolume` を再生中も即時変更）、チューナー（v3.1。音叉。`isTunerVisible` を切り替え。開くとき、選択中のトラックが録音待機ならその入力をチューナーの入力にする）、保存、開く、スナップ、自動スクロール（`ProjectState.autoScrollEnabled`。UserDefaults `MyDAW.autoScroll` に保存）。ツールチップは標準 `.help`。 P は `isRecordPass` の間は無効で、パンチが ON ならその間、パンチ範囲のバーと同じく、範囲外では `Blinking` で点滅し、範囲内の録音中（`isPunchRecording`）は点灯する（v3.1）。
 - 表示: TIME（時間／小節・拍。V5.3 からクリックで `showsBeats` を切り替え、ルーラーも変わる。専用のボタンは廃止）、TEMPO（BPM 入力 20〜400）、FORMAT（24-bit WAV とサンプルレート）。幅は中身に合わせる。
 - 幅が足りないとき（`TransportBarLayout`。`GeometryReader` で幅を受け取る）: 右側の 3 本のスライダーを 40 まで縮め、それでも足りなければ波形、トラックの高さ、時間軸ズームのスライダー、FORMAT、METER、拡大・縮小ボタン、AI ランプ、TEMPO の順に隠す（`Part` の並び順）。左のボタン、TIME、チャットボタンはいつも残る。バーの高さは 62 で固定。Windows 版と同じ規則（TEMPO を隠すのは Mac 版だけ）。
 - 右側: 時間軸ズーム、トラック高さ倍率、波形縦倍率（v2.1 でマスター音量のスライダーは削除。マスター音量はミキサーの MASTER フェーダーで操作）。
 - **`BufferSettingsView`**（歯車、見出し「Settings」。`projectState` も受け取る）: `Divider` で区切った大項目ごとに `sectionHeader` と説明文（`note`）— 環境（言語、`AppLanguage`）、オーディオ（録音フォルダ、入力／出力デバイス、サンプルレート 44.1〜96 kHz、バッファサイズ）、補正（録音遅延（オプション）、クリックタイミング）、その他（クリックの音量、録音時のロールバックの小節数。`commitRollbackBars` が Return か適用で 1〜16 に収める）。言語・デバイス・サンプルレートの変更が適用されると `onAudioDevicesChanged` で再起動の確認を呼ぶ。
 
 ### `ArrangerView.swift`
-トラックヘッダーと波形レーンの並び（`visibleRows`。フォルダの行は `FolderHeaderView` と空のレーン `FolderLaneView`。フォルダ内のトラックは `folderIndent` だけ右へずらし、左にフォルダ色の線 `FolderIndentGuide`）、ルーラー（秒または小節・拍、クリックでシーク。再生中のシークは再生のまま、録音パス中だけ録音を続ける）、プレイヘッド、パンチ範囲（ルーラー上の左右ハンドルを拍単位でドラッグ）、＋メニュー（オーディオトラックを追加／フォルダを追加）、自動スクロール（`autoScrollEnabled` が ON のときだけ、再生位置が右端 10% に入ると先へ送る）、枠選択の矩形と範囲選択の帯の表示。 パンチ範囲のバー（`PunchRangeOverlay`）は、`isRecordPass` の間、パンチイン前・パンチアウト後は点滅し、範囲内で録音中（`isPunchRecording`）は点灯する（v3.1）。R が ON のトラックの波形レーン（`WaveformLaneView`）は背景を赤みのある色にする。
+トラックヘッダーと波形レーンの並び（`visibleRows`。フォルダの行は `FolderHeaderView` と空のレーン `FolderLaneView`。フォルダ内のトラックは `folderIndent` だけ右へずらし、左にフォルダ色の線 `FolderIndentGuide`）、ルーラー（秒または小節・拍、クリックでシーク。再生中のシークは再生のまま、録音パス中だけ録音を続ける）、プレイヘッド、パンチ範囲（ルーラー上の左右ハンドルを拍単位でドラッグ）、＋メニュー（オーディオトラックを追加／フォルダを追加）、自動スクロール（`autoScrollEnabled` が ON のときだけ、再生位置が右端 10% に入ると先へ送る）、枠選択の矩形と範囲選択の帯の表示。 パンチ範囲のバー（`PunchRangeOverlay`）は、`isRecordPass` の間、パンチイン前・パンチアウト後は点滅し、範囲内で録音中（`isPunchRecording`）は点灯する（v3.1）。パンチが ON なら赤で「パンチ」、リピートが ON なら緑で「リピート」、どちらも OFF なら灰色で文字なし（V6.0）。R が ON のトラックの波形レーン（`WaveformLaneView`）は背景を赤みのある色にする。
 - **ヘッダのツールチップ（`TrackRowsPointer`、`trackRowHelp`）**: SwiftUI は、縦スクロールでミキサーの下に隠れたヘッダの `.help` を、ミキサーの上にポインタがあるときにも出す。トラック行のスクロールビューの `onHover` で `TrackRowsPointer.isInside` を設定し、環境値 `trackRowsPointer` で渡す。`TrackHeaderView`／`FolderHeaderView` のツールチップは `.trackRowHelp` で付け、ポインタが行の中にある間だけ出す（外では空文字）。`TrackRowsPointer` は `ObservableObject` で `@State` に保持し、出入りで更新されるのはツールチップの部分だけ（アレンジャー全体は作り直さない）。
 - **座標空間 `timelineScroll`**: 波形レーン全体の ZStack に付ける。`trackTopY`、`trackID(atTimelineY:)`、枠選択、範囲選択、クリップのドラッグはこの座標で測る。
 - **クリップのドラッグ表示**: `clipDragPreviews` が `clipDragPreview` の全クリップを、自分のトラックの位置から縦の移動量だけずらして描く（波形・フェードは移動先の重なりで表示）。
@@ -736,7 +749,7 @@ CMake（`VST3Host/CMakeLists.txt`）で `MyDAWVST3Bridge` 静的ライブラリ�
 | `ControlCommands.swift` | `system.describe`／`list_commands`／`ping`、`batch`（複数のコマンドを 1 回の UNDO に。`atomic` なら失敗時に戻す） |
 | `TransportCommands.swift` | `transport.play`／`stop`／`locate`／`get`、`project.get_state`／`save`、`selection.get` |
 | `TrackCommands.swift` | `track.*`、`folder.*`、`bus.*`、`fx.*`、`send.set`、`mixer.get`／`get_levels`、`master.set_volume` |
-| `ClipCommands.swift` | `clip.*`（import_audio、move、trim、split、delete、duplicate、set、normalize、reverse）、`range.*`、`edit.undo`／`redo`／`can_undo` |
+| `ClipCommands.swift` | `clip.*`（import_audio、move、trim、split、delete、duplicate、set、set_pitch、normalize、reverse など）、`range.*`、`edit.undo`／`redo`／`can_undo` |
 | `MIDICommands.swift` | `midiclip.*`（create、move、trim、split、delete、duplicate、set_mute、import_smf）、`midi.*`（ノート: get、add、set、edit、delete、transpose、quantize、set_velocity、set_length、drum_map） |
 | `ChordCommands.swift` | `chordtrack.show`（表示／非表示。コードは残る）、`chord.list`／`add`（`chords` の配列で一度に。トラックが無ければ作る）／`set`／`delete` |
 | `TakeCommands.swift` | `take.list`／`enable`／`add`／`delete`／`set_record_arm`／`set_solo`／`copy_to_track`（`track` と `take`＝番号で指定。`clip.*` と `range.*` も `take` を受け取る） |

@@ -39,6 +39,7 @@ The app is published on the [Releases](../../releases) page (`MyDAW.zip`). It is
 - **Input monitoring** (`I` button): hear the live input through the track's effects while it is armed (the recording stays dry).
 - Metronome with BPM, bars-and-beats ruler and adjustable click timing/volume. It can be switched on/off while playing or recording. Right-clicking the metronome button pops up a volume fader that works while playing.
 - Tuner (tuning-fork button next to the metronome): chromatic or guitar (standard tuning) mode, needle or strobe display, calibration 430–450 Hz. It listens to one input channel and does not change the sound, so it works while playing or recording.
+- **Repeat playback** of the range shared with the punch, without a gap.
 - **Song start / end flags** on the ruler: Rewind goes to the start flag (again: to 00:00), playback and recording stop at the end flag, and the flags set the export range.
 - Mono/stereo can be switched on recorded tracks too, without rewriting files (a mono track plays stereo clips as (L+R)/2).
 - The playhead has a ball that bounces on every beat; green while playing, red while recording. Clicking the ruler snaps the playhead to the grid.
@@ -47,7 +48,8 @@ The app is published on the [Releases](../../releases) page (`MyDAW.zip`). It is
 - Move clips (also between tracks), trim both edges, clip gain, fade in/out, split, duplicate, delete, mute.
 - **Multiple selection**: shift/cmd-click, marquee (shift to add), cmd+A. Selected clips move and delete together.
 - **Right-click menu**: right-clicking an unselected clip selects it; right-clicking a selected clip applies the command to every selected clip (the top line shows the file name, format and size, e.g. `Guitar_001.wav, mono 24bit 7.8MB`; Normalize, Reverse, Mute, Duplicate, Split, Delete; with several clips the items show the count). Duplicate places the selection, as one block, at the playhead. Inside a selected range the range menu opens.
-- **Range selection** (cmd-drag) across tracks: delete (leave silence), crop, split at both edges.
+- **Change Pitch**: changes the pitch of clips in semitones and cents (±12 semitones) at the same length, with the formants kept if wanted. Recordings are not rewritten.
+- **Range selection** (cmd-drag) across tracks: delete (leave silence), crop, split at both edges. The range can also be repeated or punched.
 - **Cut / copy / paste** (cmd+X / C / V, pasted at the playhead) and option-drag to duplicate.
 - **Handle pointers**: the pointer changes shape over a clip's edges (→ at the start, ← at the end), the fade dots and curve diamonds (pointing hand) and the gain bar (up-down arrow), so you can see what you are about to grab.
 - **Fade curves**: drag the handle in the middle of a fade line to bend it continuously (snaps to linear and equal power; double-click for Auto).
