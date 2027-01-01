@@ -157,7 +157,9 @@ final class TempoLaneCanvas: NSView {
     /// Where a new tempo goes: the beat nearest to `x` while snapping.
     private func newTempoTick(atX x: CGFloat) -> Int {
         let tick = tick(atX: x)
-        return projectState?.snapToGrid ?? true ? tempoMap.nearestBeat(toTick: tick) : Int(saturating: tick.rounded())
+        guard projectState?.snapToGrid ?? true else { return Int(saturating: tick.rounded()) }
+        SnapIndicator.shared.noteSnap()
+        return tempoMap.nearestBeat(toTick: tick)
     }
 
     // MARK: Drawing

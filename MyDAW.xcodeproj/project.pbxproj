@@ -132,6 +132,7 @@
 		DAWB01030000000000000001 /* ClipTempo.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF01030000000000000001 /* ClipTempo.swift */; };
 		DAWB010A0000000000000001 /* ClipARAEdit.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF010A0000000000000001 /* ClipARAEdit.swift */; };
 		DAWB010F0000000000000001 /* ClipARAEditing.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF010F0000000000000001 /* ClipARAEditing.swift */; };
+		DAWB01100000000000000001 /* SnapIndicator.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF01100000000000000001 /* SnapIndicator.swift */; };
 		DAWB10010000000000000001 /* ChordTrack.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF10010000000000000001 /* ChordTrack.swift */; };
 /* End PBXBuildFile section */
 
@@ -264,6 +265,7 @@
 		DAWF01030000000000000001 /* ClipTempo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ClipTempo.swift"; sourceTree = "<group>"; };
 		DAWF010A0000000000000001 /* ClipARAEdit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipARAEdit.swift; sourceTree = "<group>"; };
 		DAWF010F0000000000000001 /* ClipARAEditing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipARAEditing.swift; sourceTree = "<group>"; };
+		DAWF01100000000000000001 /* SnapIndicator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SnapIndicator.swift; sourceTree = "<group>"; };
 		DAWF10010000000000000001 /* ChordTrack.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChordTrack.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -315,6 +317,7 @@
 				DAWF01030000000000000001 /* ClipTempo.swift */,
 				DAWF010A0000000000000001 /* ClipARAEdit.swift */,
 				DAWF010F0000000000000001 /* ClipARAEditing.swift */,
+				DAWF01100000000000000001 /* SnapIndicator.swift */,
 				DAWF00AE0000000000000001 /* ProjectState+MIDIClips.swift */,
 				DAWF00A90000000000000001 /* ProjectState+MixerGroup.swift */,
 				DAWF00A90000000000000003 /* ProjectState+OutputRouting.swift */,
@@ -685,6 +688,7 @@
 				DAWB01030000000000000001 /* ClipTempo.swift in Sources */,
 				DAWB010A0000000000000001 /* ClipARAEdit.swift in Sources */,
 				DAWB010F0000000000000001 /* ClipARAEditing.swift in Sources */,
+				DAWB01100000000000000001 /* SnapIndicator.swift in Sources */,
 				DAWB10010000000000000001 /* ChordTrack.swift in Sources */,
 				DAWB0C010000000000000001 /* ControlProtocol.swift in Sources */,
 				DAWB0C020000000000000001 /* ControlReferences.swift in Sources */,

@@ -298,12 +298,14 @@ public final class PianoRollController: ObservableObject {
     /// `tick` on the grid while snapping is on.
     public func snapped(_ tick: Int) -> Int {
         guard project?.snapToGrid ?? true else { return max(0, tick) }
+        SnapIndicator.shared.noteSnap()
         return (project?.tempoMap ?? TempoMap()).gridLine(nearestToTick: tick, step: gridTicks)
     }
 
     /// The grid step at or before `tick` while snapping is on.
     public func snappedDown(_ tick: Int) -> Int {
         guard project?.snapToGrid ?? true else { return max(0, tick) }
+        SnapIndicator.shared.noteSnap()
         return (project?.tempoMap ?? TempoMap()).gridLine(atOrBeforeTick: tick, step: gridTicks)
     }
 

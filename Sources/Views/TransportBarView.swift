@@ -347,6 +347,7 @@ public struct TransportBarView: View {
                     .frame(width: 34, height: 28)
                     .background(projectState.snapToGrid ? Color.orange : Color.white.opacity(0.08))
                     .cornerRadius(5)
+                    .modifier(SnapBlink(isSnapping: projectState.snapToGrid))
             }
             .buttonStyle(PlainButtonStyle())
             .help(projectState.snapToGrid ? "Disable Beat Snap" : "Enable Beat Snap")

@@ -449,6 +449,7 @@ private struct PianoRollToolbar: View {
                     .font(.system(size: 11))
             }
             .toggleStyle(.button)
+            .modifier(SnapBlink(isSnapping: projectState.snapToGrid))
             .help("Snap to Grid")
             Toggle(isOn: $controller.followsArranger) {
                 Image(systemName: "arrow.left.and.right.square")

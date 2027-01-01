@@ -1,6 +1,6 @@
 # ARA support (Melodyne and others): development plan
 
-Written: 2027-01-01. Target version: V6.2 (planned). Status: approved (2027-01-01), stages 1 and 2 confirmed, stage 3 implemented (waiting for the user's check)
+Written: 2027-01-01. Target version: V6.2 (planned). Status: approved (2027-01-01), stages 1 to 3 confirmed
 
 Opens a chosen audio clip in Melodyne to correct its pitch note by note. Melodyne's editor is shown in a window of its own, as for effect plug-ins. The recordings are not changed.
 

@@ -23,6 +23,7 @@ extension ProjectState {
     func snappedChordBeat(_ beat: Double) -> Double {
         let beat = max(0, beat)
         guard snapToGrid else { return beat }
+        SnapIndicator.shared.noteSnap()
         return Double(tempoMap.nearestBeat(toTick: beat * Double(MIDITiming.ticksPerBeat))) / Double(MIDITiming.ticksPerBeat)
     }
 

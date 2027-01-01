@@ -3704,6 +3704,7 @@ public final class ProjectState: ObservableObject {
     public func snappedTimelineTime(_ time: Double) -> Double {
         let clampedTime = max(0.0, time)
         guard snapToGrid else { return clampedTime }
+        SnapIndicator.shared.noteSnap()
         let map = tempoMap
         return map.seconds(atTick: map.nearestBeat(toTick: map.ticks(atSeconds: clampedTime)))
     }
