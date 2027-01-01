@@ -17,15 +17,34 @@ enum BasePitch {
     /// same part always gives the same answer.
     static func find(in files: [AVAudioFile], start: Double, duration: Double) throws -> Double? {
         var sections: [(level: Float, frequency: Double?)] = []
-        for file in files { sections += try self.sections(of: file, start: start, duration: duration) }
-        guard let loudest = sections.map(\.level).max(), loudest > 0 else { return nil }
-        let heard = sections.filter { $0.level >= max(TunerPitchDetector.gate, loudest * quiet) }
-        let pitches = heard.compactMap(\.frequency).sorted()
-        guard !pitches.isEmpty, pitches.count * 2 >= heard.count else { return nil }
+        for file in files { sections += try self.sections(of: file, start: start, duration: duration, spacing: longestSpacing) }
+        let pitches = pitches(of: sections)
+        return pitches.isEmpty ? nil : pitches[pitches.count / 2]
+    }
+
+    /// The median pitch of a part that keeps to one note, as shown to the
+    /// user; nil also when the pitch moves over more than a semitone and a
+    /// half in the middle half of the sections.
+    static func steadyPitch(in url: URL, start: Double, duration: Double) -> Double? {
+        guard let file = try? AVAudioFile(forReading: url),
+              let sections = try? sections(of: file, start: start, duration: duration, spacing: 0.04) else { return nil }
+        let pitches = pitches(of: sections)
+        guard !pitches.isEmpty,
+              pitches[pitches.count * 3 / 4] / pitches[pitches.count / 4] < pow(2, 1.5 / 12) else { return nil }
         return pitches[pitches.count / 2]
     }
 
-    private static func sections(of file: AVAudioFile, start: Double, duration: Double) throws -> [(level: Float, frequency: Double?)] {
+    /// In order; none when fewer than half of the sections with sound have one.
+    private static func pitches(of sections: [(level: Float, frequency: Double?)]) -> [Double] {
+        guard let loudest = sections.map(\.level).max(), loudest > 0 else { return [] }
+        let heard = sections.filter { $0.level >= max(TunerPitchDetector.gate, loudest * quiet) }
+        let pitches = heard.compactMap(\.frequency).sorted()
+        return pitches.count * 2 >= heard.count ? pitches : []
+    }
+
+    private static func sections(
+        of file: AVAudioFile, start: Double, duration: Double, spacing: Double
+    ) throws -> [(level: Float, frequency: Double?)] {
         let format = file.processingFormat
         // The detector works at about 12 kHz.
         let factor = max(1, Int((format.sampleRate / 12_000).rounded()))
@@ -37,7 +56,7 @@ enum BasePitch {
         let first = max(0, Int64(saturating: (start * format.sampleRate).rounded()))
         let last = min(file.length, Int64(saturating: ((start + duration) * format.sampleRate).rounded())) - Int64(frames)
         guard first <= last else { return [] }
-        let spacing = max(longestSpacing * format.sampleRate, Double(last - first) / Double(mostSections))
+        let spacing = max(spacing * format.sampleRate, Double(last - first) / Double(mostSections))
         var mono = [Float](repeating: 0, count: frames)
         var reduced = [Float](repeating: 0, count: detector.inputSize)
         return try stride(from: Double(first), through: Double(last), by: spacing).map { position in

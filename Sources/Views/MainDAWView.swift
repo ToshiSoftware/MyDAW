@@ -734,7 +734,7 @@ private struct SpacebarHandler: NSViewRepresentable {
                         self.action()
                     }
                     return nil
-                case 51, 117 where event.window === self.view?.window:
+                case 51 where event.window === self.view?.window, 117 where event.window === self.view?.window:
                     // ⌫ / ⌦ in the main window. The arranger takes no keyboard
                     // focus, so SwiftUI's onDeleteCommand never reached it.
                     self.edit(.delete)

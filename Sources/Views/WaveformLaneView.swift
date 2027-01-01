@@ -602,6 +602,16 @@ private enum LaneMenu {
             ) {
                 projectState.showStripSilence(trackId: trackId, clipId: clipId)
             })
+            let changesPitch = targets.contains { $0.clip.tempo?.pitch != nil }
+            let pitch = ClosureMenuItem(
+                isMulti ? String(localized: "Change Pitch… (\(count))") : String(localized: "Change Pitch…"),
+                symbol: "tuningfork",
+                enabled: projectState.canChangeClipPitch && targets.contains { !$0.clip.isFileMissing }
+            ) {
+                projectState.showClipPitch(trackId: trackId, clipId: clipId)
+            }
+            pitch.state = changesPitch ? .on : .off
+            menu.addItem(pitch)
             let follow = ClosureMenuItem(
                 isMulti ? String(localized: "Stretch to Follow the Tempo (\(count))") : String(localized: "Stretch to Follow the Tempo"),
                 symbol: "metronome", enabled: projectState.canEditTempoMap
@@ -877,29 +887,22 @@ private struct ClipLayerBadge: View {
     }
 }
 
-/// The take a clip on a track was copied from, in a box of its own after
-/// the layer number. Clicks pass through it.
-private struct ClipTakeBadge: View {
+/// A short text in a box of its own after the layer number: the take a clip
+/// was copied from, a change of its pitch. Clicks pass through it.
+private struct ClipTextBadge: View {
     static let spacing: CGFloat = 3
     private static let font = NSFont.monospacedDigitSystemFont(ofSize: 9, weight: .bold)
 
-    let take: Int
+    let text: String
 
-    private static func label(_ take: Int) -> String { "TAKE " + String(format: "%02d", take) }
+    static func take(_ take: Int) -> String { "TAKE " + String(format: "%02d", take) }
 
-    private static func boxWidth(_ text: String) -> CGFloat {
+    static func width(_ text: String) -> CGFloat {
         max(12, ceil((text as NSString).size(withAttributes: [.font: font]).width) + 6)
     }
 
-    /// Whether the box lies inside the clip, with the layer number before it
-    /// and the same margin at both ends.
-    static func fits(take: Int, layerNumber: Int?, clipWidth: CGFloat) -> Bool {
-        let layerWidth = layerNumber.map { boxWidth("\($0)") + spacing } ?? 0
-        return 4 + layerWidth + boxWidth(label(take)) + 4 <= clipWidth
-    }
-
     var body: some View {
-        Text(verbatim: Self.label(take))
+        Text(verbatim: text)
             .font(Font(Self.font))
             .foregroundColor(.white)
             .padding(.horizontal, 3)
@@ -1611,13 +1614,18 @@ private struct AudioClipView: View {
 
     /// Below the fade dot, whose hit area reaches 8 points down.
     private func layerBadge(clipWidth: CGFloat) -> some View {
-        HStack(spacing: ClipTakeBadge.spacing) {
+        // Those that lie inside the clip, with the same margin at both ends.
+        var room = clipWidth - 8 - (layerNumber.map { ClipTextBadge.width("\($0)") + ClipTextBadge.spacing } ?? 0)
+        let texts = [clip.tempo?.pitch?.label, clip.sourceTakeNumber.map(ClipTextBadge.take)].compactMap { $0 }.filter { text in
+            let width = ClipTextBadge.width(text)
+            guard width <= room else { return false }
+            room -= width + ClipTextBadge.spacing
+            return true
+        }
+        return HStack(spacing: ClipTextBadge.spacing) {
             ClipLayerBadge(number: layerNumber, clipWidth: clipWidth)
-            if let take = clip.sourceTakeNumber,
-               ClipTakeBadge.fits(take: take, layerNumber: layerNumber, clipWidth: clipWidth) {
-                ClipTakeBadge(take: take)
-            }
-            if clip.tempo?.isStretched == true, clipWidth >= 70 {
+            ForEach(texts, id: \.self) { ClipTextBadge(text: $0) }
+            if clip.tempo?.isStretched == true, clipWidth >= 70, texts.isEmpty || room >= 13 {
                 Image(systemName: "metronome")
                     .font(.system(size: 9, weight: .bold))
                     .foregroundColor(.white)

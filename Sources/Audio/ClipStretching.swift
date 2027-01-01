@@ -315,11 +315,11 @@ private final class StretchProgressWindow: NSObject {
     init(onCancel: @escaping () -> Void) {
         self.onCancel = onCancel
         super.init()
-        panel.title = String(localized: "Stretch to Follow the Tempo")
+        panel.title = String(localized: "Convert Recordings")
         bar.isIndeterminate = false
         bar.minValue = 0
         bar.maxValue = 1
-        let label = NSTextField(labelWithString: String(localized: "Fitting recordings to the tempo…"))
+        let label = NSTextField(labelWithString: String(localized: "Converting recordings…"))
         let button = NSButton(title: String(localized: "Cancel"), target: self, action: #selector(cancel))
         button.keyEquivalent = "\u{1b}"
         let stack = NSStackView(views: [label, bar, button])
@@ -332,6 +332,8 @@ private final class StretchProgressWindow: NSObject {
         bar.widthAnchor.constraint(equalToConstant: 340).isActive = true
         button.trailingAnchor.constraint(equalTo: bar.trailingAnchor).isActive = true
         panel.center()
+        // Above the Change Pitch window.
+        panel.level = .modalPanel
     }
 
     @objc private func cancel() { onCancel() }

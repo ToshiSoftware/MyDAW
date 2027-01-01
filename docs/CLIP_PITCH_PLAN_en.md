@@ -1,6 +1,6 @@
 # Clip pitch: development plan
 
-Written: 2027-01-01. Target version: V6.1 (planned). Status: approved (2027-01-01), stage 1 implemented, stage 2 to follow
+Written: 2027-01-01. Target version: V6.1 (planned). Status: approved (2027-01-01), stages 1 and 2 implemented (stage 2 awaits checking)
 
 Raises or lowers the pitch of the selected audio clips without changing their length. The recordings are not changed.
 
@@ -20,7 +20,8 @@ Its main purpose is to correct notes sung or played off pitch, on vocals, guitar
 | Going back | at 0 the recording is played as it is. Undo works too |
 
 - Keeping the formants changes the character of a voice less when its pitch changes. As a guide: on for vocals, off for drums and instruments playing chords.
-- The clip's position, length, fades and gain stay as they are.
+- The clip's position, length and gain stay as they are. Fades change only in the following case.
+- When the pitch of only one of two split pieces changes, the sound no longer goes on where they meet. If there is no fade there, both sides get one of the length in the automatic fade settings. When the pitch is changed back and the sound goes on again, fades of that length are removed.
 - It can be combined with following the tempo.
 - ★ Clips recorded together in a group folder change together, by the same amount, so the microphones keep their phases to each other.
 
@@ -33,15 +34,15 @@ Its main purpose is to correct notes sung or played off pitch, on vocals, guitar
 |---|---|
 | Semitones | slider and number field, −12 to +12 |
 | Cents | slider and number field, −99 to +99; the main control for corrections. The sum with the semitones is kept within ±12 semitones |
-| Keep formants | checkbox |
-| Reset to 0 ★ | sets both numbers to 0 |
-| Apply | converts with the values shown. Each time is one Undo step |
+| Keep formants | checkbox; a change is applied at once |
+| Reset to 0 ★ | sets both numbers to 0 and applies them at once |
+| Apply | converts with the values shown. Each time is one Undo step. Letting go of a slider applies it too, as does Return in a number field |
 | Close | drops values that were not applied |
 
 - ★ Apply leaves the window open, so the result can be played, adjusted and applied again.
 - ★ The main window can still be played, scrolled and zoomed. The window acts on the clips it was opened for and shows how many there are. Editing clips or Undo closes it, as with Strip Silence.
-- The window shows the clip's present pitch, such as "A3 −18 cents", as a guide to how much to correct. It is found in the same way as the base frequency, and is left out when there is no clear pitch, as with chords.
-- ★ When the clips have different values, the number fields are empty and the checkbox shows a mixed state. Apply sets only what was entered, to the same value for all of them.
+- The window shows the clip's present pitch, such as "A3 −18 cents", as a guide to how much to correct. It is found in the same way as the base frequency, and is left out when there is no clear pitch, as with chords, or when the pitch moves a lot within the clip. It is also left out for several clips, except one set that changes together in a group. Octaves are counted as in MyTuner (440 Hz is A4).
+- ★ When the clips have different values, the number fields are empty and the checkbox shows a mixed state. Apply sets only what was entered, to the same value for all of them. When only semitones or only cents are entered, each clip keeps its own value of the other.
 - ★ It can be applied during playback, but not while recording.
 - A conversion longer than 0.5 seconds shows its progress and a Cancel button. Cancel takes back that whole Apply.
 
@@ -214,3 +215,7 @@ Not included (can be added on request):
   - Copies without a pitch change have the same name and content as those made by the app before this change.
   - V6.0's code can read a version 10 file and meets the condition for its "saved by a newer version" warning. This was not checked on screen.
   - Not yet checked by ear.
+- 2027-01-01: Stage 2 (menu, window, badge) implemented.
+  - Passed: entering values (full-width digits, out of range), mixed values, Apply and Undo, duplicate, paste, copying a range from a take, Reverse, split, applying during playback, cancelling a conversion.
+  - Not checked: the look of the menu and the badge, a full disk, listening.
+- 2027-01-01: At the user's request, added automatic fades where pieces meet (1.1) and applying when a slider is let go (1.2).

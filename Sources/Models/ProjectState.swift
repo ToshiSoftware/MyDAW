@@ -157,6 +157,10 @@ public final class ProjectState: ObservableObject {
     @Published public var clipDragPreview: ClipDragPreview?
     /// Set while the Strip Silence window is open.
     @Published var silencePreview: SilencePreview?
+    /// Set while the Change Pitch window is open.
+    var clipPitchEditor: ClipPitchEditor?
+    /// Its own edits do not close it.
+    var isApplyingClipPitch = false
     /// Time range selected across one or more adjacent tracks. Exclusive with
     /// clip selection: making one clears the other.
     @Published public var timeSelection: TimeSelection?
@@ -752,13 +756,14 @@ public final class ProjectState: ObservableObject {
         )
     }
 
-    /// Edits taken back because recordings could not be fitted to the tempo.
+    /// Edits taken back because recordings could not be converted.
     private(set) var takenBackEditCount = 0
 
     public func beginClipEdit() {
         guard activeClipEditSnapshot == nil else { return }
         // Its preview is of the clips as they are now.
         cancelStripSilence()
+        closeClipPitch()
         noteRecordedTempos()
         activeClipEditSnapshot = makeClipEditSnapshot()
     }
@@ -777,7 +782,7 @@ public final class ProjectState: ObservableObject {
             snapshot.restoresTempoMap = snapshot.tempoMap != tempoMap
             restoreClipEditSnapshot(snapshot)
             if !(error is CancellationError) {
-                presentLater(String(localized: "The recordings could not be fitted to the tempo, so the change was taken back.\n\n\(error.localizedDescription)"))
+                presentLater(String(localized: "The recordings could not be converted, so the change was taken back.\n\n\(error.localizedDescription)"))
             }
             return
         }
@@ -826,6 +831,7 @@ public final class ProjectState: ObservableObject {
             added.formUnion(addBaredEdgeFades(
                 on: track, moved: moved.values.reduce(into: []) { $0.formUnion($1) }, deleted: deleted,
                 keepingFadesOf: chosen, since: snapshot))
+            added.formUnion(settlePitchSeams(on: track, since: snapshot, to: current))
         }
         fixFadeShapes(on: changed, since: snapshot, added: added, continuous: continuous)
     }
@@ -989,6 +995,54 @@ public final class ProjectState: ObservableObject {
         return added
     }
 
+    /// Where two pieces of a split meet, the sound goes on. Once the pitch of
+    /// one is changed it no longer does: both get a fade there, unless they
+    /// have one. When it goes on again, fades of just that length are taken
+    /// away, or the level would dip for nothing. Returns the edges that got one.
+    private func settlePitchSeams(on track: AudioTrack, since snapshot: ClipEditSnapshot, to current: ClipEditSnapshot) -> Set<ClipEdge> {
+        func byID(_ clips: [ClipSnapshot]?) -> [UUID: ClipSnapshot] {
+            Dictionary((clips ?? []).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        }
+        let before = byID(snapshot.clipsByTrack[track.id]), after = byID(current.clipsByTrack[track.id])
+        let changed = Set(after.values.filter { clip in
+            before[clip.id].map { $0.tempo?.pitch != clip.tempo?.pitch } ?? false
+        }.map(\.id))
+        guard !changed.isEmpty else { return [] }
+        func goesOn(_ first: ClipSnapshot, _ second: ClipSnapshot) -> Bool {
+            first.fileURL == second.fileURL
+                && abs((first.startTime - first.sourceStartTime) - (second.startTime - second.sourceStartTime)) < 1e-5
+        }
+        var added: Set<ClipEdge> = []
+        let clips = track.clips.filter { !$0.isMuted }.sorted { $0.startTime < $1.startTime }
+        for second in clips {
+            for first in clips where first !== second && abs(first.startTime + first.duration - second.startTime) < 1e-6 {
+                guard changed.contains(first.id) || changed.contains(second.id),
+                      let oldFirst = before[first.id], let oldSecond = before[second.id],
+                      let newFirst = after[first.id], let newSecond = after[second.id] else { continue }
+                let wentOn = goesOn(oldFirst, oldSecond), goesOn = goesOn(newFirst, newSecond)
+                let out = fadeSettings.duration(atStart: false), into = fadeSettings.duration(atStart: true)
+                if wentOn, !goesOn {
+                    let outLength = min(out, first.duration - first.fadeInDuration)
+                    if first.fadeOutDuration == 0, outLength > 0 {
+                        first.setFadeOutDuration(outLength)
+                        added.insert(ClipEdge(clipID: first.id, atStart: false))
+                    }
+                    let inLength = min(into, second.duration - second.fadeOutDuration)
+                    if second.fadeInDuration == 0, inLength > 0 {
+                        second.setFadeInDuration(inLength)
+                        added.insert(ClipEdge(clipID: second.id, atStart: true))
+                    }
+                } else if !wentOn, goesOn, abs(first.fadeOutDuration - out) < 1e-6, abs(second.fadeInDuration - into) < 1e-6 {
+                    first.setFadeOutDuration(0)
+                    first.fadeOutCurve = .auto
+                    second.setFadeInDuration(0)
+                    second.fadeInCurve = .auto
+                }
+            }
+        }
+        return added
+    }
+
     /// Replaces the `.auto` shape of fades by a fixed one: `.auto` follows
     /// what the fade crosses, so moving a clip would change it. A fade that
     /// was there keeps the shape it had before the edit; one just added gets
@@ -1030,6 +1084,7 @@ public final class ProjectState: ObservableObject {
 
     func clearClipEditHistory() {
         cancelStripSilence()
+        closeClipPitch()
         undoStack.removeAll()
         redoStack.removeAll()
         updateHistoryAvailability()
@@ -1041,6 +1096,7 @@ public final class ProjectState: ObservableObject {
     }
 
     private func restoreClipEditSnapshot(_ snapshot: ClipEditSnapshot) {
+        closeClipPitch()
         if snapshot.restoresTempoMap {
             let old = tempoMap
             audioEngine.tempoMap = snapshot.tempoMap

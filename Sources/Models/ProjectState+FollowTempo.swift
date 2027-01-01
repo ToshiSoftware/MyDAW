@@ -30,16 +30,20 @@ extension ProjectState {
         audioEngine.syncTracks(tracks, fxChannels: fxChannels)
     }
 
-    /// Changes the clips' pitch, and that of the ones that go with them in a
-    /// group; nil: back to the recording's. One undo step.
-    func setPitch(_ pitch: ClipPitch?, _ targets: [(track: AudioTrack, clip: AudioClip)]) {
+    /// Changes the clips' pitch to `value`; nil: back to the recording's.
+    /// Those that go together in a group get the value of the first of them.
+    /// One undo step.
+    func setPitch(of targets: [(track: AudioTrack, clip: AudioClip)], to value: (AudioClip) -> ClipPitch?) {
         let targets = targets.filter { !$0.clip.isFileMissing }
-        guard !audioEngine.isRecording, !audioEngine.isRecordingLocked, !targets.isEmpty else { return }
+        guard canChangeClipPitch, !targets.isEmpty else { return }
         beginClipEdit()
-        for member in groupedClips(targets).flatMap({ $0 }) where member.clip.tempo?.pitch != pitch {
-            var tempo = member.clip.tempo ?? recordedTempo(of: member.clip, at: tempoMap)
-            tempo.pitch = pitch
-            member.clip.tempo = tempo
+        for set in groupedClips(targets) {
+            let pitch = value(set[0].clip)
+            for member in set where member.clip.tempo?.pitch != pitch {
+                var tempo = member.clip.tempo ?? recordedTempo(of: member.clip, at: tempoMap)
+                tempo.pitch = pitch
+                member.clip.tempo = tempo
+            }
         }
         endClipEdit()
         audioEngine.syncAfterClipEdit(tracks, fxChannels: fxChannels)

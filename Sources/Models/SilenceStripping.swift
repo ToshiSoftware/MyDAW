@@ -281,6 +281,7 @@ extension ProjectState {
     func showStripSilence(trackId: UUID, clipId: UUID) {
         guard !audioEngine.isRecording else { return }
         cancelStripSilence()
+        closeClipPitch()
         selectForMenu(trackId: trackId, clipId: clipId)
         let targets = menuTargets(trackId: trackId, clipId: clipId).filter { !$0.clip.isFileMissing }
         guard let preview = SilencePreview(groupedClips(targets), settings: .remembered()) else { return }
