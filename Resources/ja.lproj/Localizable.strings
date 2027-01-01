@@ -106,6 +106,11 @@
 "Muted by the folder" = "フォルダのミュートで有効";
 "Soloed by the folder" = "フォルダのソロで有効";
 "PUNCH" = "パンチ";
+"REPEAT" = "リピート";
+"Disable Repeat" = "リピート再生を無効にする";
+"Repeat the Range on Playback" = "範囲をリピート再生する";
+"Repeat This Range" = "この範囲をリピート";
+"Punch This Range" = "この範囲をパンチ";
 "Change track color" = "トラックの色を変更";
 "Track Name" = "トラック名";
 "Mono" = "モノラル";

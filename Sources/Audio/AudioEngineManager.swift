@@ -75,6 +75,8 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
             if tempoMap.tempos != oldValue.tempos {
                 updateMIDIPlans()
             }
+            // The repeated range stays at its beats.
+            updateTransportLoop()
             if isPlaying || isRecording {
                 startMetronome()
             }
@@ -620,6 +622,17 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
     /// the old run's elapsed time to the new position.
     private var playheadTimerGeneration = 0
 
+    /// The range plain playback repeats, in quarter-note beats (nil: none).
+    /// Recordings and exports never do.
+    private var repeatBeats: Range<Double>?
+    /// Plain playback runs: not a recording, not an export.
+    private var isRepeatablePass = false
+    /// Where the running clock is in the song (see `TransportLoop`).
+    private var transportLoop = TransportLoop.none
+    /// Called when playback goes to the start of the repeated range, with
+    /// that time (the owner scrolls there).
+    public var onReturnToRepeatStart: ((Double) -> Void)?
+
     /// Song end flag in seconds (nil: none). Playback or recording that
     /// crosses it stops; one started at or after it runs on.
     public var songEndTime: Double?
@@ -1007,6 +1020,70 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
         guard !isRollbackPass else { return }
         punchInTime = enabled ? startTime : nil
         punchOutTime = enabled ? endTime : nil
+    }
+
+    // MARK: - Repeating a range
+
+    private var repeatSeconds: Range<Double>? {
+        guard let repeatBeats else { return nil }
+        let start = tempoMap.seconds(atBeat: repeatBeats.lowerBound)
+        let end = tempoMap.seconds(atBeat: repeatBeats.upperBound)
+        return end - start >= TransportLoop.minimumSeconds ? start..<end : nil
+    }
+
+    private func loop(over range: Range<Double>?, offset: Int64 = 0) -> TransportLoop {
+        guard let range else { return TransportLoop(offset: offset) }
+        return TransportLoop(
+            offset: offset,
+            start: Int64(saturating: (range.lowerBound * hardwareSampleRate).rounded()),
+            end: Int64(saturating: (range.upperBound * hardwareSampleRate).rounded())
+        )
+    }
+
+    /// Repeats this range (quarter-note beats) in plain playback; nil: no
+    /// range. `entering`: playback running before the range goes to its
+    /// start at once, instead of when it gets there.
+    public func setRepeatRange(_ beats: Range<Double>?, entering: Bool = false) {
+        repeatBeats = beats
+        updateTransportLoop(entering: entering)
+    }
+
+    /// Brings a changed range into the running playback. What the tracks
+    /// have read ahead and the plug-ins are already playing is not touched:
+    /// when the change concerns it, playback starts anew instead, from
+    /// where it is (or the range's start, see `beginPlayOrRecord`).
+    private func updateTransportLoop(entering: Bool = false) {
+        guard isPlaying, isRepeatablePass else { return }
+        let rate = hardwareSampleRate
+        let clock = Int64(saturating: (transportClockSeconds(atHostTime: mach_absolute_time()) * rate).rounded())
+        let position = transportLoop.position(clock)
+        let new = loop(over: repeatSeconds, offset: clock - position)
+        guard new.start != transportLoop.start || new.end != transportLoop.end else { return }
+
+        let ahead = position + Int64((transportPreRoll + 0.1) * rate) + Int64(3 * TrackRenderer.blockFrames)
+        // The master's volume line runs behind the playhead.
+        let behind = position - Int64((masterPluginLatency + 0.05) * rate)
+        let isSettled = new.offset == transportLoop.offset || behind >= transportLoop.start
+        guard ahead < transportLoop.end, ahead < new.end, isSettled, !(entering && position < new.start) else {
+            seek(to: Double(position) / rate, tracks: syncedTracks, fxChannels: syncedFXChannels)
+            return
+        }
+        if !new.isRepeating, let songEndTime, Double(position) / rate >= songEndTime {
+            // Let go past the song end flag: as if started there.
+            hasReachedSongEnd = true
+        }
+        applyTransportLoop(new)
+        if metronomeEnabled { startMetronome() }
+    }
+
+    private func applyTransportLoop(_ loop: TransportLoop) {
+        transportLoop = loop
+        for renderer in trackRenderers.values { renderer.setLoop(loop) }
+        for feeder in instrumentFeeders.values { feeder.setLoop(loop) }
+        for node in trackAutomationNodes.values {
+            (node.auAudioUnit as? VolumeAutomationAudioUnit)?.setLoop(loop)
+        }
+        masterAutomationUnit?.setLoop(loop)
     }
 
     /// Primes the hardware render path before restoring an asynchronous AU graph.
@@ -1805,7 +1882,25 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
         // A tenth of a tick past a beat still counts as on it.
         let startTick = map.ticks(atSeconds: startPosition)
         var beat = map.beat(atOrAfterTick: Int(saturating: (startTick - 0.1).rounded(.up)))
-        let firstBeatTime = map.seconds(atTick: beat.tick)
+        // In a repeated range the clicks go on from its first beat, as much
+        // later as the range is long. (Half a millisecond before the range's
+        // end still counts as its end.)
+        let rate = hardwareSampleRate
+        let loop = transportLoop
+        let loopStart = Double(loop.start) / rate
+        let loopEnd = loop.isRepeating ? Double(loop.end) / rate - 0.0005 : .infinity
+        let firstLoopBeat = map.beat(atOrAfterTick: Int(saturating: (map.ticks(atSeconds: loopStart) - 0.1).rounded(.up)))
+        var passOffset = 0.0
+        func turnBackAtLoopEnd() {
+            guard map.seconds(atTick: beat.tick) >= loopEnd else { return }
+            beat = firstLoopBeat
+            passOffset += Double(loop.length) / rate
+        }
+        // No beat in the range: no clicks (after those before the range).
+        let hasLoopBeat = !loop.isRepeating || map.seconds(atTick: firstLoopBeat.tick) < loopEnd
+        guard hasLoopBeat || map.seconds(atTick: beat.tick) < loopEnd else { return }
+        turnBackAtLoopEnd()
+        let firstBeatTime = passOffset + map.seconds(atTick: beat.tick)
         let timingOffset = metronomeTimingOffsetMs / 1000.0
         let delay = max(0.0, firstBeatTime - startPosition + timingOffset)
         metronomeGeneration += 1
@@ -1817,13 +1912,16 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
             let beatCount = 256
             for beatIndex in 0..<beatCount {
                 let buffer = beat.isBarStart ? accentClickBuffer : clickBuffer
-                let offset = delay + map.seconds(atTick: beat.tick) - firstBeatTime
+                let offset = delay + passOffset + map.seconds(atTick: beat.tick) - firstBeatTime
                 beat = map.beat(after: beat)
+                let isLast = beatIndex == beatCount - 1
+                    || (!hasLoopBeat && map.seconds(atTick: beat.tick) >= loopEnd)
+                turnBackAtLoopEnd()
                 let hostTime = transportStartTime.hostTime + AudioConvertNanosToHostTime(
                     UInt64(max(0.0, offset) * 1_000_000_000.0)
                 )
                 let clickTime = AVAudioTime(hostTime: hostTime)
-                if beatIndex == beatCount - 1 {
+                if isLast {
                     clickNode.scheduleBuffer(buffer, at: clickTime, options: []) { [weak self] in
                         Task<Void, Never> { @MainActor [weak self] in
                             guard let self,
@@ -1832,9 +1930,9 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
                             self.startMetronome()
                         }
                     }
-                } else {
-                    clickNode.scheduleBuffer(buffer, at: clickTime, options: [])
+                    break
                 }
+                clickNode.scheduleBuffer(buffer, at: clickTime, options: [])
             }
             clickNode.play(at: transportStartTime)
         }
@@ -5084,8 +5182,16 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
                 playbackTracks: tracks.filter { !$0.isAudioRecordArmed }
             )
         } else {
+            // While a range is repeated, playback stays in it.
+            let range = repeatSeconds
+            if let range, currentTime < range.lowerBound || currentTime >= range.upperBound - 0.001 {
+                currentTime = range.lowerBound
+                onReturnToRepeatStart?(range.lowerBound)
+            }
+            isRepeatablePass = true
             sharedStartTime = startPlayback(
                 tracks: tracks,
+                loop: loop(over: range),
                 extraPlayCalls: metronomeEnabled ? 2 : 0
             ) { [self] transportStartTime in
                 startMetronome(at: transportStartTime)
@@ -5180,6 +5286,7 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
         tracks: [AudioTrack],
         startSec: Double? = nil,
         startTime: AVAudioTime? = nil,
+        loop: TransportLoop = .none,
         extraPlayCalls: Int = 0,
         beforePlayersStart: ((AVAudioTime) -> Void)? = nil
     ) -> AVAudioTime {
@@ -5187,6 +5294,7 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
         let rate = hardwareSampleRate
         let renderers = tracks.compactMap { track in trackRenderers[track.id].map { (track.id, $0) } }
         let startFrame = Int64(saturating: (startSec * rate).rounded())
+        applyTransportLoop(loop)
         for (_, renderer) in renderers {
             renderer.prepare(renderFrom: startFrame)
         }
@@ -5271,6 +5379,12 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
     /// transport clock has started.
     private func transportPosition(atHostTime hostTime: UInt64) -> Double? {
         guard let startHostTime = playheadStartHostTime, hostTime >= startHostTime else { return nil }
+        return transportLoop.position(seconds: transportClockSeconds(atHostTime: hostTime), rate: hardwareSampleRate)
+    }
+
+    /// The transport clock: the position if no range had turned back.
+    private func transportClockSeconds(atHostTime hostTime: UInt64) -> Double {
+        guard let startHostTime = playheadStartHostTime, hostTime >= startHostTime else { return playheadStartOffset }
         return playheadStartOffset + Double(AudioConvertHostTimeToNanos(hostTime - startHostTime)) / 1_000_000_000.0
     }
 
@@ -5741,6 +5855,8 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
 
         // 2. Stop the renderers
         stopRenderers()
+        isRepeatablePass = false
+        transportLoop = .none
         setRecordingMutedTracks([])
         punchArmedTrackIDs.removeAll()
         punchPlaybackState = 0
@@ -6349,7 +6465,17 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
                 } else {
                     return
                 }
-                self.currentTime = self.playheadStartOffset + elapsed
+                let previousTime = self.currentTime
+                self.currentTime = self.transportLoop.position(
+                    seconds: self.playheadStartOffset + elapsed, rate: self.hardwareSampleRate
+                )
+                if self.transportLoop.isRepeating {
+                    if self.currentTime < previousTime {
+                        self.onReturnToRepeatStart?(Double(self.transportLoop.start) / self.hardwareSampleRate)
+                    }
+                    // The song end flag stops nothing while a range is repeated.
+                    return
+                }
                 if let end = self.songEndTime,
                    !self.hasReachedSongEnd,
                    self.playheadStartOffset < end,

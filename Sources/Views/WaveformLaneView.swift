@@ -347,6 +347,14 @@ private enum LaneMenu {
                                      enabled: !isRecording, shortcut: .split) {
             projectState.splitAtTimeSelection()
         })
+        menu.addItem(.separator())
+        let canUseRange = !projectState.audioEngine.isRecordPass
+        menu.addItem(ClosureMenuItem(String(localized: "Repeat This Range"), symbol: "repeat", enabled: canUseRange) {
+            projectState.useTimeSelection(repeating: true)
+        })
+        menu.addItem(ClosureMenuItem(String(localized: "Punch This Range"), symbol: "record.circle", enabled: canUseRange) {
+            projectState.useTimeSelection(repeating: false)
+        })
     }
 
     /// The fade shapes to choose from, in the order of the dialog's pop-ups.

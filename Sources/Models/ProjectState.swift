@@ -440,14 +440,17 @@ public final class ProjectState: ObservableObject {
         )
     }
 
+    /// The range shared by the punch and the repeat.
     public func setPunchRange(startBeat: Double, endBeat: Double) {
         let lower = max(0.0, min(startBeat, endBeat))
         let upper = max(lower + 1.0, max(startBeat, endBeat))
         punchRange = PunchRangeDocument(
             startBeat: lower,
             endBeat: upper,
-            enabled: punchRange.enabled
+            enabled: punchRange.enabled,
+            repeats: punchRange.repeats
         )
+        applyRepeatRange()
     }
 
     public func setPunchStartBeat(_ startBeat: Double) {
@@ -458,17 +461,66 @@ public final class ProjectState: ObservableObject {
         setPunchRange(startBeat: punchRange.startBeat, endBeat: endBeat)
     }
 
+    /// Turning the punch on turns the repeat off.
     public func setPunchEnabled(_ enabled: Bool) {
-        punchRange = PunchRangeDocument(
-            startBeat: punchRange.startBeat,
-            endBeat: punchRange.endBeat,
-            enabled: enabled
-        )
+        useRange(PunchRangeDocument(
+            startBeat: punchRange.startBeat, endBeat: punchRange.endBeat,
+            enabled: enabled, repeats: punchRange.repeats
+        ))
+    }
+
+    /// Playback repeats the range (a recording does not). Turning it on turns
+    /// the punch off.
+    public func setRepeatEnabled(_ repeats: Bool) {
+        useRange(PunchRangeDocument(
+            startBeat: punchRange.startBeat, endBeat: punchRange.endBeat,
+            enabled: punchRange.enabled && !repeats, repeats: repeats
+        ), entering: repeats)
+    }
+
+    /// Turns the selected range into the one repeated, or punched. With the
+    /// grid on it is widened to the beats around it.
+    public func useTimeSelection(repeating: Bool) {
+        guard !audioEngine.isRecordPass, let selection = timeSelection else { return }
+        let range = widenedToGrid(selection.start..<selection.end)
+        useRange(PunchRangeDocument(
+            startBeat: tempoMap.beat(atSeconds: range.lowerBound),
+            endBeat: tempoMap.beat(atSeconds: range.upperBound),
+            enabled: !repeating, repeats: repeating
+        ), entering: repeating)
+    }
+
+    private func useRange(_ range: PunchRangeDocument, entering: Bool = false) {
+        punchRange = range
         audioEngine.setPunchRange(
-            startTime: tempoMap.seconds(atBeat: punchRange.startBeat),
-            endTime: tempoMap.seconds(atBeat: punchRange.endBeat),
-            enabled: enabled
+            startTime: tempoMap.seconds(atBeat: range.startBeat),
+            endTime: tempoMap.seconds(atBeat: range.endBeat),
+            enabled: range.enabled
         )
+        applyRepeatRange(entering: entering)
+    }
+
+    private func applyRepeatRange(entering: Bool = false) {
+        // An edited file can hold an end before its start.
+        audioEngine.setRepeatRange(
+            punchRange.repeats && punchRange.startBeat < punchRange.endBeat
+                ? punchRange.startBeat..<punchRange.endBeat : nil,
+            entering: entering
+        )
+    }
+
+    /// Start and end moved outwards to the grid, when it is on.
+    func widenedToGrid(_ range: Range<Double>) -> Range<Double> {
+        guard snapToGrid else { return range }
+        let map = tempoMap
+        // A tenth of a tick beside a beat is on it.
+        let first = map.ticks(atSeconds: range.lowerBound) + 0.1
+        let last = map.ticks(atSeconds: range.upperBound) - 0.1
+        let bar = map.bar(atTick: Int(saturating: first.rounded(.down)))
+        let unit = bar.meter.ticksPerBeat
+        let start = bar.startTick + max(0, Int(saturating: first.rounded(.down)) - bar.startTick) / unit * unit
+        let end = map.beat(atOrAfterTick: max(start + 1, Int(saturating: last.rounded(.up)))).tick
+        return map.seconds(atTick: start)..<map.seconds(atTick: end)
     }
 
     // MARK: Song start / end flags
@@ -674,6 +726,7 @@ public final class ProjectState: ObservableObject {
                 self.presentLater(message)
             }
         }
+        self.audioEngine.onReturnToRepeatStart = { [weak self] in self?.revealPlayhead(at: $0) }
         self.audioEngine.onReachSongEnd = { [weak self] in
             guard let self else { return }
             self.audioEngine.stop(tracks: self.tracks)
@@ -2977,6 +3030,7 @@ public final class ProjectState: ObservableObject {
                 endTime: map.seconds(atBeat: punchRange.endBeat),
                 enabled: punchRange.enabled
             )
+            applyRepeatRange()
 
             selectedTrackId = document.selectedTrackId
             showsBeats = document.showsBeats

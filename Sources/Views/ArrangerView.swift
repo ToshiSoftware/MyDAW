@@ -1361,6 +1361,8 @@ struct TimelineRulerView: View {
     }
 }
 
+/// The range shared by the punch (red) and the repeat (green); gray with
+/// both off.
 private struct PunchRangeOverlay: View {
     /// Zoom and track height: observed so this view follows them (see
     /// `ProjectState.timelineGeometry`).
@@ -1369,6 +1371,10 @@ private struct PunchRangeOverlay: View {
     @ObservedObject var projectState: ProjectState
     let width: CGFloat
     @State private var dragStartTime: Double?
+
+    private var activeColor: Color? {
+        projectState.punchRange.enabled ? .red : (projectState.punchRange.repeats ? .green : nil)
+    }
 
     var body: some View {
         let startTime = audioEngine.tempoMap.seconds(atBeat: projectState.punchRange.startBeat)
@@ -1382,19 +1388,20 @@ private struct PunchRangeOverlay: View {
             // lit while recording inside the range.
             Blinking(isActive: projectState.punchRange.enabled && audioEngine.isRecordPass && !audioEngine.isPunchRecording) { isLit in
                 Rectangle()
-                    .fill(projectState.punchRange.enabled
-                        ? Color.red.opacity(isLit ? 0.38 : 0.12)
-                        : Color.gray.opacity(0.08))
+                    .fill(activeColor?.opacity(isLit ? 0.38 : 0.12) ?? Color.gray.opacity(0.08))
                     .frame(width: max(1.0, endX - startX), height: 10)
             }
             .offset(x: startX, y: 0)
             .allowsHitTesting(false)
 
-            Text("PUNCH")
-                .font(.system(size: 8, weight: .bold))
-                .foregroundColor(.white.opacity(projectState.punchRange.enabled ? 0.95 : 0.5))
-                .offset(x: startX + 4, y: 1)
-                .allowsHitTesting(false)
+            if activeColor != nil {
+                Text(projectState.punchRange.enabled ? "PUNCH" : "REPEAT")
+                    .font(.system(size: 8, weight: .bold))
+                    .foregroundColor(.white.opacity(0.95))
+                    .fixedSize()
+                    .offset(x: startX + 7, y: 1)
+                    .allowsHitTesting(false)
+            }
 
             punchHandle(
                 x: startX,
@@ -1419,7 +1426,7 @@ private struct PunchRangeOverlay: View {
         isStartHandle: Bool
     ) -> some View {
         Capsule()
-            .fill(projectState.punchRange.enabled ? Color.red : Color.gray)
+            .fill(activeColor ?? Color.gray)
             .frame(width: 10, height: 14)
             .overlay(Circle().fill(Color.white).frame(width: 4, height: 4))
             .frame(width: 24, height: 32)

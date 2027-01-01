@@ -107,6 +107,39 @@ struct MIDIPlaybackPlan: Sendable {
     }
 }
 
+extension MIDIPlaybackPlan {
+    /// Controllers with a value they rest at (modulation, expression and the
+    /// pedals).
+    private static let restingValues: [(controller: UInt8, value: UInt8)] = [(1, 0), (11, 127), (64, 0), (66, 0), (67, 0)]
+
+    /// What to send when a repeated range turns back to `start`: the state
+    /// before it, and the resting value of what only the range itself moves
+    /// (a pedal still down at its end, say).
+    func returnMessages(to start: Int64, from end: Int64) -> [UInt32] {
+        var moved: Set<UInt32> = []
+        var known: Set<UInt32> = []
+        for (index, message) in messages.enumerated() where frames[index] < end {
+            let kind = message & 0xF0
+            let key = kind == 0xB0 ? message & 0x7FFF : message & 0xFF
+            guard kind == 0xB0 || kind == 0xD0 else { continue }
+            if frames[index] < start { known.insert(key) } else { moved.insert(key) }
+        }
+        var resting: [UInt32] = []
+        for channel in UInt8(0)..<16 {
+            for (controller, value) in Self.restingValues {
+                let message = Self.pack(status: 0xB0 | channel, data1: controller, data2: value)
+                let key = message & 0x7FFF
+                if moved.contains(key), !known.contains(key) { resting.append(message) }
+            }
+            let key = UInt32(0xD0 | channel)
+            if moved.contains(key), !known.contains(key) {
+                resting.append(Self.pack(status: 0xD0 | channel, data1: 0, data2: 0))
+            }
+        }
+        return resting + chase(before: start)
+    }
+}
+
 /// Hands MIDI to one instrument plug-in on its own render thread: the
 /// keyboard's messages as they come, and the track's MIDI clips at their
 /// sample positions while the transport runs. Everything is sent with the
@@ -134,6 +167,10 @@ final class InstrumentMIDIFeeder: @unchecked Sendable {
     private var anchorHost: UInt64 = 0
     private var anchorFrame: Int64 = 0
     private var renderFrom: Int64 = 0
+    private var loop = TransportLoop.none
+    /// Sent each time the repeated range turns back.
+    private var returnMessages: [UInt32] = []
+    private var isNewStart = false
     private var sampleRate: Double = 48_000
 
     // Render thread only.
@@ -141,6 +178,8 @@ final class InstrumentMIDIFeeder: @unchecked Sendable {
     private var renderPlanGeneration = -1
     private var renderAnchorGeneration = -1
     private var renderAnchorSample: Double = 0
+    /// Clock minus song position: it grows when the range turns back.
+    private var renderOffset: Int64 = 0
     private var cursor = 0
     private var needsSeek = true
     /// A new plan came while playing: sounding notes it no longer ends are
@@ -219,10 +258,25 @@ final class InstrumentMIDIFeeder: @unchecked Sendable {
     /// position, and only sounding notes the new plan does not end are
     /// released.
     func setPlan(_ newPlan: MIDIPlaybackPlan) {
+        let messages = Self.returnMessages(newPlan, loop)
         withLock {
             plan = newPlan
             planGeneration += 1
+            returnMessages = messages
         }
+    }
+
+    func setLoop(_ newLoop: TransportLoop) {
+        guard newLoop != loop else { return }
+        let messages = Self.returnMessages(plan, newLoop)
+        withLock {
+            loop = newLoop
+            returnMessages = messages
+        }
+    }
+
+    private static func returnMessages(_ plan: MIDIPlaybackPlan, _ loop: TransportLoop) -> [UInt32] {
+        loop.isRepeating ? plan.returnMessages(to: loop.start, from: loop.end) : []
     }
 
     /// Starts playing the plan (see the type's note on the anchor), after
@@ -236,6 +290,7 @@ final class InstrumentMIDIFeeder: @unchecked Sendable {
             self.anchorFrame = anchorFrame
             self.renderFrom = max(0, renderFrom)
             anchorGeneration += 1
+            isNewStart = true
             stopRequested = false
             isRunning = true
         }
@@ -318,24 +373,47 @@ final class InstrumentMIDIFeeder: @unchecked Sendable {
                 + ((Double(anchorHost) - hostNow) * secondsPerHostTick * sampleRate).rounded()
             needsSeek = true
         }
-        let firstFrame = anchorFrame + Int64((time.mSampleTime - renderAnchorSample).rounded())
-        let endFrame = firstFrame + Int64(frames)
-        if needsSeek {
-            needsSeek = false
-            cursor = lowerBound(max(renderFrom, firstFrame))
-        }
-        if needsReconcile {
-            needsReconcile = false
-            reconcileActiveNotes(scheduleMIDI)
-        }
+        let firstClock = anchorFrame + Int64((time.mSampleTime - renderAnchorSample).rounded())
         let planFrames = plan.frames
-        while cursor < planFrames.count, planFrames[cursor] < endFrame {
-            let frame = planFrames[cursor]
-            if frame >= renderFrom {
-                // A message missed by a busy cycle goes out at the start of this one.
-                send(plan.messages[cursor], offset: Int(max(0, frame - firstFrame)), scheduleMIDI)
+        // One stretch, or more when a repeated range turns back in this cycle.
+        var done = 0
+        while done < frames {
+            let clock = firstClock + Int64(done)
+            let position = loop.position(clock)
+            let count = Int(min(Int64(frames - done), loop.framesLeft(from: position)))
+            if isNewStart {
+                isNewStart = false
+                renderOffset = clock - position
+            } else if clock - position != renderOffset {
+                renderOffset = clock - position
+                if loop.isRepeating {
+                    releaseActiveNotes(scheduleMIDI, offset: done)
+                    for message in returnMessages {
+                        send(message, offset: done, scheduleMIDI, tracksNotes: false)
+                    }
+                    // Not `position`: a busy cycle may have missed the turn.
+                    cursor = lowerBound(loop.start)
+                } else {
+                    needsSeek = true
+                }
             }
-            cursor += 1
+            if needsSeek {
+                needsSeek = false
+                cursor = lowerBound(position + max(0, renderFrom - clock))
+            }
+            if needsReconcile {
+                needsReconcile = false
+                reconcileActiveNotes(scheduleMIDI)
+            }
+            while cursor < planFrames.count, planFrames[cursor] < position + Int64(count) {
+                let frame = planFrames[cursor]
+                if frame + renderOffset >= renderFrom {
+                    // A message missed by a busy cycle goes out at the start of this one.
+                    send(plan.messages[cursor], offset: done + Int(max(0, frame - position)), scheduleMIDI)
+                }
+                cursor += 1
+            }
+            done += count
         }
     }
 
@@ -395,12 +473,12 @@ final class InstrumentMIDIFeeder: @unchecked Sendable {
         }
     }
 
-    private func releaseActiveNotes(_ scheduleMIDI: AUScheduleMIDIEventBlock) {
+    private func releaseActiveNotes(_ scheduleMIDI: AUScheduleMIDIEventBlock, offset: Int = 0) {
         for key in 0..<(16 * 128) where activeNotes[key] > 0 {
             activeNotes[key] = 0
             var bytes: (UInt8, UInt8, UInt8) = (0x80 | UInt8(key >> 7), UInt8(key & 0x7F), 0)
             withUnsafeBytes(of: &bytes) { raw in
-                scheduleMIDI(AUEventSampleTimeImmediate, 0, 3, raw.bindMemory(to: UInt8.self).baseAddress!)
+                scheduleMIDI(AUEventSampleTimeImmediate + AUEventSampleTime(offset), 0, 3, raw.bindMemory(to: UInt8.self).baseAddress!)
             }
         }
     }

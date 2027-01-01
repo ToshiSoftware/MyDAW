@@ -188,7 +188,9 @@ extension TrackPlaybackPlan {
 /// cycle and held the engine meanwhile), and an edit during playback is
 /// heard once the blocks ahead have been read again.
 ///
-/// Timeline frames count output-rate frames from the timeline's zero; block
+/// Frames count the transport clock at the output rate, which is the song
+/// position from the timeline's zero until a repeated range turns back (see
+/// `TransportLoop`: only the mixing of the blocks knows about it). Block
 /// `k` holds frames `k * blockFrames ..< (k + 1) * blockFrames` in slot
 /// `k % slotCount`. A slot is guarded by a sequence number (odd while it is
 /// written), so the render thread never waits and never plays a torn block.
@@ -204,7 +206,8 @@ final class TrackRenderer: @unchecked Sendable {
     private enum Field: Int {
         case running, anchorGeneration, anchorHost, anchorFrame, renderFrom
         case muted, lastRendered, underruns, resetDone
-        static let count = 9
+        case loopSequence, loopOffset, loopStart, loopEnd
+        static let count = 13
     }
     private let fields = UnsafeMutablePointer<Int64>.allocate(capacity: Field.count)
     private let sequences = UnsafeMutablePointer<Int64>.allocate(capacity: TrackRenderer.slotCount)
@@ -216,12 +219,15 @@ final class TrackRenderer: @unchecked Sendable {
     private var renderAnchorGeneration: Int64 = -1
     private var renderAnchorSample: Double = 0
     private var renderGain: Float = 1
+    private var renderLoop = TransportLoop.none
+    private var renderLoopSequence: Int64 = -1
     private let secondsPerHostTick: Double
 
     // Written by the main thread, read by the streamer, under `lock`.
     private let lock = NSLock()
     private var plan = TrackPlaybackPlan()
     private var planGeneration = 0
+    private var loop = TransportLoop.none
     private var isActive = false
     private var resetRequest: Int64 = 0
     private var resetFrom: Int64 = 0
@@ -234,6 +240,8 @@ final class TrackRenderer: @unchecked Sendable {
     private var blockCounter = 0
     private let scratchLeft = UnsafeMutablePointer<Float>.allocate(capacity: TrackRenderer.blockFrames)
     private let scratchRight = UnsafeMutablePointer<Float>.allocate(capacity: TrackRenderer.blockFrames)
+    private let seamLeft = UnsafeMutablePointer<Float>.allocate(capacity: TrackRenderer.blockFrames)
+    private let seamRight = UnsafeMutablePointer<Float>.allocate(capacity: TrackRenderer.blockFrames)
 
     init(sampleRate: Double) {
         self.sampleRate = sampleRate
@@ -242,6 +250,7 @@ final class TrackRenderer: @unchecked Sendable {
         secondsPerHostTick = Double(timebase.numer) / Double(timebase.denom) / 1_000_000_000.0
         fields.initialize(repeating: 0, count: Field.count)
         fields[Field.lastRendered.rawValue] = -1
+        fields[Field.loopEnd.rawValue] = .max
         sequences.initialize(repeating: 0, count: Self.slotCount)
         blockIDs.initialize(repeating: -1, count: Self.slotCount)
         left.initialize(repeating: 0, count: Self.slotCount * Self.blockFrames)
@@ -272,6 +281,8 @@ final class TrackRenderer: @unchecked Sendable {
         right.deallocate()
         scratchLeft.deallocate()
         scratchRight.deallocate()
+        seamLeft.deallocate()
+        seamRight.deallocate()
     }
 
     private func load(_ field: Field) -> Int64 {
@@ -290,6 +301,27 @@ final class TrackRenderer: @unchecked Sendable {
             plan = newPlan
             planGeneration += 1
         }
+        TrackStreamer.shared.wake()
+    }
+
+    /// While playing, the caller sees to it that nothing about to be heard
+    /// changes; the blocks ahead are read again.
+    func setLoop(_ newLoop: TransportLoop) {
+        let isNew = lock.withLock {
+            guard loop != newLoop else { return false }
+            loop = newLoop
+            planGeneration += 1
+            return true
+        }
+        guard isNew else { return }
+        let sequence = load(.loopSequence)
+        store(.loopSequence, sequence + 1)
+        memoryFence()
+        store(.loopOffset, newLoop.offset)
+        store(.loopStart, newLoop.start)
+        store(.loopEnd, newLoop.end)
+        memoryFence()
+        store(.loopSequence, sequence + 2)
         TrackStreamer.shared.wake()
     }
 
@@ -407,7 +439,8 @@ final class TrackRenderer: @unchecked Sendable {
         }
         let firstFrame = load(.anchorFrame) + Int64((time.mSampleTime - renderAnchorSample).rounded())
         // The song position for tempo-synced plug-ins after this track.
-        HostMusicalContext.shared.reportPlayhead(seconds: Double(firstFrame) / sampleRate)
+        updateRenderLoop()
+        HostMusicalContext.shared.reportPlayhead(seconds: Double(renderLoop.position(firstFrame)) / sampleRate)
         let renderFrom = load(.renderFrom)
 
         var index = 0
@@ -459,13 +492,25 @@ final class TrackRenderer: @unchecked Sendable {
         return noErr
     }
 
+    /// Takes over a changed loop once it is written completely.
+    private func updateRenderLoop() {
+        let sequence = load(.loopSequence)
+        guard sequence != renderLoopSequence, sequence & 1 == 0 else { return }
+        memoryFence()
+        let loop = TransportLoop(offset: load(.loopOffset), start: load(.loopStart), end: load(.loopEnd))
+        memoryFence()
+        guard load(.loopSequence) == sequence else { return }
+        renderLoop = loop
+        renderLoopSequence = sequence
+    }
+
     // MARK: - Streamer thread
 
     /// Reads and mixes up to a few blocks ahead of the playhead; returns
     /// whether it wrote any (so the streamer comes back without waiting).
     func service() -> Bool {
-        let (plan, generation, active, request, from) = lock.withLock {
-            (plan, planGeneration, isActive, resetRequest, resetFrom)
+        let (plan, loop, generation, active, request, from) = lock.withLock {
+            (plan, loop, planGeneration, isActive, resetRequest, resetFrom)
         }
         guard active else {
             readers.removeAll()
@@ -496,7 +541,7 @@ final class TrackRenderer: @unchecked Sendable {
             // A block about to be played is not rewritten for an edit: the
             // render thread could meet it half written and play silence.
             if present && running && block < firstBlock + 2 { continue }
-            writeBlock(block, slot: slot, plan: plan)
+            writeBlock(block, slot: slot, plan: plan, loop: loop)
             slotPlanGenerations[slot] = generation
             written += 1
             if written >= 4 { break }
@@ -509,24 +554,61 @@ final class TrackRenderer: @unchecked Sendable {
         return written > 0
     }
 
-    private func writeBlock(_ block: Int64, slot: Int, plan: TrackPlaybackPlan) {
+    private func writeBlock(_ block: Int64, slot: Int, plan: TrackPlaybackPlan, loop: TransportLoop) {
         blockCounter += 1
         let sequence = sequences[slot]
         atomicStore(sequences + slot, sequence + 1)
         memoryFence()
 
         let base = slot * Self.blockFrames
-        plan.mix(from: block << Self.blockShift, count: Self.blockFrames, rate: sampleRate,
-                 left: left + base, right: right + base,
-                 scratchLeft: scratchLeft, scratchRight: scratchRight) { url in
-            let reader = reader(for: url)
-            reader?.lastUsed = blockCounter
-            return reader
+        let clock = block << Self.blockShift
+        var done = 0
+        while done < Self.blockFrames {
+            let position = loop.position(clock + Int64(done))
+            let count = Int(min(Int64(Self.blockFrames - done), loop.framesLeft(from: position)))
+            mix(plan, from: position, count: count, left: left + base + done, right: right + base + done)
+            if loop.isRepeating {
+                fadeToStart(of: loop, plan: plan, from: position, count: count,
+                            left: left + base + done, right: right + base + done)
+            }
+            done += count
         }
 
         memoryFence()
         atomicStore(blockIDs + slot, block)
         atomicStore(sequences + slot, sequence + 2)
+    }
+
+    private func mix(
+        _ plan: TrackPlaybackPlan, from position: Int64, count: Int,
+        left: UnsafeMutablePointer<Float>, right: UnsafeMutablePointer<Float>
+    ) {
+        plan.mix(from: position, count: count, rate: sampleRate, left: left, right: right,
+                 scratchLeft: scratchLeft, scratchRight: scratchRight) { url in
+            let reader = reader(for: url)
+            reader?.lastUsed = blockCounter
+            return reader
+        }
+    }
+
+    /// Before a repeated range turns back, crosses over to what comes before
+    /// its start, so the turn does not click and the start itself, often a
+    /// drum on the beat, plays untouched.
+    private func fadeToStart(
+        of loop: TransportLoop, plan: TrackPlaybackPlan, from position: Int64, count: Int,
+        left: UnsafeMutablePointer<Float>, right: UnsafeMutablePointer<Float>
+    ) {
+        let seam = min(Int64((sampleRate * 0.005).rounded()), loop.length / 2)
+        let first = max(position, loop.end - seam)
+        let frames = Int(position + Int64(count) - first)
+        guard frames > 0 else { return }
+        mix(plan, from: first - loop.length, count: frames, left: seamLeft, right: seamRight)
+        let destination = Int(first - position)
+        for index in 0..<frames {
+            let gain = Float(first + Int64(index) + 1 - (loop.end - seam)) / Float(seam + 1)
+            left[destination + index] += (seamLeft[index] - left[destination + index]) * gain
+            right[destination + index] += (seamRight[index] - right[destination + index]) * gain
+        }
     }
 
     private func reader(for url: URL) -> ClipReader? {

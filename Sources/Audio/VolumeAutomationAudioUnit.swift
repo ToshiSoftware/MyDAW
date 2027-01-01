@@ -20,6 +20,7 @@ private final class VolumeAutomationKernel {
     private var anchorGeneration = 0
     private var anchorHost: UInt64 = 0
     private var anchorFrame: Int64 = 0
+    private var loop = TransportLoop.none
 
     // Set while not rendering.
     private(set) var capacity = 0
@@ -93,6 +94,12 @@ private final class VolumeAutomationKernel {
         os_unfair_lock_unlock(lock)
     }
 
+    func setLoop(_ newLoop: TransportLoop) {
+        os_unfair_lock_lock(lock)
+        loop = newLoop
+        os_unfair_lock_unlock(lock)
+    }
+
     func stop(heldTime time: Double) {
         os_unfair_lock_lock(lock)
         isRunning = false
@@ -125,8 +132,7 @@ private final class VolumeAutomationKernel {
             return
         }
         let points = UnsafeBufferPointer(start: curve, count: curveCount)
-        var position = heldTime
-        var secondsPerFrame = 0.0
+        var clock: Int64?
         if isRunning {
             let time = timestamp.pointee
             if anchorGeneration != renderAnchorGeneration {
@@ -137,14 +143,13 @@ private final class VolumeAutomationKernel {
                 renderAnchorSample = time.mSampleTime
                     + ((Double(anchorHost) - hostNow) * secondsPerHostTick * sampleRate).rounded()
             }
-            secondsPerFrame = 1.0 / sampleRate
-            position = (Double(anchorFrame) + (time.mSampleTime - renderAnchorSample)) * secondsPerFrame
+            clock = anchorFrame + Int64((time.mSampleTime - renderAnchorSample).rounded())
         }
 
         var offset = 0
         while offset < frames {
             let count = min(frames - offset, Self.controlFrames)
-            let end = position + Double(offset + count) * secondsPerFrame
+            let end = clock.map { Double(loop.position($0 + Int64(offset + count))) / sampleRate } ?? heldTime
             let level = VolumeAutomationScale.level(at: end, in: points)
             ramp(left + offset, right + offset, frames: count,
                  to: Float(VolumeAutomationScale.gain(forLevel: level)))
@@ -242,6 +247,7 @@ final class VolumeAutomationAudioUnit: AUAudioUnit {
     func setHeldTime(_ time: Double) { kernel.setHeldTime(time) }
     func start(anchorHost: UInt64, anchorFrame: Int64) { kernel.start(anchorHost: anchorHost, anchorFrame: anchorFrame) }
     func setAnchorFrame(_ frame: Int64) { kernel.setAnchorFrame(frame) }
+    func setLoop(_ loop: TransportLoop) { kernel.setLoop(loop) }
     func stop(heldTime: Double) { kernel.stop(heldTime: heldTime) }
 
     override var inputBusses: AUAudioUnitBusArray { inputBusArray }

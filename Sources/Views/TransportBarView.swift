@@ -166,6 +166,22 @@ public struct TransportBarView: View {
             .buttonStyle(PlainButtonStyle())
             .help("Rewind to Song Start (on or before it: to 00:00.000)")
 
+            // Shares the punch's range; one turns the other off.
+            Button {
+                projectState.setRepeatEnabled(!projectState.punchRange.repeats)
+            } label: {
+                let isOn = projectState.punchRange.repeats
+                Image(systemName: "repeat")
+                    .font(.system(size: 11, weight: .black))
+                    .foregroundColor(isOn ? .black : .green.opacity(0.75))
+                    .frame(width: 34, height: 20)
+                    .background(isOn ? Color.green : Color.white.opacity(0.08))
+                    .cornerRadius(3)
+            }
+            .buttonStyle(PlainButtonStyle())
+            .disabled(audioEngine.isRecordPass)
+            .help(projectState.punchRange.repeats ? "Disable Repeat" : "Repeat the Range on Playback")
+
             Button(action: {
                 DispatchQueue.main.async {
                     projectState.toggleTransport(recordArmedTracks: false)
@@ -608,8 +624,8 @@ struct TransportBarLayout {
     private static let fullZoomLength: CGFloat = 90
     private static let fullOtherLength: CGFloat = 70
     private static let shortestLength: CGFloat = 40
-    /// 14 buttons of 34 and the play button of 40, 4 apart.
-    private static let buttonsWidth: CGFloat = 14 * 34 + 40 + 14 * 4
+    /// 15 buttons of 34 and the play button of 40, 4 apart.
+    private static let buttonsWidth: CGFloat = 15 * 34 + 40 + 15 * 4
     private static let timeWidth = textWidth("00:00:00.000", size: 17, weight: .bold)
     private static let beatsWidth = textWidth("0000:00", size: 17, weight: .bold)
     private static let formatWidth = textWidth("24-bit WAV", size: 11, weight: .semibold) + 6

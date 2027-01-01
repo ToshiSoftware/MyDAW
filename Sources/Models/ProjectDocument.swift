@@ -39,11 +39,15 @@ public struct PunchRangeDocument: Codable, Hashable {
     public let startBeat: Double
     public let endBeat: Double
     public let enabled: Bool
+    /// Playback repeats the range. Never on together with `enabled` (the
+    /// punch).
+    public let repeats: Bool
 
-    public init(startBeat: Double = 4.0, endBeat: Double = 8.0, enabled: Bool = false) {
+    public init(startBeat: Double = 4.0, endBeat: Double = 8.0, enabled: Bool = false, repeats: Bool = false) {
         self.startBeat = startBeat
         self.endBeat = endBeat
         self.enabled = enabled
+        self.repeats = repeats && !enabled
     }
 
     public init(from decoder: Decoder) throws {
@@ -51,6 +55,8 @@ public struct PunchRangeDocument: Codable, Hashable {
         startBeat = ProjectFileLimits.beats(try values.decode(Double.self, forKey: .startBeat))
         endBeat = ProjectFileLimits.beats(try values.decode(Double.self, forKey: .endBeat))
         enabled = try values.decode(Bool.self, forKey: .enabled)
+        let repeats = try values.decodeIfPresent(Bool.self, forKey: .repeats) ?? false
+        self.repeats = repeats && !enabled
     }
 }
 

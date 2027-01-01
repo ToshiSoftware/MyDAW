@@ -147,9 +147,10 @@ enum SettingsCommands {
             },
             ControlCommand(
                 "project.set_punch_range",
-                "Sets the punch-in / punch-out range and / or turns punch recording on or off.",
+                "Sets the punch-in / punch-out range and / or turns punch recording on or off. Playback repeats the same range with 'repeat' on (recordings and exports do not); while it is on, playback started outside the range starts at the range's start. Punch and repeat turn each other off.",
                 properties: ["start": ControlSchema.position, "end": ControlSchema.position,
-                             "enabled": ControlSchema.boolean("Punch on.")],
+                             "enabled": ControlSchema.boolean("Punch on."),
+                             "repeat": ControlSchema.boolean("Playback repeats the range.")],
                 attributes: [.needsProject, .mutating]
             ) { context in
                 let state = context.state
@@ -158,9 +159,13 @@ enum SettingsCommands {
                 let start = try ControlUnits.position(context.params, "start", in: state).map(beat) ?? state.punchRange.startBeat
                 let end = try ControlUnits.position(context.params, "end", in: state).map(beat) ?? state.punchRange.endBeat
                 guard end > start else { throw ControlError.invalid("end", "after 'start'") }
+                let enabled = try context.params.bool("enabled")
+                let repeats = try context.params.bool("repeat")
+                guard !(enabled == true && repeats == true) else { throw ControlError.invalid("repeat", "off while 'enabled' is on") }
                 state.setPunchRange(startBeat: start, endBeat: end)
                 // Also hands the range to the engine.
-                state.setPunchEnabled(try context.params.bool("enabled") ?? state.punchRange.enabled)
+                state.setPunchEnabled(enabled ?? (state.punchRange.enabled && repeats != true))
+                if let repeats { state.setRepeatEnabled(repeats) }
                 return StateSerializer.state(state, full: false)["project"].flatMap { ($0 as? [String: Any])?["punch"] } ?? [:]
             },
             ControlCommand(

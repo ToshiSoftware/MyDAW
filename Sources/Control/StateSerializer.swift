@@ -31,6 +31,7 @@ enum StateSerializer {
         project["chords"] = state.chordTrack == nil ? NSNull() : ChordCommands.chordsJSON(state)
         project["punch"] = [
             "enabled": state.punchRange.enabled,
+            "repeat": state.punchRange.repeats,
             "start": ControlUnits.positionJSON(ticks: Int(saturating: state.punchRange.startBeat * Double(MIDITiming.ticksPerBeat)), in: state),
             "end": ControlUnits.positionJSON(ticks: Int(saturating: state.punchRange.endBeat * Double(MIDITiming.ticksPerBeat)), in: state),
         ]

@@ -32,6 +32,7 @@
 		DAWB01050000000000000001 /* ClipStretching.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF01050000000000000001 /* ClipStretching.swift */; };
 		DAWB01060000000000000001 /* BasePitch.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF01060000000000000001 /* BasePitch.swift */; };
 		DAWB00A50000000000000001 /* TrackRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00A50000000000000001 /* TrackRenderer.swift */; };
+		DAWB01090000000000000001 /* TransportLoop.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF01090000000000000001 /* TransportLoop.swift */; };
 		DAWB00F70000000000000001 /* OfflineRendering.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00F70000000000000001 /* OfflineRendering.swift */; };
 		DAWB00A60000000000000001 /* FolderHeaderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00A60000000000000001 /* FolderHeaderView.swift */; };
 		DAWB00B80000000000000002 /* TakeHeaderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00B80000000000000002 /* TakeHeaderView.swift */; };
@@ -154,6 +155,7 @@
 		DAWF01050000000000000001 /* ClipStretching.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipStretching.swift; sourceTree = "<group>"; };
 		DAWF01060000000000000001 /* BasePitch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BasePitch.swift; sourceTree = "<group>"; };
 		DAWF00A50000000000000001 /* TrackRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackRenderer.swift; sourceTree = "<group>"; };
+		DAWF01090000000000000001 /* TransportLoop.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransportLoop.swift; sourceTree = "<group>"; };
 		DAWF00F70000000000000001 /* OfflineRendering.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OfflineRendering.swift; sourceTree = "<group>"; };
 		DAWF00A60000000000000001 /* FolderHeaderView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderHeaderView.swift; sourceTree = "<group>"; };
 		DAWF00B80000000000000002 /* TakeHeaderView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TakeHeaderView.swift; sourceTree = "<group>"; };
@@ -339,6 +341,7 @@
 			isa = PBXGroup;
 			children = (
 				DAWF00A50000000000000001 /* TrackRenderer.swift */,
+				DAWF01090000000000000001 /* TransportLoop.swift */,
 				DAWF00F70000000000000001 /* OfflineRendering.swift */,
 				DAWF00A40000000000000001 /* ClipAudioProcessing.swift */,
 				DAWF01050000000000000001 /* ClipStretching.swift */,
@@ -588,6 +591,7 @@
 				DAWB01050000000000000001 /* ClipStretching.swift in Sources */,
 				DAWB01060000000000000001 /* BasePitch.swift in Sources */,
 				DAWB00A50000000000000001 /* TrackRenderer.swift in Sources */,
+				DAWB01090000000000000001 /* TransportLoop.swift in Sources */,
 				DAWB00F70000000000000001 /* OfflineRendering.swift in Sources */,
 				DAWB00A60000000000000001 /* FolderHeaderView.swift in Sources */,
 				DAWB00B80000000000000002 /* TakeHeaderView.swift in Sources */,
