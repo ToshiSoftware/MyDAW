@@ -21,7 +21,7 @@ Its main purpose is to correct notes sung or played off pitch, on vocals, guitar
 
 - Keeping the formants changes the character of a voice less when its pitch changes. As a guide: on for vocals, off for drums and instruments playing chords.
 - The clip's position, length and gain stay as they are. Fades change only in the following case.
-- When the pitch of only one of two split pieces changes, the sound no longer goes on where they meet. If there is no fade there, both sides get one of the length in the automatic fade settings. When the pitch is changed back and the sound goes on again, fades of that length are removed.
+- When the pitch of only one of two split pieces changes, the sound no longer goes on where they meet. The neighbour that was not changed is then drawn out by the length in the automatic fade settings so that the two overlap, and only the upper clip gets a fade at its edge: they cross. (Fades on both sides would fall to silence between them.) When both were changed, the lower one is drawn out. It is less where the recording ends, and at most half of a short changed clip on each side. In a group the neighbours on the other tracks are drawn out alike. A seam with a fade set by hand is not drawn out; only a side without a fade gets one. When the pitch is changed back and the sound goes on again, the drawn-out part and the fade are taken back.
 - It can be combined with following the tempo.
 - ★ Clips recorded together in a group folder change together, by the same amount, so the microphones keep their phases to each other.
 
@@ -224,3 +224,4 @@ Not included (can be added on request):
   - Passed: range and invalid values, formants kept from before, 0 going back to the recording, Undo, groups, together with a tempo change, during playback, a missing file, a conversion that fails.
 - 2027-01-01: Stage 3 committed (Update18 for V6.0). Stage 4 (manual, release notes, analysis, specification, README, AI control plan) written, together with repeat playback.
 - 2027-01-01: Stage 4 committed (Update19 for V6.0). The app's version was raised to 6.1.
+- 2027-01-01: seams changed from fades on both sides to a crossfade (1.1, done first in the Windows version): `settlePitchSeams` and `pitchSeams`. All expectations of the Windows test are met, and an export keeps its level through the seams (a noise recording: −1.1 dB at the lowest). Fades made on both sides earlier go when the pitch is put back to 0. When two neighbours got different pitches and are put back one after the other, the sound goes on as before, but the split may stay moved by the length of a fade (the same calculation as on Windows).

@@ -887,8 +887,8 @@ public final class ProjectState: ObservableObject {
             added.formUnion(addBaredEdgeFades(
                 on: track, moved: moved.values.reduce(into: []) { $0.formUnion($1) }, deleted: deleted,
                 keepingFadesOf: chosen, since: snapshot))
-            added.formUnion(settlePitchSeams(on: track, since: snapshot, to: current))
         }
+        added.formUnion(settlePitchSeams(on: changed, since: snapshot))
         fixFadeShapes(on: changed, since: snapshot, added: added, continuous: continuous)
     }
 
@@ -1051,52 +1051,166 @@ public final class ProjectState: ObservableObject {
         return added
     }
 
+    /// A place where two pieces of a split meet, and what the edit means for it.
+    private struct PitchSeam {
+        enum Kind {
+            /// Cross the two: the neighbour is drawn out under or over the changed clip.
+            case join
+            /// Short fades against each other, where the neighbour cannot be drawn out.
+            case butt
+            /// Take a crossfade, or such short fades, away again.
+            case part, unfade
+        }
+        let first: AudioClip
+        let second: AudioClip
+        var kind = Kind.join
+        let isFirstUpper: Bool
+        /// The neighbour of the clip that was changed is the one drawn out or
+        /// back, with the clips that go together with it in a group.
+        let isFirstNeighbour: Bool
+        var neighbours: [(track: AudioTrack, clip: AudioClip)]
+        var length = 0.0
+        /// The neighbour's edge, without the part drawn out.
+        var place = 0.0
+    }
+
     /// Where two pieces of a split meet, the sound goes on. Once the pitch of
-    /// one is changed it no longer does: both get a fade there, unless they
-    /// have one. When it goes on again, fades of just that length are taken
-    /// away, or the level would dip for nothing. Returns the edges that got one.
-    private func settlePitchSeams(on track: AudioTrack, since snapshot: ClipEditSnapshot, to current: ClipEditSnapshot) -> Set<ClipEdge> {
-        func byID(_ clips: [ClipSnapshot]?) -> [UUID: ClipSnapshot] {
-            Dictionary((clips ?? []).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        }
-        let before = byID(snapshot.clipsByTrack[track.id]), after = byID(current.clipsByTrack[track.id])
-        let changed = Set(after.values.filter { clip in
-            before[clip.id].map { $0.tempo?.pitch != clip.tempo?.pitch || $0.tempo?.ara != clip.tempo?.ara } ?? false
-        }.map(\.id))
-        guard !changed.isEmpty else { return [] }
-        func goesOn(_ first: ClipSnapshot, _ second: ClipSnapshot) -> Bool {
-            first.fileURL == second.fileURL
-                && abs((first.startTime - first.sourceStartTime) - (second.startTime - second.sourceStartTime)) < 1e-5
-        }
+    /// one is changed it no longer does. The other piece is then drawn out
+    /// under or over the changed one by the length of a fade, and the upper
+    /// one of the two gets that fade: a crossfade. (Fades on both sides of the
+    /// seam would leave a gap.) When the sound goes on again, all that is
+    /// taken back, or the level would change there for nothing. Returns the
+    /// edges that got a fade.
+    private func settlePitchSeams(on changed: [AudioTrack], since snapshot: ClipEditSnapshot) -> Set<ClipEdge> {
         var added: Set<ClipEdge> = []
-        let clips = track.clips.filter { !$0.isMuted }.sorted { $0.startTime < $1.startTime }
-        for second in clips {
-            for first in clips where first !== second && abs(first.startTime + first.duration - second.startTime) < 1e-6 {
-                guard changed.contains(first.id) || changed.contains(second.id),
-                      let oldFirst = before[first.id], let oldSecond = before[second.id],
-                      let newFirst = after[first.id], let newSecond = after[second.id] else { continue }
-                let wentOn = goesOn(oldFirst, oldSecond), goesOn = goesOn(newFirst, newSecond)
-                let out = fadeSettings.duration(atStart: false), into = fadeSettings.duration(atStart: true)
-                if wentOn, !goesOn {
-                    let outLength = min(out, first.duration - first.fadeInDuration)
-                    if first.fadeOutDuration == 0, outLength > 0 {
-                        first.setFadeOutDuration(outLength)
-                        added.insert(ClipEdge(clipID: first.id, atStart: false))
-                    }
-                    let inLength = min(into, second.duration - second.fadeOutDuration)
-                    if second.fadeInDuration == 0, inLength > 0 {
-                        second.setFadeInDuration(inLength)
-                        added.insert(ClipEdge(clipID: second.id, atStart: true))
-                    }
-                } else if !wentOn, goesOn, abs(first.fadeOutDuration - out) < 1e-6, abs(second.fadeInDuration - into) < 1e-6 {
-                    first.setFadeOutDuration(0)
-                    first.fadeOutCurve = .auto
-                    second.setFadeInDuration(0)
-                    second.fadeInCurve = .auto
+        func addFade(to clip: AudioClip, atStart: Bool, length: Double) {
+            guard length > 0 else { return }
+            if atStart { clip.setFadeInDuration(length) } else { clip.setFadeOutDuration(length) }
+            added.insert(ClipEdge(clipID: clip.id, atStart: atStart))
+        }
+        func removeFade(of clip: AudioClip, atStart: Bool) {
+            if atStart {
+                clip.setFadeInDuration(0)
+                clip.fadeInCurve = .auto
+            } else {
+                clip.setFadeOutDuration(0)
+                clip.fadeOutCurve = .auto
+            }
+        }
+        func setNeighbours(of seam: PitchSeam, to edge: Double) {
+            for (_, clip) in seam.neighbours {
+                if seam.isFirstNeighbour {
+                    clip.setTrim(startTime: clip.startTime, sourceStartTime: clip.sourceStartTime, duration: edge - clip.startTime)
+                } else {
+                    let end = clip.startTime + clip.duration
+                    clip.setTrim(startTime: edge, sourceStartTime: clip.sourceStartTime + (edge - clip.startTime), duration: end - edge)
                 }
             }
         }
+        // All are found first: the clips of a group are drawn out together, once.
+        for seam in changed.flatMap({ pitchSeams(on: $0, since: snapshot) }) {
+            let (first, second) = (seam.first, seam.second)
+            let upper = seam.isFirstUpper ? first : second
+            switch seam.kind {
+            case .join:
+                setNeighbours(of: seam, to: seam.place + (seam.isFirstNeighbour ? seam.length : -seam.length))
+                addFade(to: upper, atStart: !seam.isFirstUpper, length: seam.length)
+            case .butt:
+                if first.fadeOutDuration == 0 {
+                    addFade(to: first, atStart: false, length: min(fadeSettings.duration(atStart: false), first.duration - first.fadeInDuration))
+                }
+                if second.fadeInDuration == 0 {
+                    addFade(to: second, atStart: true, length: min(fadeSettings.duration(atStart: true), second.duration - second.fadeOutDuration))
+                }
+            case .part:
+                setNeighbours(of: seam, to: seam.place)
+                removeFade(of: upper, atStart: !seam.isFirstUpper)
+            case .unfade:
+                removeFade(of: first, atStart: false)
+                removeFade(of: second, atStart: true)
+            }
+        }
         return added
+    }
+
+    private func pitchSeams(on track: AudioTrack, since snapshot: ClipEditSnapshot) -> [PitchSeam] {
+        let before = Dictionary((snapshot.clipsByTrack[track.id] ?? []).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let changed = Set(track.clips.filter { clip in
+            before[clip.id].map { $0.tempo?.pitch != clip.tempo?.pitch || $0.tempo?.ara != clip.tempo?.ara } ?? false
+        }.map(\.id))
+        guard !changed.isEmpty else { return [] }
+        func goesOn(_ first: AudioClip, _ second: AudioClip) -> Bool {
+            first.fileURL == second.fileURL
+                && abs((first.startTime - first.sourceStartTime) - (second.startTime - second.sourceStartTime)) < 1e-5
+        }
+        var found: [PitchSeam] = []
+        for (secondLayer, second) in track.clips.enumerated() {
+            for (firstLayer, first) in track.clips.enumerated() {
+                let isFirstChanged = changed.contains(first.id), isSecondChanged = changed.contains(second.id)
+                guard first !== second, !first.isMuted, !second.isMuted, isFirstChanged || isSecondChanged,
+                      first.startTime < second.startTime,
+                      first.startTime + first.duration < second.startTime + second.duration,
+                      let oldFirst = before[first.id], let oldSecond = before[second.id] else { continue }
+                let wentOn = oldFirst.fileURL == oldSecond.fileURL
+                    && abs((oldFirst.startTime - oldFirst.sourceStartTime) - (oldSecond.startTime - oldSecond.sourceStartTime)) < 1e-5
+                let goesOnNow = goesOn(first, second)
+                guard wentOn != goesOnNow else { continue }
+
+                let isFirstUpper = firstLayer > secondLayer
+                let isFirstNeighbour = isFirstChanged != isSecondChanged ? isSecondChanged : !isFirstUpper
+                let (changedClip, neighbour) = isFirstNeighbour ? (second, first) : (first, second)
+                var seam = PitchSeam(
+                    first: first, second: second, isFirstUpper: isFirstUpper, isFirstNeighbour: isFirstNeighbour,
+                    neighbours: groupClips(of: neighbour, on: track).map { (track: $0.track, clip: $0.clip) })
+                let firstEnd = first.startTime + first.duration
+                let overlap = firstEnd - second.startTime
+                let wanted = fadeSettings.duration(atStart: !isFirstUpper)
+                if abs(overlap) < 1e-6 {
+                    seam.place = second.startTime
+                    if goesOnNow {
+                        guard abs(first.fadeOutDuration - fadeSettings.duration(atStart: false)) < 1e-6,
+                              abs(second.fadeInDuration - fadeSettings.duration(atStart: true)) < 1e-6 else { continue }
+                        seam.kind = .unfade
+                    } else {
+                        // Across a changed clip shorter than two fades, half of it each.
+                        let otherFade = isFirstNeighbour ? changedClip.fadeOutDuration : changedClip.fadeInDuration
+                        seam.length = min(wanted, changedClip.duration / 2, changedClip.duration - otherFade)
+                        for (_, clip) in seam.neighbours {
+                            if !isFirstNeighbour {
+                                seam.length = min(seam.length, clip.sourceStartTime)
+                            } else if clip.originalDuration > 0 {
+                                seam.length = min(seam.length, clip.originalDuration - clip.sourceStartTime - clip.duration)
+                            }
+                        }
+                        // A fade set by hand stays as it is.
+                        if first.fadeOutDuration != 0 || second.fadeInDuration != 0 || seam.length < 1e-5 { seam.kind = .butt }
+                    }
+                } else {
+                    // Only a crossfade as made here, not one laid out by hand.
+                    let upperFade = isFirstUpper ? first.fadeOutDuration : second.fadeInDuration
+                    let lowerFade = isFirstUpper ? second.fadeInDuration : first.fadeOutDuration
+                    if !goesOnNow, overlap > 0, upperFade == 0, lowerFade == 0 {
+                        // Drawn out already, with its group: only the fade is missing.
+                        seam.neighbours = []
+                        seam.length = min(overlap, wanted)
+                    } else if goesOnNow, overlap > 0, abs(overlap - upperFade) < 1e-6, lowerFade == 0, overlap <= wanted + 1e-6 {
+                        seam.kind = .part
+                        seam.length = overlap
+                        seam.place = isFirstNeighbour ? second.startTime : firstEnd
+                        // Not while another track of the group still crosses
+                        // there: a plug-in edits the clip of one track only.
+                        let changedClips = groupClips(of: changedClip, on: track)
+                        if changedClips.contains(where: { other in
+                            seam.neighbours.contains { $0.track === other.track && !goesOn(other.clip, $0.clip) }
+                        }) { seam.neighbours = [] }
+                    } else {
+                        continue
+                    }
+                }
+                found.append(seam)
+            }
+        }
+        return found
     }
 
     /// Replaces the `.auto` shape of fades by a fixed one: `.auto` follows

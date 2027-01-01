@@ -39,6 +39,16 @@ private final class ARAWindow: NSWindow {
         defer { isHandlingEvent = wasHandling }
         super.sendEvent(event)
     }
+
+    /// Undo and Redo are MyDAW's: Melodyne takes their keys and does nothing.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
+        if event.charactersIgnoringModifiers?.lowercased() == "z", flags.subtracting(.shift) == .command,
+           NSApp.mainMenu?.performKeyEquivalent(with: event) == true {
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
 }
 
 /// The window of an ARA plug-in, showing the clips of one track it edits.

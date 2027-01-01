@@ -542,7 +542,7 @@ Plan, history and measurements: `docs/CLIP_PITCH_PLAN_en.md`.
 - **Range**: not the whole recording but the part the clip uses plus 5 s on each side. Extending a clip's edge close to the end of that makes a new copy of a new range.
 - **Formants**: to keep them, the detected base pitch is given to the library (`BasePitch`); its own detection could break the sound.
 - **Groups**: clips recorded together are converted together with the same value and range, which keeps the phase between the microphones.
-- **Joins**: changing one side of a split breaks the sound there, so sides without a fade get an automatic one.
+- **Joins**: changing one side of a split breaks the sound there, so the neighbouring clip is drawn out by the length of an automatic fade and the upper clip’s fade crosses the two (`settlePitchSeams`).
 - **Project file**: version 10 only with clips whose pitch is changed. V6.0 gives a warning (earlier versions may give none); editing there can take the pitch back or shift the sound.
 
 ### 4.25 Repeat playback (V6.1)
