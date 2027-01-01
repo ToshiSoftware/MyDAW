@@ -9,12 +9,15 @@ Release dates before 4.0 are estimated from the development records.
 ## Changes in 6.1 (Unreleased)
 
 - The **pitch of an audio clip can be changed** without changing its length, in semitones and cents (hundredths of a semitone): Change Pitch… in the right-click menu. Use it to correct notes that are slightly out of tune. The character of a voice can be kept. The recorded files are not changed.
+- Audio clips can be **opened in Melodyne to correct the pitch note by note** (ARA support): Edit with ARA in the right-click menu. This needs the AU version of Melodyne, sold separately. The edits are saved with the project and the recorded files are not changed. It can be turned off in Settings.
 - Added **repeat playback**: the Repeat button to the left of Play plays a range again and again without a gap. It uses the same range as the punch-in, so turning one on turns the other off. Recordings and exports do not repeat.
 - Right-click a selected range to choose **Repeat This Range** or **Punch This Range**.
 - The range on the ruler shows "PUNCH" only while punch is on, and "REPEAT" only while repeat is on.
+- The **Snap button blinks** while the mouse moves something on the beats, such as a clip or a range selection.
+- Fixed very short gaps in mono sound when reversing a clip that was already reversed, or one stretched to follow the tempo. For a clip that already has gaps, undo with ⌘Z or reverse the original recording again.
 - Fixed the Delete key in a plug-in or other window sometimes deleting the selected clips.
 
-**Opening in an older MyDAW**: a project with clips whose pitch was changed gives a warning in MyDAW 6.0 (earlier versions may give none). If you edit it there anyway, the pitch may go back or the sound may shift.
+**Opening in an older MyDAW**: a project with clips whose pitch was changed gives a warning in MyDAW 6.0 (earlier versions may give none). If you edit it there anyway, the pitch may go back or the sound may shift. The same goes for projects with clips edited in Melodyne; saving one in an older MyDAW loses those edits.
 
 ## Changes in 6.0 (Latest)
 

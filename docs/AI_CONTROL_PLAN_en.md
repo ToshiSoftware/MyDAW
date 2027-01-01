@@ -202,7 +202,7 @@ Attributes: **M** mutating (undoable), **D** destructive (needs `confirm`), **S*
 
 | Command | Attr | Purpose |
 |---|---|---|
-| `clip.list` | | Clips on a track (ID, position, length, gain, fades, mute, file) |
+| `clip.list` | | Clips on a track (ID, position, length, gain, fades, mute, file). Clips edited in an ARA plug-in such as Melodyne have `editedWith` (V6.1; no command edits them) |
 | `clip.import_audio` | M S L | Paste an audio file (`path`) onto an audio track (`track`) at a position (`at`, e.g. `"9:1:0"`). Copied into the project's Recordings, converted to a 24-bit WAV at the current rate when rate or bit depth differ (the original may be deleted afterwards). Meant for WAVs made outside MyDAW |
 | `clip.move` | M | Move to a given position / track (several at once) |
 | `clip.trim` | M | Set start and end |

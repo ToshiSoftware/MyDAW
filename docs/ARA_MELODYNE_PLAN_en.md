@@ -1,6 +1,6 @@
 # ARA support (Melodyne and others): development plan
 
-Written: 2027-01-01. Target version: V6.2 (planned). Status: approved (2027-01-01), stages 1 to 3 confirmed
+Written: 2027-01-01. Target version: V6.1 (V6.2 when planned). Status: approved (2027-01-01), all stages done, 1 to 3 confirmed
 
 Opens a chosen audio clip in Melodyne to correct its pitch note by note. Melodyne's editor is shown in a window of its own, as for effect plug-ins. The recordings are not changed.
 
@@ -254,3 +254,4 @@ Not included:
 - 2027-01-01: The user checked stage 2 in the app and found no problems. Stage 3 started.
 - 2027-01-01: Stage 3 implemented and tested, also with the window open: duplicating, pasting, cutting, splitting, drawing out edges, normalizing, reversing, Change Pitch, gradual tempo changes, taking over from takes, moving unused recordings, optimizing recordings and exporting. Changed: no editing while exporting or optimizing recordings; the window closes. The AI's clip list has `editedWith` (the plug-in's name).
 - 2027-01-01: Also fixed an older fault found by these tests. Reversing a mono 32-bit float file (sound made by Change Pitch, following the tempo or ARA, or already reversed) lost up to about 20 ms every 1.4 seconds, because `AVAudioFile` can return fewer frames than asked for. Reversing recordings themselves, and playback, were not affected.
+- 2027-01-01: The user checked stage 3 and found no problems. Stage 4 written: manual, release notes, analysis, specification, README and the AI plan. The texts on screen were reviewed in both languages and left as they are.

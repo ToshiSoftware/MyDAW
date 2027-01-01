@@ -135,7 +135,7 @@ L/R peak values. `init(buffer:)` computes each channel's maximum absolute sample
 ### `ProjectDocument.swift` (`.mydaw` JSON)
 | Type | Main contents |
 | --- | --- |
-| `ProjectDocument` | `version` (8; 9 with tempo or time signature changes, or clips with stretching data; 10 with clips whose pitch is changed), zoom, scroll, playhead, BPM and meter at the start of the song, `tempoMap` (its changes; absent when there are none, V6.0), metronome, master volume, display scales, tracks, folders (`folders`, v2.1), FX, master plug-ins, plug-in states, punch range, song range, master export settings (file name, format, folder), sample rate, and in autosaves only `autosaveOf` (V5.5) |
+| `ProjectDocument` | `version` (8; 9 with tempo or time signature changes, or clips with stretching data; 10 with clips whose pitch is changed; 11 with ARA edits), zoom, scroll, playhead, BPM and meter at the start of the song, `tempoMap` (its changes; absent when there are none, V6.0), `araEdits` (the ARA edit data clips refer to; absent when there is none, V6.1), metronome, master volume, display scales, tracks, folders (`folders`, v2.1), FX, master plug-ins, plug-in states, punch range, song range, master export settings (file name, format, folder), sample rate, and in autosaves only `autosaveOf` (V5.5) |
 | `TrackDocument` | Name, channels, input, R/M/S, **I (`isInputMonitoring`)**, volume, pan, height, colour, folder (`folderID`, v2.1), clips, plug-ins, sends |
 | `TrackFolderDocument` | A folder's ID, name, colour, open state (`isOpen`), M / S and `position`, its index among all rows of tracks and folders. `makeFolder()` turns it back into a `TrackFolder`; loading inserts folders into the track list in increasing position |
 | `ClipDocument` | ID, start, source offset, duration, original duration, gain, mute, fades, fade curves (`fadeInCurve` / `fadeOutCurve`, `.auto` if unreadable), file path (relative to the project) |
@@ -304,7 +304,7 @@ Piano roll state and edits (@MainActor, `ObservableObject`). The target is `trac
 ### `TempoMap.swift`, `ClipTempo.swift` (new in V6.0)
 
 - `TempoMap` (immutable, Sendable): `TempoPoint`s (tick, BPM, gradual or not) and `MeterChange`s (bar number, meter). The only converter between ticks, seconds and bars. It neither locks nor allocates when read, so the render thread can use it.
-- `ClipTempo`: the tempo a clip was recorded at. `ClipWarp`: the curve from the recording's time to the heard time; its `fileName` names the stretched copy (the same on Windows). `ClipPitch` (`ClipTempo.pitch`): the change of pitch (cents, never 0) and whether the formants are kept; nil when the pitch is unchanged.
+- `ClipTempo`: the tempo a clip was recorded at. `ClipWarp`: the curve from the recording's time to the heard time; its `fileName` names the stretched copy (the same on Windows). `ClipPitch` (`ClipTempo.pitch`): the change of pitch (cents, never 0) and whether the formants are kept; nil when the pitch is unchanged. `ClipARAEdit` (`ClipTempo.ara`, V6.1): the plug-in's fixed name (`celemony.melodyne`), the archive ID and the edit data; `id` is a hash of the content.
 
 ### `ProjectState+TempoMap.swift`, `ProjectState+FollowTempo.swift` (new in V6.0)
 
@@ -320,6 +320,19 @@ Piano roll state and edits (@MainActor, `ObservableObject`). The target is `trac
 - `setPitch(of:to:)` (`ProjectState+FollowTempo.swift`): the common entry of the window and `clip.set_pitch`; clips of a group change together.
 - `ClipPitchWindow` / `ClipPitchView`: a window that is not modal. Sliders apply when let go, the check box and Reset to 0 at once.
 - `BasePitch`: the base pitch for keeping the formants, and the present pitch shown in the window (`steadyPitch`).
+
+### ARA (`ARAPluginCatalog.swift`, `ARAClipHost.swift`, `ARAClipEditor.swift`, `ARAWatchdog.swift`, `ClipARAEditing.swift`; new in V6.1)
+
+- `ARAPlugin`: the supported plug-ins (`all`, `named(_:)`, `isInstalled`).
+- `ARAClipHost`: on and off (`isOn`), whether edit data can be used (`canUse`), `render(_:wait:)` (writes the edited sound; called by `ClipStretcher`), `closeAll()`. An `ARADocument` is one plug-in's document (analyzing recordings, taking out and restoring edits). Errors are `ARAClipError`.
+- `ARAClipEditor.shared`: the one window. `open(_:on:plugin:in:)`, `close()`, `isOpen`. Applies edits to the clip with `setARAEdit` and tells the plug-in about changes to the song.
+- `ARAWatchdog`: watches the main thread while the plug-in is at work or its window is open, and asks (`CFUserNotification`) when it has not come back for 10 s.
+- `ProjectState`: `canEditWithARA`, `editWithARA`, `setARAEdit` (one undo step each), `removeARAEdits`, `setUsesARA` (the setting).
+- `VST3Host/ARAHost.{h,mm}`: talks to ARA SDK 2.3.0 (`VST3Host/ara`, Apache 2.0). Swift sees C functions; exceptions are caught inside.
+
+### `SnapIndicator.swift` (new in V6.1)
+
+- `noteSnap()`: called by `snappedTimelineTime`, `snappedChordBeat`, the piano roll's `snapped` / `snappedDown` and the tempo track's `newTempoTick`. While the mouse button is down it switches `isDimmed` every 0.2 s. `SnapBlink` dims the snap buttons of the transport bar and the piano roll.
 
 ## 3. Audio, devices and plug-ins (`Sources/Audio`)
 
@@ -612,7 +625,7 @@ A folder's row (230 pt wide, fixed height `TrackFolder.rowHeight`): colour bar o
 One track lane.
 - **Lane**: dragging over empty space draws a marquee (⌘ for a range selection); a click clears the selection; WAV files can be dropped from Finder.
 - **`AudioClipView`**: click (⇧/⌘ to add or remove), drag to move the selected clips together (⌥ to duplicate, ⌘ for a range selection), left/right trim (the left edge stops at the file's first sample: the clip start is the initial start plus the clamped delta, so the clip never moves), gain (top centre), fade in/out (top-left / top-right), fade curve (the diamond in the middle of a fade line; vertical drag via `FadeCurve.withMidpoint`, double-click for `.auto`). Gain, fade and curve handles start dragging on mouse-down and show their value in an `EditValueTooltip`. Trim handles are not drawn: a clear 10 pt strip at each clip edge takes the drag and sets the pointer to a one-way arrow (right at the start, left at the end). A fade dot takes clicks only in a 16 pt square centred on it and sets the pointer to a pointing hand, as does the curve diamond; the gain bar takes clicks in 24×13 pt and shows an up-down arrow (`hoverCursor` at the end of the file, `pointerStyle` (`.columnResize(directions: .trailing / .leading)` / `.link` / `.rowResize`) on macOS 15 and later, `NSCursor.set()` (`resizeRight` / `resizeLeft` / `pointingHand` / `resizeUpDown`) on every `onContinuousHover` move before that; a cursor pushed from `onHover` is reset to the arrow at once by the hosting view).
-- **Context menu**: `LaneMenuMonitor` (a local monitor for right-clicks and Control-clicks; it and `ClosureMenuItem` also serve the track header menu) builds an AppKit `NSMenu` at the click (a SwiftUI menu is built beforehand and cannot reflect a selection made by the click). Inside the selected range it shows the range menu; on a clip it selects the clip with `selectForMenu` and shows the clip menu; elsewhere Cut / Copy / Paste (`LaneMenu`). Clip menu: file name with format and size (`fileDescription()`, e.g. `Guitar_001.wav, mono 24bit 44.1kHz 7.8MB`, the rate in kHz without a trailing zero; just the name when the file is missing or unreadable) or the count, Cut / Copy / Paste, Normalize, Reverse, Strip Silence, choose file (single clip only), mute, duplicate, split, delete; with several clips the items show the count.
+- **Context menu**: `LaneMenuMonitor` (a local monitor for right-clicks and Control-clicks; it and `ClosureMenuItem` also serve the track header menu) builds an AppKit `NSMenu` at the click (a SwiftUI menu is built beforehand and cannot reflect a selection made by the click). Inside the selected range it shows the range menu; on a clip it selects the clip with `selectForMenu` and shows the clip menu; elsewhere Cut / Copy / Paste (`LaneMenu`). Clip menu: file name with format and size (`fileDescription()`, e.g. `Guitar_001.wav, mono 24bit 44.1kHz 7.8MB`, the rate in kHz without a trailing zero; just the name when the file is missing or unreadable) or the count, Cut / Copy / Paste, Normalize, Reverse, Strip Silence, Change Pitch, Edit with ARA (`addARAItem`; only with a supported plug-in or edits, and opening the plug-in only for a single clip), choose file (single clip only), mute, duplicate, split, delete; with several clips the items show the count.
 - **Display**: waveforms are drawn at the `ClipLayering.envelope` level; only parts fully hidden by upper clips are darkened. Fade handles at covered edges are hidden.
 
 ### `PreviewStretch.swift` (new in v2.0)
@@ -736,7 +749,7 @@ Design and the full command list: [AI_CONTROL_PLAN_en.md](AI_CONTROL_PLAN_en.md)
 - `ControlReferences`: finds tracks (ID, 1-based arranger index, name), FX channels and folders.
 
 ### `Sources/Control/StateSerializer.swift`
-- The project as JSON for `project.get_state` and the list commands (small summary; `full` adds clips and plug-ins).
+- The project as JSON for `project.get_state` and the list commands (small summary; `full` adds clips and plug-ins). Clips edited with ARA have `editedWith` (the plug-in's name).
 
 ### `Sources/Control/AudioAnalysis.swift`
 - `AudioAnalysis.analyze(url:start:duration:)`: sample peak, RMS, integrated loudness (BS.1770-4: K-weighting, 400 ms blocks with 75 % overlap, −70 LUFS absolute and −10 LU relative gates), short-term maximum (3 s windows), loudness range, silences (≥ 0.5 s below −60 dBFS). Runs in `Task.detached`.

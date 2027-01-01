@@ -135,7 +135,7 @@ L/R のピーク値。`init(buffer:)` は PCM バッファから各チャンネ�
 ### `ProjectDocument.swift`（`.mydaw` JSON）
 | 型 | 主な内容 |
 | --- | --- |
-| `ProjectDocument` | `version`（8。途中のテンポ・拍子の変更か、伸縮の情報を持つクリップがあれば 9、ピッチを変えたクリップがあれば 10）、ズーム、スクロール、プレイヘッド、曲の先頭の BPM と拍子、`tempoMap`（途中の変更。なければ書かない、V6.0）、メトロノーム、マスター音量、表示倍率、トラック、フォルダ（`folders`、v2.1）、FX、マスタープラグイン、プラグイン状態、パンチ範囲、曲の範囲、マスター書き出しの設定（ファイル名・形式・保存先）、サンプルレート、自動保存だけが持つ `autosaveOf`（V5.5） |
+| `ProjectDocument` | `version`（8。途中のテンポ・拍子の変更か、伸縮の情報を持つクリップがあれば 9、ピッチを変えたクリップがあれば 10、ARA の編集があれば 11）、ズーム、スクロール、プレイヘッド、曲の先頭の BPM と拍子、`tempoMap`（途中の変更。なければ書かない、V6.0）、`araEdits`（クリップが参照する ARA の編集データ。なければ書かない、V6.1）、メトロノーム、マスター音量、表示倍率、トラック、フォルダ（`folders`、v2.1）、FX、マスタープラグイン、プラグイン状態、パンチ範囲、曲の範囲、マスター書き出しの設定（ファイル名・形式・保存先）、サンプルレート、自動保存だけが持つ `autosaveOf`（V5.5） |
 | `TrackDocument` | 名前、チャンネル、入力、R/M/S、**I（`isInputMonitoring`）**、音量、パン、高さ、色、所属フォルダ（`folderID`、v2.1）、クリップ、プラグイン、Send |
 | `TrackFolderDocument` | フォルダの ID・名前・色・開閉（`isOpen`）・M／S と、トラックとフォルダを合わせた行の中の位置 `position`。`makeFolder()` で `TrackFolder` に戻す。読み込みでは位置の小さい順にトラック列へ差し込む |
 | `ClipDocument` | ID、開始位置、ソース位置、長さ、元の長さ、ゲイン、ミュート、フェード、フェードカーブ（`fadeInCurve`／`fadeOutCurve`、読めない場合は `.auto`）、ファイルパス（プロジェクトからの相対） |
@@ -304,7 +304,7 @@ SMF（Format 0/1、拍単位の分解能）を読み、960 PPQ に直す。`trac
 ### `TempoMap.swift`、`ClipTempo.swift`（V6.0 新規）
 
 - `TempoMap`（不変、Sendable）: `TempoPoint`（ティック、BPM、徐々に変わるか）と `MeterChange`（小節番号、拍子）。ティック・秒・小節の換算はここだけで行う。読むときにロックもメモリの確保もしないので、オーディオのスレッドでも使える。
-- `ClipTempo`: クリップを録ったときのテンポ。`ClipWarp`: 録音の時間から聞こえる時間への曲線。`fileName` が伸縮した音のファイル名を決める（Windows 版と同じ）。`ClipPitch`（`ClipTempo.pitch`）: ピッチの変更量（セント、0 以外）と、フォルマントを保つか。変えていなければ nil。
+- `ClipTempo`: クリップを録ったときのテンポ。`ClipWarp`: 録音の時間から聞こえる時間への曲線。`fileName` が伸縮した音のファイル名を決める（Windows 版と同じ）。`ClipPitch`（`ClipTempo.pitch`）: ピッチの変更量（セント、0 以外）と、フォルマントを保つか。変えていなければ nil。`ClipARAEdit`（`ClipTempo.ara`、V6.1）: プラグインの固定の名前（`celemony.melodyne`）、保存形式の識別子、編集データ。`id` は内容のハッシュ。
 
 ### `ProjectState+TempoMap.swift`、`ProjectState+FollowTempo.swift`（V6.0 新規）
 
@@ -320,6 +320,19 @@ SMF（Format 0/1、拍単位の分解能）を読み、960 PPQ に直す。`trac
 - `setPitch(of:to:)`（`ProjectState+FollowTempo.swift`）: 画面と `clip.set_pitch` の共通の入口。グループのクリップは一緒に変える。
 - `ClipPitchWindow`／`ClipPitchView`: モーダルでない画面。スライダーは離したとき、チェックと「0 に戻す」は押したときに適用する。
 - `BasePitch`: フォルマントを保つための基準音高と、画面に出す今の音程（`steadyPitch`）を求める。
+
+### ARA（`ARAPluginCatalog.swift`、`ARAClipHost.swift`、`ARAClipEditor.swift`、`ARAWatchdog.swift`、`ClipARAEditing.swift`、V6.1 新規）
+
+- `ARAPlugin`: 対応プラグイン（`all`、`named(_:)`、`isInstalled`）。
+- `ARAClipHost`: オンとオフ（`isOn`）、編集データを使えるか（`canUse`）、`render(_:wait:)`（編集後の音を書く。`ClipStretcher` から呼ぶ）、`closeAll()`。`ARADocument` は 1 つのプラグインのドキュメント（録音の解析、編集の取り出しと復元）。エラーは `ARAClipError`。
+- `ARAClipEditor.shared`: 窓は 1 つ。`open(_:on:plugin:in:)`、`close()`、`isOpen`。編集を `setARAEdit` でクリップに反映し、曲の変更をプラグインに伝える。
+- `ARAWatchdog`: プラグインの処理中か窓が開いている間、メインスレッドを見張る。10 秒戻らなければ尋ねる（`CFUserNotification`）。
+- `ProjectState`: `canEditWithARA`、`editWithARA`、`setARAEdit`（1 回が 1 つの UNDO）、`removeARAEdits`、`setUsesARA`（設定）。
+- `VST3Host/ARAHost.{h,mm}`: ARA SDK 2.3.0（`VST3Host/ara`、Apache 2.0）とのやり取り。Swift には C の関数として見せ、例外は中で受け止める。
+
+### `SnapIndicator.swift`（V6.1 新規）
+
+- `noteSnap()`: `snappedTimelineTime`、`snappedChordBeat`、ピアノロールの `snapped`／`snappedDown`、テンポトラックの `newTempoTick` が呼ぶ。マウスのボタンが押されている間、0.2 秒間隔で `isDimmed` を切り替える。`SnapBlink` がトランスポートバーとピアノロールのスナップのボタンを薄くする。
 
 ## 3. 音声・デバイス・プラグイン（`Sources/Audio`）
 
@@ -612,7 +625,7 @@ AU のパラメータツリーからスライダー一覧を生成する汎用 U
 1 トラック分のレーン。
 - **レーン**: 空き領域のドラッグで枠選択（⌘ で範囲選択）、クリックで選択解除、Finder からの WAV ドロップで取り込み。
 - **`AudioClipView`**: クリック（⇧／⌘ で追加・解除）、ドラッグで選択クリップをまとめて移動（⌥ で複製、⌘ で範囲選択）、左右トリム（左端はファイルの先頭で止まる。開始位置は「元の開始位置＋制限後の移動量」なので、クリップ自体は動かない）、ゲイン（上辺中央）、フェードイン／アウト（左上・右上）、フェードカーブ（フェード線中央のひし形。上下ドラッグで `FadeCurve.withMidpoint`、ダブルクリックで `.auto`）。ゲイン・フェード・カーブのハンドルは押した時点からドラッグとして扱い、値を `EditValueTooltip` で表示。トリムのハンドルは描かず、クリップ左右の幅 10 pt の透明な帯で受け、ポインタを矢印にする（開始側は右向き、終了側は左向きのみ）。フェードの点はその点を中心とした 16 pt 四方だけで受け、ポインタを指の形にする（カーブのひし形も同じ。ゲインの線は 24×13 pt で受け、上下矢印。ファイル末尾の `hoverCursor`。macOS 15 以降は `pointerStyle`（`.columnResize(directions: .trailing／.leading)`／`.link`／`.rowResize`）、それより前は `onContinuousHover` で移動のたびに `NSCursor.set()`（`resizeRight`／`resizeLeft`／`pointingHand`／`resizeUpDown`）。`onHover` で push した形はホストビューにすぐ矢印へ戻される）。
-- **右クリックメニュー**: `LaneMenuMonitor`（右クリック／Control クリックのローカルモニター。`ClosureMenuItem` とともにトラックヘッダーのメニューでも使う）がクリック位置で AppKit の `NSMenu` を組み立てる（SwiftUI のメニューは開く前に作られ、直前の選択変更を反映できないため）。範囲選択の内側なら範囲メニュー、クリップ上なら `selectForMenu` で選択してからクリップメニュー、それ以外は Cut／Copy／Paste のメニュー（`LaneMenu`）。クリップメニュー: ファイル名と形式・サイズ（`fileDescription()`。例 `Guitar_001.wav, mono 24bit 44.1kHz 7.8MB`。サンプルレートは kHz で、端数の 0 は省く。ファイルが無い・読めないときは名前のみ。複数なら個数）、Cut／Copy／Paste、Normalize、Reverse、Strip Silence、ファイル選択（1 つのときのみ）、ミュート、複製、分割、削除。複数のときは項目名に個数を付ける。
+- **右クリックメニュー**: `LaneMenuMonitor`（右クリック／Control クリックのローカルモニター。`ClosureMenuItem` とともにトラックヘッダーのメニューでも使う）がクリック位置で AppKit の `NSMenu` を組み立てる（SwiftUI のメニューは開く前に作られ、直前の選択変更を反映できないため）。範囲選択の内側なら範囲メニュー、クリップ上なら `selectForMenu` で選択してからクリップメニュー、それ以外は Cut／Copy／Paste のメニュー（`LaneMenu`）。クリップメニュー: ファイル名と形式・サイズ（`fileDescription()`。例 `Guitar_001.wav, mono 24bit 44.1kHz 7.8MB`。サンプルレートは kHz で、端数の 0 は省く。ファイルが無い・読めないときは名前のみ。複数なら個数）、Cut／Copy／Paste、Normalize、Reverse、Strip Silence、ピッチ変更、ARA で編集（`addARAItem`。対応プラグインか編集があるときだけ。プラグインを開くのは 1 つのときのみ）、ファイル選択（1 つのときのみ）、ミュート、複製、分割、削除。複数のときは項目名に個数を付ける。
 - **表示**: 波形は `ClipLayering.envelope` の音量で描画し、上位クリップに完全に隠れた区間だけを暗くする。覆われた端のフェードハンドルは非表示。
 
 ### `PreviewStretch.swift`（v2.0 新規）
@@ -736,7 +749,7 @@ CMake（`VST3Host/CMakeLists.txt`）で `MyDAWVST3Bridge` 静的ライブラリ�
 - `ControlReferences`: トラック（ID、アレンジャーの 1 から数えた番号、名前）、FX チャンネル、フォルダを探す。
 
 ### `Sources/Control/StateSerializer.swift`
-- `project.get_state` と一覧のコマンド用に、プロジェクトを JSON にする（要約は小さく、`full` でクリップとプラグインも）。
+- `project.get_state` と一覧のコマンド用に、プロジェクトを JSON にする（要約は小さく、`full` でクリップとプラグインも）。ARA で編集したクリップには `editedWith`（プラグイン名）が付く。
 
 ### `Sources/Control/AudioAnalysis.swift`
 - `AudioAnalysis.analyze(url:start:duration:)`: サンプルピーク、RMS、統合ラウドネス（BS.1770-4: K 特性、75 % 重なりの 400 ms ブロック、−70 LUFS の絶対ゲートと −10 LU の相対ゲート）、短期の最大（3 秒の窓）、ラウドネスレンジ、無音区間（−60 dBFS 未満が 0.5 秒以上）。`Task.detached` で実行。

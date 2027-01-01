@@ -31,6 +31,7 @@ MyDAW is a multitrack audio recording, editing and mixing DAW for Apple Silicon 
 - **Input monitoring**: the track's `I` button routes live input through the track's inserts, fader and sends (the recording stays dry).
 - **Clip editing**: move (also across tracks), left/right trim, gain, fades with continuously adjustable curves, split, duplicate, delete, mute, normalize, reverse, strip silence, undo/redo, beat snap. Tooltips show fade length, gain and curve while dragging.
 - **Clip pitch** (V6.1, 4.24): ±12 semitones in steps of a cent at the same length, with the formants kept if wanted. The recording is not changed; a converted copy is played.
+- **Editing in ARA plug-ins** (V6.1, 4.26): opens a clip in Melodyne to correct its pitch note by note. The edited sound is written to a file and played, so it also plays on a Mac without the plug-in.
 - **Selection and editing**: multiple selection (shift/cmd-click, marquee, cmd+A), group moves, range selection (cmd-drag) with delete / crop / split, cut / copy / paste, option-drag to duplicate. Right-click commands apply to every selected clip (right-clicking an unselected clip selects it).
 - **Track reordering**: drag a track header to move the track. While dragging, the header and its waveform lane follow the pointer together and a white line shows where it will land. The mixer strips follow the same order.
 - **Track folders** (v2.1): one-level folders group tracks, which are shown indented. Folders open and close (a closed folder's tracks are not drawn), move with their tracks, and have a colour, a name and M / S (forcing their tracks muted / soloed, OR-ed with the tracks' own buttons, which come back when turned off). A right-click menu on track headers adds tracks / folders, duplicates tracks / folders and shows the track in the mixer. Duplicating copies the clips (same files), the mixer state, sends and plug-ins with their settings, and advances the number at the end of the name.
@@ -80,6 +81,8 @@ MyDAW/
 │   │   ├── TempoMap.swift          Tempos and time signatures of the song; the only tick / second / bar converter (V6.0)
 │   │   ├── ClipTempo.swift         Tempo a clip was recorded at, and its stretch curve (V6.0)
 │   │   ├── ClipPitchEditing.swift  Values of the Change Pitch window and applying them (V6.1)
+│   │   ├── ClipARAEditing.swift    Starting, applying and removing ARA edits; ARA on and off (V6.1)
+│   │   ├── SnapIndicator.swift     Blinks the snap buttons while a mouse action snaps (V6.1)
 │   │   ├── ProjectState+TempoMap.swift  Changing tempos and time signatures; moving clips with the bars (V6.0)
 │   │   ├── ProjectState+FollowTempo.swift  Stretched copies of clips (V6.0)
 │   │   ├── ProjectState+MIDIClips.swift  MIDI clip selection, moves, trim, split, merge, clipboard in the arranger (V4.0)
@@ -90,6 +93,10 @@ MyDAW/
 │   │   ├── AudioDiskWriter.swift     Asynchronous WAV writer
 │   │   ├── ExportEncoder.swift       Export conversion (sample rate, 16-bit dither, WAV, MP3 via LAME)
 │   │   ├── ClipStretching.swift      Makes stretched and pitch-changed copies in the background, with a progress window (V6.0)
+│   │   ├── ARAPluginCatalog.swift    The supported ARA plug-ins (V6.1)
+│   │   ├── ARAClipHost.swift         ARA documents, analysis and writing the edited sound (V6.1)
+│   │   ├── ARAClipEditor.swift       The ARA plug-in's window (V6.1)
+│   │   ├── ARAWatchdog.swift         Watches for a plug-in that hangs, and restarts (V6.1)
 │   │   ├── BasePitch.swift           Detects the base pitch (V6.1)
 │   │   ├── OfflineRendering.swift    Offline export (render thread, virtual host time)
 │   │   ├── ClipAudioProcessing.swift Offline processing (peak measurement, silence detection, reverse, import conversion)
@@ -525,7 +532,7 @@ Plan and history: `docs/TEMPO_MAP_PLAN_en.md`.
 - **Changing it**: `ProjectState.changeTempoMap(to:)` moves clips, automation and the view with the bars in one undo step, and makes the stretched copies it needs. Only while stopped.
 - **Stretching**: a clip whose recording tempo differs from the song's plays a stretched copy (Signalsmith Stretch, 32-bit float) in `Recordings/Stretched`; the recording is never changed. Tracks recorded together are stretched together to keep their phase. The file name comes from the recording and the curve, so missing copies are made again when the project is opened, and unused ones are deleted then. Clips can be taken out one by one.
 - **Disk use**: every tempo change writes full-length copies, and the old ones stay until the project is opened again, because undo may need them.
-- **Project file**: version 9 only when there are changes or clips with stretching data, else 8 (10 with clips whose pitch is changed, 4.24). V5.6 and earlier ignore the changes and lose them when saving.
+- **Project file**: version 9 only when there are changes or clips with stretching data, else 8 (10 with clips whose pitch is changed, 11 with ARA edits; 4.24, 4.26). V5.6 and earlier ignore the changes and lose them when saving.
 
 ### 4.24 Changing the pitch of clips (V6.1)
 
@@ -546,6 +553,21 @@ Plan, history and measurements: `docs/CLIP_PITCH_PLAN_en.md`.
 - **Changes while playing**: a change beyond what has been read ahead and is in the plug-ins is taken in without a gap. Otherwise playback starts anew from where it is, or from the start of the range.
 - **Range**: the punch's `PunchRangeDocument`; `enabled` (punch) and `repeats` are never on together. A range shorter than 50 ms is not repeated.
 - **Scope**: plain playback only, not recordings or exports. The song end flag does not stop playback while it repeats.
+
+### 4.26 Editing in ARA plug-ins (V6.1)
+
+Plan, findings and test results: `docs/ARA_MELODYNE_PLAN_en.md`. Only Melodyne (AU) is officially supported.
+
+- **Method**: the plug-in is not in the playback path. The clip's range plus 5 s on each side is written to `Recordings/ARA` as a 32-bit float WAV, and that is played. The order is recording → ARA → Change Pitch and tempo stretching. The phase changes outside the edited notes too, so the whole range is written each time.
+- **Unit of editing**: `ClipTempo.ara` travels with the clip, so splits, duplicates, pastes, takes and undo keep it. One action in the plug-in is one undo step.
+- **Saving**: the edit data is compressed into the `.mydaw` file (`araEdits`), which is version 11 only then. Analysis data and edited sound are in `Recordings/ARA` and made again when missing. Without the plug-in, the edit data is kept as it is.
+- **Threads**: ARA is operated on the main thread and renders on another. Exceptions are caught; a render that hangs is given up, and the plug-in is not used again until a restart. When the main thread does not come back for 10 s, `ARAWatchdog` asks from another thread whether to wait or to restart with ARA off.
+- **License**: without one, Melodyne reports no error and writes wrong sound, so `isLicensedForCapabilities` is always asked first.
+- **Not available** while recording, exporting or optimizing recordings (`canEditWithARA`); the window closes.
+
+### 4.27 Blinking snap buttons (V6.1)
+
+The functions that put a position on the grid call `SnapIndicator.noteSnap()`; if the mouse button is down, the buttons blink until it is let go. No mouse action decides this for itself, so actions that do not snap do not blink. Only the buttons' `SnapBlink` observes the indicator, so no other view is drawn again.
 
 ## 5. Design decisions and lessons learned
 
@@ -603,6 +625,7 @@ AVAudioEngine and plug-in pitfalls found while building v1.4–1.9, and how they
 | Clicking a note in the piano roll undid the clip's trim (V4.0) | Widening the clip to hold its notes at the end of an edit counted the notes the trim hides | Count only the notes the edit added or changed |
 | The mixer and piano roll could not be scrolled sideways (V4.0) | The mixer used the standard overlay scroller, hidden until scrolled, and a mouse's vertical wheel does not scroll sideways; the piano roll had no horizontal scroll bar | An always-visible scroll bar shaped like the track view's (`PanelScrollBar`) on both |
 | MIDI clip boxes lagged behind a horizontal zoom of the tracks (V4.0) | Zoom (`TimelineGeometry`) is not published through `ProjectState`; the lane was rebuilt, but SwiftUI skipped `MIDIClipView` as its inputs had not changed | `MIDIClipView` observes `TimelineGeometry` directly, as audio clips do |
+| Reversing lost up to about 20 ms of sound every 1.4 s or so (2027-01-01) | Reading a mono 32-bit float file 16384 or more frames at a time, `AVAudioFile.read` can return up to 1023 frames fewer than asked for. Converted and already reversed sound was affected, not recordings or playback (4096 at a time) | `AVAudioFile.readFully(into:frameCount:)` reads until it has them all (reversing, waveforms, `BasePitch`) |
 | Right-clicking empty space in the piano roll showed the mixer's Add FX (V4.0) | The SwiftUI `contextMenu` on the whole bottom panel also opens over the AppKit canvas | The panel's menu only on the mixer; the canvas shows its own menu (`menu(for:)` / `rightMouseDown`) |
 
 ---
@@ -648,6 +671,8 @@ AUv3 app-extension instruments always run out of process (`.loadInProcess` has n
 - **Edits during playback**: the renderer re-reads from two blocks past the playhead (about 0.1–0.2 s ahead), so an edit is heard that much later.
 - **Read-ahead and the disk**: about 4 s per track is read ahead. If the disk cannot keep up, silence plays and the stop logs it (`[Playback] … render cycles found no audio read ahead`).
 - **External control** (V5.0): no commands to create, open, close or save-as projects (they involve dialogs and the sample-rate relaunch) or to change audio devices; `analyze.*` measures sample peak, not true peak; MIDI CC lanes other than CC1, swing and strip-silence are not available as commands. The chat needs Claude Code and a Claude plan; other AIs are not supported yet.
+
+- **ARA** (V6.1): only the AU version of Melodyne (`ARAPluginCatalog` is the list). The plug-in runs in MyDAW's process, so an exception on one of its own threads, or memory it corrupts, ends MyDAW too. Every edit adds a file of edited sound; unused ones are deleted when the project is next opened. AI cannot edit in the plug-in. A full disk has not been tested.
 
 ---
 
