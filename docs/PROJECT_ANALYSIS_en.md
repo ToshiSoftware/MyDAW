@@ -1,6 +1,6 @@
-# MyDAW Project Analysis (v6.0)
+# MyDAW Project Analysis (v6.1)
 
-> Version covered: **6.0** (as of 2026-12-30; the MIDI plan and history in [MIDI_PLAN_en.md](MIDI_PLAN_en.md); external control in [AI_CONTROL_PLAN_en.md](AI_CONTROL_PLAN_en.md), the chat in [AI_CHAT_PLAN_en.md](AI_CHAT_PLAN_en.md))
+> Version covered: **6.1** (as of 2027-01-01; the MIDI plan and history in [MIDI_PLAN_en.md](MIDI_PLAN_en.md); external control in [AI_CONTROL_PLAN_en.md](AI_CONTROL_PLAN_en.md), the chat in [AI_CHAT_PLAN_en.md](AI_CHAT_PLAN_en.md))
 > Japanese edition: [PROJECT_ANALYSIS_jp.md](PROJECT_ANALYSIS_jp.md)
 > Type- and function-level details: [SOURCE_SPECIFICATION_en.md](SOURCE_SPECIFICATION_en.md)
 
@@ -26,11 +26,11 @@ MyDAW is a multitrack audio recording, editing and mixing DAW for Apple Silicon 
 
 - **Recording**: per-track input channel assignment (mono/stereo), 24-bit WAV written directly to disk, sample-accurate placement. Mono/stereo can also be switched on recorded tracks, without rewriting files (a mono track plays stereo clips as (L+R)/2).
 - **Punch in/out**: records only inside the punch range on the ruler. The whole pass is kept on disk and the take is trimmed to the range on stop (leaving handles); while recording, only the part inside the range is shown.
-- **Repeat playback** (V6.0, 4.25): plays the range it shares with the punch again and again without a gap. Recordings and exports do not repeat.
+- **Repeat playback** (V6.1, 4.25): plays the range it shares with the punch again and again without a gap. Recordings and exports do not repeat.
 - **Rollback recording**: with the ↺ button on and punch off, recording starts playing N bars (1–16) before the playhead and records from the playhead. Implemented as a one-pass punch-in at the playhead with no punch-out, so the run-up stays in the file as a handle. The R key starts recording like the record button.
 - **Input monitoring**: the track's `I` button routes live input through the track's inserts, fader and sends (the recording stays dry).
 - **Clip editing**: move (also across tracks), left/right trim, gain, fades with continuously adjustable curves, split, duplicate, delete, mute, normalize, reverse, strip silence, undo/redo, beat snap. Tooltips show fade length, gain and curve while dragging.
-- **Clip pitch** (V6.0, 4.24): ±12 semitones in steps of a cent at the same length, with the formants kept if wanted. The recording is not changed; a converted copy is played.
+- **Clip pitch** (V6.1, 4.24): ±12 semitones in steps of a cent at the same length, with the formants kept if wanted. The recording is not changed; a converted copy is played.
 - **Selection and editing**: multiple selection (shift/cmd-click, marquee, cmd+A), group moves, range selection (cmd-drag) with delete / crop / split, cut / copy / paste, option-drag to duplicate. Right-click commands apply to every selected clip (right-clicking an unselected clip selects it).
 - **Track reordering**: drag a track header to move the track. While dragging, the header and its waveform lane follow the pointer together and a white line shows where it will land. The mixer strips follow the same order.
 - **Track folders** (v2.1): one-level folders group tracks, which are shown indented. Folders open and close (a closed folder's tracks are not drawn), move with their tracks, and have a colour, a name and M / S (forcing their tracks muted / soloed, OR-ed with the tracks' own buttons, which come back when turned off). A right-click menu on track headers adds tracks / folders, duplicates tracks / folders and shows the track in the mixer. Duplicating copies the clips (same files), the mixer state, sends and plug-ins with their settings, and advances the number at the end of the name.
@@ -79,7 +79,7 @@ MyDAW/
 │   │   ├── StandardMIDIFile.swift  SMF 0/1 reader (V4.0)
 │   │   ├── TempoMap.swift          Tempos and time signatures of the song; the only tick / second / bar converter (V6.0)
 │   │   ├── ClipTempo.swift         Tempo a clip was recorded at, and its stretch curve (V6.0)
-│   │   ├── ClipPitchEditing.swift  Values of the Change Pitch window and applying them (V6.0)
+│   │   ├── ClipPitchEditing.swift  Values of the Change Pitch window and applying them (V6.1)
 │   │   ├── ProjectState+TempoMap.swift  Changing tempos and time signatures; moving clips with the bars (V6.0)
 │   │   ├── ProjectState+FollowTempo.swift  Stretched copies of clips (V6.0)
 │   │   ├── ProjectState+MIDIClips.swift  MIDI clip selection, moves, trim, split, merge, clipboard in the arranger (V4.0)
@@ -90,7 +90,7 @@ MyDAW/
 │   │   ├── AudioDiskWriter.swift     Asynchronous WAV writer
 │   │   ├── ExportEncoder.swift       Export conversion (sample rate, 16-bit dither, WAV, MP3 via LAME)
 │   │   ├── ClipStretching.swift      Makes stretched and pitch-changed copies in the background, with a progress window (V6.0)
-│   │   ├── BasePitch.swift           Detects the base pitch (V6.0)
+│   │   ├── BasePitch.swift           Detects the base pitch (V6.1)
 │   │   ├── OfflineRendering.swift    Offline export (render thread, virtual host time)
 │   │   ├── ClipAudioProcessing.swift Offline processing (peak measurement, silence detection, reverse, import conversion)
 │   │   ├── AudioDeviceManager.swift  Core Audio HAL (devices, channels, buffer size)
@@ -105,7 +105,7 @@ MyDAW/
 │   │   ├── PluginSwitchAudioUnit.swift Plug-in on/off (a capture and an output in-app AUv3)
 │   │   ├── ObjCExceptionCatcher.swift Catches AVAudioEngine's ObjC exceptions (native side VST3Host/ObjCExceptionCatcher.mm)
 │   │   ├── TrackRenderer.swift Track playback (AVAudioSourceNode + read-ahead thread)
-│   │   ├── TransportLoop.swift Song position from the transport clock; where repeat playback turns back (V6.0)
+│   │   ├── TransportLoop.swift Song position from the transport clock; where repeat playback turns back (V6.1)
 │   │   ├── InstrumentHost.swift  MIDI playback plan, the feeder that hands MIDI to an instrument just before it renders, CoreMIDI input, MIDI recording takes (V4.0)
 │   │   ├── MIDIMonitor.swift       MIDI monitor (V5.6)
 │   │   ├── DelayCompensationAudioUnit.swift In-app AUv3 delay for FX latency compensation (also measures track meters)
@@ -123,7 +123,7 @@ MyDAW/
 │       ├── TrackHeaderView.swift     Track header, colour palette, M/S button faces
 │       ├── FolderHeaderView.swift    Folder header (open/close, colour, name, G, M/S, delete); the group mark (GroupMark)
 │       ├── WaveformLaneView.swift    Waveform lane, clip gestures, overlap shading
-│       ├── ClipPitchView.swift        Change Pitch window (V6.0)
+│       ├── ClipPitchView.swift        Change Pitch window (V6.1)
 │       ├── WaveformCanvas.swift      Waveform drawing (SwiftUI Canvas)
 │       ├── PreviewStretch.swift      Stretched waveform preview while zooming, track-height zoom anchor
 │       ├── MixerView.swift           Mixer (three-section strips), the bottom panel's "Mixer | Piano Roll" tabs
@@ -527,7 +527,7 @@ Plan and history: `docs/TEMPO_MAP_PLAN_en.md`.
 - **Disk use**: every tempo change writes full-length copies, and the old ones stay until the project is opened again, because undo may need them.
 - **Project file**: version 9 only when there are changes or clips with stretching data, else 8 (10 with clips whose pitch is changed, 4.24). V5.6 and earlier ignore the changes and lose them when saving.
 
-### 4.24 Changing the pitch of clips (V6.0)
+### 4.24 Changing the pitch of clips (V6.1)
 
 Plan, history and measurements: `docs/CLIP_PITCH_PLAN_en.md`.
 
@@ -536,9 +536,9 @@ Plan, history and measurements: `docs/CLIP_PITCH_PLAN_en.md`.
 - **Formants**: to keep them, the detected base pitch is given to the library (`BasePitch`); its own detection could break the sound.
 - **Groups**: clips recorded together are converted together with the same value and range, which keeps the phase between the microphones.
 - **Joins**: changing one side of a split breaks the sound there, so sides without a fade get an automatic one.
-- **Project file**: version 10 only with clips whose pitch is changed. A V6.0 without this feature gives a warning; editing there can take the pitch back or shift the sound.
+- **Project file**: version 10 only with clips whose pitch is changed. V6.0 gives a warning (earlier versions may give none); editing there can take the pitch back or shift the sound.
 
-### 4.25 Repeat playback (V6.0)
+### 4.25 Repeat playback (V6.1)
 
 - **How it works**: the transport clock (output-rate frames) neither stops nor goes back. `TransportLoop` works the song position out of it and turns back to the start at the end of the range. The tracks, instruments, automation, click and playhead all do the same calculation, so they turn back at the same frame.
 - **Tracks**: the turn is made inside the blocks read ahead, with the last 5 ms crossfaded into the sound just before the range's start. Every other frame equals plain playback.

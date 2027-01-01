@@ -158,7 +158,7 @@ Attributes: **M** mutating (undoable), **D** destructive (needs `confirm`), **S*
 | `project.set_tempo` / `project.set_meter` | M | BPM (optionally from `at`, `gradual`), meter (1–16 over 4 or 8, optionally from `bar`) |
 | `project.delete_tempo` / `project.delete_meter` | M S | Remove a change |
 | `project.set_song_range` | M | Song start and end flags |
-| `project.set_punch_range` | M | Punch range and on/off; `repeat` turns repeat playback of the same range on/off (V6.0; not together with the punch) |
+| `project.set_punch_range` | M | Punch range and on/off; `repeat` turns repeat playback of the same range on/off (V6.1; not together with the punch) |
 | `project.optimize_recordings` | D L | Optimize recordings (same as the menu) |
 | `project.move_unused_recordings` | D | Move unused recordings to Unused |
 
@@ -210,7 +210,7 @@ Attributes: **M** mutating (undoable), **D** destructive (needs `confirm`), **S*
 | `clip.bring_to_top` | M | Puts a clip on the top layer of its track (numbers are layer order, so they change) |
 | `clip.delete` / `clip.duplicate` / `clip.copy` / `clip.cut` / `clip.paste` | M | Same as the existing edits (paste takes position and track) |
 | `clip.set` | M | Gain (dB), fade-in/out length and curve, mute |
-| `clip.set_pitch` | M L | Changes the pitch at the same length (V6.0): `semitones` (−12 to 12 in steps of 0.01), `keep_formants`. Clips of a group change together |
+| `clip.set_pitch` | M L | Changes the pitch at the same length (V6.1): `semitones` (−12 to 12 in steps of 0.01), `keep_formants`. Clips of a group change together |
 | `clip.normalize` / `clip.reverse` / `clip.strip_silence` | M L | Existing processing (strip_silence takes threshold etc.) |
 | `range.split` / `range.delete` / `range.crop` | M | Split, delete, crop over a time range (+ tracks) — today's time-selection operations |
 
