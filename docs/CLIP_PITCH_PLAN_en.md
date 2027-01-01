@@ -1,6 +1,6 @@
 # Clip pitch: development plan
 
-Written: 2027-01-01. Target version: V6.1 (planned). Status: approved (2027-01-01), stages 1 and 2 implemented (stage 2 awaits checking)
+Written: 2027-01-01. Target version: V6.1 (planned). Status: approved (2027-01-01), stages 1 to 3 implemented (stage 3 awaits checking)
 
 Raises or lowers the pitch of the selected audio clips without changing their length. The recordings are not changed.
 
@@ -60,7 +60,7 @@ Its main purpose is to correct notes sung or played off pitch, on vocals, guitar
 
 ### 1.5 External control (AI)
 
-- `clip.set_pitch`: `clip`, `semitones` (−12 to 12, decimals allowed), `keepFormants` (when left out it stays as it is; off the first time). Groups are handled as in the window.
+- `clip.set_pitch`: `clip`, `semitones` (−12 to 12, decimals allowed), `keep_formants` (when left out it stays as it is; off the first time). Groups are handled as in the window.
 - The state lists `pitchSemitones` and `keepsFormants` for changed clips.
 
 ## 2. Design
@@ -219,3 +219,6 @@ Not included (can be added on request):
   - Passed: entering values (full-width digits, out of range), mixed values, Apply and Undo, duplicate, paste, copying a range from a take, Reverse, split, applying during playback, cancelling a conversion.
   - Not checked: the look of the menu and the badge, a full disk, listening.
 - 2027-01-01: At the user's request, added automatic fades where pieces meet (1.1) and applying when a slider is let go (1.2).
+- 2027-01-01: Stage 2 committed (Update16 for V6.0). Stage 3 (`clip.set_pitch` and the fields in the state) implemented.
+  - The parameter is called `keep_formants`, in line with the other commands. Values are rounded to a cent.
+  - Passed: range and invalid values, formants kept from before, 0 going back to the recording, Undo, groups, together with a tempo change, during playback, a missing file, a conversion that fails.

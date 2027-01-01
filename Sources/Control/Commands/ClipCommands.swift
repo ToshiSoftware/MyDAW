@@ -469,6 +469,37 @@ enum ClipCommands {
                 return groupJSON(members, in: state)
             },
             ControlCommand(
+                "clip.set_pitch",
+                "Changes the pitch a clip is heard at, keeping its length, e.g. to correct an off-pitch phrase: split it out first (clip.split, best at breaths or between notes). The value replaces the present one (pitchSemitones in clip.list) and counts from the recording, which is not changed; 0 goes back to it. In a group folder the clips that go with it get the same pitch: send it for one of them only.",
+                properties: ["clip": clipSchema, "track": ControlSchema.track, "take": takeSchema,
+                             "semitones": ControlSchema.number("-12 to 12, to a hundredth (one cent): -0.2 is 20 cents lower."),
+                             "keep_formants": ControlSchema.boolean("Keeps a voice's character when moving it far. Left out: as it is now, off at first.")],
+                required: ["clip", "semitones"],
+                attributes: [.needsProject, .mutating, .longRunning]
+            ) { context in
+                let state = context.state
+                try notRecording(state)
+                guard state.canChangeClipPitch else {
+                    throw ControlError(.busy, "MyDAW is finishing a recording.", hint: "Wait a moment and try again.")
+                }
+                let (track, clip) = try clip(context.params, in: state)
+                guard let semitones = try context.params.double("semitones") else { throw ControlError.missing("semitones") }
+                let keepsFormants = try context.params.bool("keep_formants")
+                let cents = (semitones * 100).rounded()
+                guard abs(cents) <= Double(ClipPitch.centsRange.upperBound) else {
+                    throw ControlError.invalid("semitones", "from -12 to 12")
+                }
+                let members = state.groupClips(of: clip, on: track)
+                if let missing = members.first(where: \.clip.isFileMissing) {
+                    throw ControlError(.notFound, "The clip's file is missing (\"\(state.recordingName(for: missing.track))\").")
+                }
+                let pitch = ClipPitch(cents: Int(cents), keepsFormants: keepsFormants ?? clip.tempo?.pitch?.keepsFormants ?? false)
+                if members.contains(where: { $0.clip.tempo?.pitch != pitch }) {
+                    state.setPitch(of: [(track, clip)]) { _ in pitch }
+                }
+                return groupJSON(members, in: state)
+            },
+            ControlCommand(
                 "clip.reverse",
                 "Reverses a clip's audio (written as a new file in Recordings; Undo goes back to the original). In a group folder the clips that go with it are reversed too: send it for one of them only.",
                 properties: ["clip": clipSchema, "track": ControlSchema.track, "take": takeSchema],

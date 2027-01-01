@@ -160,6 +160,10 @@ enum StateSerializer {
         if let take = clip.sourceTakeNumber { entry["sourceTake"] = take }
         entry["followsTempo"] = clip.followsTempo
         if clip.tempo?.isStretched == true { entry["stretched"] = true }
+        if let pitch = clip.tempo?.pitch {
+            entry["pitchSemitones"] = Double(pitch.cents) / 100
+            entry["keepsFormants"] = pitch.keepsFormants
+        }
         return entry
     }
 

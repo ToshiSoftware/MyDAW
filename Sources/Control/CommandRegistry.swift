@@ -217,7 +217,7 @@ public final class CommandRegistry {
 
         // The edit that waits for it must not see the project change.
         if ClipStretcher.isRunning {
-            throw ControlError(.busy, "MyDAW is fitting recordings to the tempo.", hint: "Wait a moment and try again.")
+            throw ControlError(.busy, "MyDAW is converting recordings (tempo or pitch).", hint: "Wait a moment and try again.")
         }
         if command.attributes.contains(.needsProject), !state.isProjectOpen {
             throw ControlError(.noProject, "No project is open.", hint: "Open one with project.open or create one with project.new.")
@@ -251,7 +251,7 @@ public final class CommandRegistry {
                 )
             }
         }
-        // An edit whose recordings could not be fitted to the tempo is taken
+        // An edit whose recordings could not be converted (tempo, pitch) is taken
         // back when it ends, unseen by the command: it must not report what
         // is gone.
         let takenBack = state.takenBackEditCount
@@ -270,7 +270,7 @@ public final class CommandRegistry {
         guard state.takenBackEditCount != count else { return }
         throw ControlError(
             .internalError,
-            "The recordings could not be fitted to the tempo, or the user cancelled it, so the change was taken back.",
+            "The recordings could not be converted to the tempo or pitch, or the user cancelled it, so the change was taken back.",
             hint: "Ask the user before trying again."
         )
     }
