@@ -910,6 +910,7 @@ private struct BufferSettingsView: View {
     @State private var autosaveFileCountText = "\(AutosaveSettings.fileCount)"
     @State private var selectedLanguage = AppLanguage.current
     @State private var externalControlEnabled = ControlCenter.shared.isEnabled
+    @State private var usesARA = ARAClipHost.isOn
     @State private var chatAutoAllowsMyDAW = ChatCenter.autoAllowsMyDAW
     @State private var chatAutoAllowsAll = ChatCenter.autoAllowsAll
     @State private var didCopyRegistrationCommand = false
@@ -1128,6 +1129,9 @@ private struct BufferSettingsView: View {
                             Text("bars")
                         }
                         note("In normal recording, the playhead rolls back by this many bars. Recording starts at the current playhead position.")
+
+                        Toggle("Edit clips with ARA plug-ins such as Melodyne", isOn: $usesARA)
+                        note("When off, MyDAW does not open ARA plug-ins. Clips already edited still play their edited sound.")
                     }
 
                     Divider()
@@ -1177,6 +1181,7 @@ private struct BufferSettingsView: View {
                     commitClickTimingOffset()
                     commitRollbackBars()
                     commitAutosaveSettings()
+                    projectState.setUsesARA(usesARA)
                     ControlCenter.shared.setEnabled(externalControlEnabled)
                     ChatCenter.shared.setAutoAllowMyDAW(chatAutoAllowsMyDAW)
                     ChatCenter.shared.setAutoAllowAll(chatAutoAllowsAll)

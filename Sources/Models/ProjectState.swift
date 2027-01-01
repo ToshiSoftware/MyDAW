@@ -812,6 +812,9 @@ public final class ProjectState: ObservableObject {
     /// Edits taken back because recordings could not be converted.
     private(set) var takenBackEditCount = 0
 
+    /// Between `beginClipEdit` and `endClipEdit`, as while a clip is dragged.
+    var isEditingClips: Bool { activeClipEditSnapshot != nil }
+
     public func beginClipEdit() {
         guard activeClipEditSnapshot == nil else { return }
         // Its preview is of the clips as they are now.

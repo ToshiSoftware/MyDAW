@@ -49,6 +49,7 @@ target_link_libraries(
         "-framework CoreFoundation"
         "-framework Foundation"
         "-framework AudioToolbox"
+        "-framework AppKit"
 )
 target_include_directories(MyDAWVST3Bridge PRIVATE "${VST3_SDK_ROOT}")
 # Signalsmith Stretch (MIT), included in the repository.

@@ -23,6 +23,7 @@ private func araAddSource(
 @_silgen_name("MyDAWARAAnalysisProgress") private func araAnalysisProgress(_ source: OpaquePointer) -> Double
 @_silgen_name("MyDAWARAAddModification")
 private func araAddModification(_ source: OpaquePointer, _ name: UnsafePointer<CChar>, _ objectID: UnsafePointer<CChar>) -> OpaquePointer?
+@_silgen_name("MyDAWARAObjectID") private func araObjectID(_ modification: OpaquePointer) -> UnsafePointer<CChar>?
 @_silgen_name("MyDAWARARemoveModification") private func araRemoveModification(_ modification: OpaquePointer)
 
 private typealias ARAStored = @convention(c) (UnsafeMutableRawPointer?, UnsafeRawPointer?, Int64) -> Void
@@ -32,6 +33,8 @@ private func araStoreSource(_ source: OpaquePointer, _ context: UnsafeMutableRaw
 private func araRestoreSource(
     _ source: OpaquePointer, _ bytes: UnsafeRawPointer, _ length: Int64, _ archiveID: UnsafePointer<CChar>, _ savedID: UnsafePointer<CChar>
 ) -> Int32
+@_silgen_name("MyDAWARAStoreModification")
+private func araStoreModification(_ modification: OpaquePointer, _ context: UnsafeMutableRawPointer, _ stored: ARAStored) -> Int32
 @_silgen_name("MyDAWARARestoreModification")
 private func araRestoreModification(
     _ modification: OpaquePointer, _ bytes: UnsafeRawPointer, _ length: Int64, _ archiveID: UnsafePointer<CChar>, _ savedID: UnsafePointer<CChar>
@@ -70,7 +73,7 @@ enum ARAClipError: LocalizedError {
 }
 
 /// A recording as an ARA plug-in reads it, from any thread.
-private final class ARARecording {
+fileprivate final class ARARecording {
     let url: URL
     init(url: URL) { self.url = url }
 
@@ -108,8 +111,8 @@ private final class ARARecording {
 /// An ARA plug-in with the recordings it was given. They stay there until
 /// the project is closed, so each is analysed once.
 @MainActor
-private final class ARADocument {
-    struct Source {
+final class ARADocument {
+    fileprivate struct Source {
         let pointer: OpaquePointer
         let recording: ARARecording
         let objectID: String
@@ -123,7 +126,7 @@ private final class ARADocument {
     let plugin: ARAPlugin
     let pointer: OpaquePointer
     let archiveID: String
-    private(set) var sources: [URL: Source] = [:]
+    fileprivate private(set) var sources: [URL: Source] = [:]
     /// What the plug-in may read, also after an exception left no source.
     private var recordings: [ARARecording] = []
     var isBroken: Bool { araIsBroken(pointer) != 0 }
@@ -191,9 +194,32 @@ private final class ARADocument {
 
     func canRead(_ edit: ClipARAEdit) -> Bool { araCanRead(pointer, edit.archiveID) != 0 }
 
+    // MARK: Edits shown in the plug-in's window
+
+    func addModification(of url: URL) -> OpaquePointer? {
+        sources[url].flatMap { araAddModification($0.pointer, url.lastPathComponent, UUID().uuidString) }
+    }
+
+    func remove(_ modification: OpaquePointer) { araRemoveModification(modification) }
+
+    /// The plug-in's present state of a clip. The name it is stored under is
+    /// part of it: two clips with the same changes can have different states.
+    func edit(of modification: OpaquePointer) -> ClipARAEdit? {
+        Self.stored { araStoreModification(modification, $0, $1) }.map {
+            ClipARAEdit(plugin: plugin.id, archiveID: archiveID, objectID: araObjectID(modification).map { String(cString: $0) } ?? "", archive: $0)
+        }
+    }
+
+    func restore(_ edit: ClipARAEdit, to modification: OpaquePointer) {
+        edit.archive.withUnsafeBytes { bytes in
+            guard let base = bytes.baseAddress else { return }
+            _ = araRestoreModification(modification, base, Int64(bytes.count), edit.archiveID, edit.objectID)
+        }
+    }
+
     /// A renderer for a part of an analysed recording with those edits, for
     /// as long as `body` runs.
-    func withRenderer<Result>(_ job: ARARenderJob, _ body: (OpaquePointer, Source) throws -> Result) throws -> Result {
+    fileprivate func withRenderer<Result>(_ job: ARARenderJob, _ body: (OpaquePointer, Source) throws -> Result) throws -> Result {
         guard let source = sources[job.original],
               let modification = araAddModification(source.pointer, source.recording.url.lastPathComponent, UUID().uuidString) else {
             throw ARAClipError.failed(plugin.name)
@@ -286,12 +312,14 @@ enum ARAClipHost {
 
     private static func document(for id: String) throws -> ARADocument {
         setAsideBroken()
+        guard isOn else { throw ARAClipError.notAvailable(ARAPlugin.named(id)?.name ?? id) }
         if isBroken(id) { throw ARAClipError.stopped(ARAPlugin.named(id)?.name ?? id) }
         if let document = documents[id] { return document }
         guard !unavailable.contains(id), let plugin = ARAPlugin.named(id) else {
             throw ARAClipError.notAvailable(ARAPlugin.named(id)?.name ?? id)
         }
         do {
+            ARAWatchdog.shared.start(watching: plugin.name)
             let document = try ARADocument(plugin)
             documents[id] = document
             return document
@@ -308,12 +336,32 @@ enum ARAClipHost {
         return document.canRead(edit) && document.isLicensed
     }
 
+    /// For the plug-in's window.
+    static func editableDocument(for plugin: ARAPlugin) throws -> ARADocument {
+        let document = try document(for: plugin.id)
+        guard document.isLicensed else { throw ARAClipError.notLicensed(plugin.name) }
+        return document
+    }
+
+    /// Whether clips are edited with ARA plug-ins at all. When not, none is
+    /// opened: edited clips play the sound they have.
+    static var isOn: Bool {
+        get { UserDefaults.standard.object(forKey: isOnKey) as? Bool ?? true }
+        set {
+            UserDefaults.standard.set(newValue, forKey: isOnKey)
+            if !newValue { closeAll() }
+        }
+    }
+    nonisolated static let isOnKey = "MyDAW.usesARAPlugins"
+
     /// With the project.
     static func closeAll() {
+        ARAClipEditor.shared.close()
         setAsideBroken()
         broken += documents.values.filter { !$0.close() }
         documents = [:]
         unavailable = []
+        ARAWatchdog.shared.stop()
     }
 
     /// The file being written; filled on a background thread.

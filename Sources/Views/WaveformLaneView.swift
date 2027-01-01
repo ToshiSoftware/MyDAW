@@ -620,6 +620,7 @@ private enum LaneMenu {
             }
             pitch.state = changesPitch ? .on : .off
             menu.addItem(pitch)
+            addARAItem(to: menu, targets: targets.map(\.clip), trackId: trackId, clipId: clipId, projectState)
             let follow = ClosureMenuItem(
                 isMulti ? String(localized: "Stretch to Follow the Tempo (\(count))") : String(localized: "Stretch to Follow the Tempo"),
                 symbol: "metronome", enabled: projectState.canEditTempoMap
@@ -697,6 +698,35 @@ private enum LaneMenu {
             projectState.deleteMenuTargets(trackId: trackId, clipId: clipId)
         })
         return menu
+    }
+
+    /// Only with an ARA plug-in MyDAW supports on this Mac, or to take back
+    /// what one has changed.
+    private static func addARAItem(to menu: NSMenu, targets: [AudioClip], trackId: UUID, clipId: UUID, _ projectState: ProjectState) {
+        let plugins = ARAClipHost.isOn ? ARAPlugin.all.filter(\.isInstalled) : []
+        let edits = targets.compactMap { $0.tempo?.ara?.plugin }
+        guard !plugins.isEmpty || !edits.isEmpty else { return }
+        let submenu = NSMenu()
+        submenu.autoenablesItems = false
+        for plugin in plugins {
+            // One clip has the edits of one plug-in.
+            let item = ClosureMenuItem(plugin.name, symbol: "waveform.and.magnifyingglass",
+                                       enabled: projectState.canEditWithARA && targets.count == 1
+                                           && !targets[0].isFileMissing && edits.allSatisfy { $0 == plugin.id }) {
+                projectState.editWithARA(plugin, trackId: trackId, clipId: clipId)
+            }
+            item.state = edits.contains(plugin.id) ? .on : .off
+            submenu.addItem(item)
+        }
+        if !plugins.isEmpty { submenu.addItem(.separator()) }
+        submenu.addItem(ClosureMenuItem(String(localized: "Remove the Edits"), symbol: "arrow.uturn.backward",
+                                        enabled: projectState.canEditWithARA && !edits.isEmpty) {
+            projectState.removeARAEdits(trackId: trackId, clipId: clipId)
+        })
+        let item = NSMenuItem(title: String(localized: "Edit with ARA"), action: nil, keyEquivalent: "")
+        item.image = NSImage(systemSymbolName: "waveform.and.magnifyingglass", accessibilityDescription: nil)
+        item.submenu = submenu
+        menu.addItem(item)
     }
 }
 
@@ -1624,7 +1654,7 @@ private struct AudioClipView: View {
     private func layerBadge(clipWidth: CGFloat) -> some View {
         // Those that lie inside the clip, with the same margin at both ends.
         var room = clipWidth - 8 - (layerNumber.map { ClipTextBadge.width("\($0)") + ClipTextBadge.spacing } ?? 0)
-        let texts = [clip.tempo?.pitch?.label, clip.sourceTakeNumber.map(ClipTextBadge.take)].compactMap { $0 }.filter { text in
+        let texts = [clip.tempo?.ara.map { _ in "ARA" }, clip.tempo?.pitch?.label, clip.sourceTakeNumber.map(ClipTextBadge.take)].compactMap { $0 }.filter { text in
             let width = ClipTextBadge.width(text)
             guard width <= room else { return false }
             room -= width + ClipTextBadge.spacing

@@ -15,6 +15,9 @@ typedef struct MyDAWARADocument MyDAWARADocument;
 typedef struct MyDAWARASource MyDAWARASource;
 typedef struct MyDAWARAModification MyDAWARAModification;
 typedef struct MyDAWARARenderer MyDAWARARenderer;
+typedef struct MyDAWARATrack MyDAWARATrack;
+typedef struct MyDAWARARegion MyDAWARARegion;
+typedef struct MyDAWARAEditor MyDAWARAEditor;
 
 // `source` is the pointer given to MyDAWARAAddSource. Each reader is used by
 // one thread at a time, several readers of a source at the same time. What
@@ -54,6 +57,8 @@ void MyDAWARAStartAnalysis(MyDAWARASource* source);
 double MyDAWARAAnalysisProgress(MyDAWARASource* source);
 
 MyDAWARAModification* MyDAWARAAddModification(MyDAWARASource* source, const char* name, const char* objectID);
+// The name its edits are stored under.
+const char* MyDAWARAObjectID(MyDAWARAModification* modification);
 void MyDAWARARemoveModification(MyDAWARAModification* modification);
 
 // The state of a source's analysis or of one clip's edits. `savedID`: the
@@ -72,6 +77,47 @@ void MyDAWARAFreeRenderer(MyDAWARARenderer* renderer);
 // Any thread. 0 when the plug-in failed or `write` returned 0.
 typedef int (*MyDAWARAWrite)(void* context, const float* const* channels, int32_t frames);
 int MyDAWARARender(MyDAWARARenderer* renderer, int64_t frames, void* context, MyDAWARAWrite write);
+
+// MARK: The plug-in's window
+
+// What its own transport buttons ask for; called from any thread.
+void MyDAWARASetTransport(void (*play)(void), void (*stop)(void), void (*locate)(double seconds));
+// 1 while the main thread is in a call to a plug-in; any thread.
+int MyDAWARAIsInCall(void);
+
+// Whether the sound of the edits has changed since the last time.
+int MyDAWARATakeChange(MyDAWARAModification* modification);
+// Whether they leave the recording as it is.
+int MyDAWARAIsUnedited(MyDAWARAModification* modification);
+
+// Tempos as points the time runs straight between (two or more), and the
+// bars, in quarter notes.
+void MyDAWARASetSong(
+    MyDAWARADocument* document, const double* times, const double* quarters, int32_t tempoCount,
+    const double* barQuarters, const int32_t* numerators, const int32_t* denominators, int32_t barCount);
+
+MyDAWARATrack* MyDAWARAAddTrack(MyDAWARADocument* document, const char* name);
+// Once its regions are gone.
+void MyDAWARARemoveTrack(MyDAWARATrack* track);
+
+// Puts a clip on the track, or changes its place when `region` is not null.
+// `place`: start and length in the recording, then in the song, in seconds.
+// It goes with its modification.
+MyDAWARARegion* MyDAWARAPlaceRegion(
+    MyDAWARARegion* region, MyDAWARAModification* modification, MyDAWARATrack* track, const double* place, const char* name);
+
+// Null when the plug-in has no window.
+MyDAWARAEditor* MyDAWARAOpenEditor(MyDAWARADocument* document, double sampleRate);
+// An NSView, the editor's own.
+void* MyDAWARAEditorView(MyDAWARAEditor* editor);
+// Shows a clip of the track, whose held notes are heard from then on. Null:
+// before the track is removed.
+void MyDAWARAEditorShow(MyDAWARAEditor* editor, MyDAWARATrack* track, MyDAWARARegion* region);
+// Before its document. MyDAWARAEditorRender may still be called with it.
+void MyDAWARACloseEditor(MyDAWARAEditor* editor);
+// Audio thread. Adds the sound of a held note while the transport stands;
+// `position`: of the transport, in frames. 1 when there was any.
+int MyDAWARAEditorRender(MyDAWARAEditor* editor, int32_t frames, int isPlaying, double position, float* left, float* right);
 
 #ifdef __cplusplus
 }

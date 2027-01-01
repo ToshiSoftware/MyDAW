@@ -1,6 +1,6 @@
 # ARA support (Melodyne and others): development plan
 
-Written: 2027-01-01. Target version: V6.2 (planned). Status: approved (2027-01-01), stage 1 in development
+Written: 2027-01-01. Target version: V6.2 (planned). Status: approved (2027-01-01), stage 2 implemented (waiting for the user's check)
 
 Opens a chosen audio clip in Melodyne to correct its pitch note by note. Melodyne's editor is shown in a window of its own, as for effect plug-ins. The recordings are not changed.
 
@@ -173,8 +173,10 @@ Not yet checked: real vocals, stereo recordings, showing clips stretched to the 
 | `VST3Host/ara/` | Headers and license of ARA SDK 2.3.0 |
 | `VST3Host/ARAHost.mm`, `.h` | Talking to ARA; C functions for Swift |
 | `Sources/Audio/ARAPluginCatalog.swift` | Finding the supported plug-ins |
-| `Sources/Audio/ARAClipHost.swift` | Document, rendering, preview, window |
-| `Sources/Models/ClipARAEditing.swift` | Menu, taking over edits, undo |
+| `Sources/Audio/ARAClipHost.swift` | Document, rendering |
+| `Sources/Audio/ARAClipEditor.swift` | The window; passes edits and changes of the song between both sides; transport |
+| `Sources/Audio/ARAWatchdog.swift` | Watching for hangs, restarting with ARA off |
+| `Sources/Models/ClipARAEditing.swift` | Taking over edits, undo, turning ARA off |
 | Changed | `ClipTempo`, `ProjectState+FollowTempo`, `ClipStretching`, `ProjectDocument`, `WaveformLaneView`, `AudioEngineManager`, `THIRD_PARTY_NOTICES.md` |
 
 ### 3.8 Pitfalls found with the test host
@@ -194,7 +196,7 @@ Not yet checked: real vocals, stereo recordings, showing clips stretched to the 
 
 - Without a license Melodyne reports no error and renders edited parts wrongly (seen in a test), so it must always be asked first.
 - Not prevented: a call on the main thread that never returns (opening the plug-in, restoring), an exception on a thread of the plug-in's own, and a crash from corrupted memory. After a forced quit, autosave brings the project back.
-- To be added in stage 2 (approved 2027-01-01): another thread watches for a main thread that does not come back and offers to wait or to restart with ARA off; and a setting to turn ARA on and off.
+- Added in stage 2 (approved 2027-01-01): when the main thread does not come back for 10 seconds while the plug-in is at work or its window is open, another thread offers to wait or to restart with ARA off. The question goes away when the main thread is back. There is also a setting to turn ARA on and off.
 
 ## 4. Points to note
 
@@ -213,7 +215,7 @@ The state is committed before each stage.
 | Stage | Content | To check |
 |---|---|---|
 | 1 | Talking to ARA, rendering, data and saving | Unedited sound identical, stereo, 44.1 and 48 kHz, saving and restoring, missing analysis or copies, missing plug-in, keeping the edit data of an unknown plug-in when saving again |
-| 2 | Menu, window, taking over edits, undo, preview, transport, mark | Correcting real vocals, editing during playback, ⌘Z and Melodyne's own undo, starting to record, changing projects and quitting |
+| 2 | Menu, window, taking over edits, undo, preview, transport, mark, watching for hangs, setting to turn ARA on and off | Correcting real vocals, editing during playback, ⌘Z and Melodyne's own undo, starting to record, changing projects and quitting |
 | 3 | With other edits | Split, duplicate, paste, takes, drawing out edges, reverse, Change Pitch, songs with tempo changes, optimizing recordings, export |
 | 4 | Texts in both languages, manual, release notes, analysis and specification documents | That they match the app |
 
@@ -247,3 +249,5 @@ Not included:
 - 2027-01-01: Design approved. Stage 1 started.
 - 2027-01-01: Stage 1 implemented (talking to ARA, rendering, data, saving); there is no user interface yet. Checked with tests built from the app's code: unedited sound identical to the recording (stereo, 44.1 kHz), an edit of +240 cents heard, undo and redo, saving and opening, making lost analyses and sound again, cancelling, a missing plug-in, and combinations with Change Pitch, tempo, splitting and groups. Real vocals and a full disk are not checked.
 - 2027-01-01: Added the handling of exceptions, hangs and missing licenses (3.9). Checked with a test plug-in that fails on purpose and with Melodyne while its license file was hidden from it.
+- 2027-01-01: Stage 2 implemented. Checked by operating the real Melodyne window from a test program: dragging a note is heard (+240 cents), one edit is one undo step, redo, editing during playback, hearing a held note, moving, splitting and tempo changes shown in the window, saving and opening, removing the edits, and the window closing when recording, when the clip is deleted, when the project is changed and when the setting is turned off. The question of the watchdog and the restart were also tried for real. Not checked: use in the app itself, real vocals, ⌘Z and the space bar, Melodyne's own transport buttons, takes.
+- For tests: Melodyne opens at varying vertical positions. A drag at fixed coordinates can miss the note and look as if edits had no effect.

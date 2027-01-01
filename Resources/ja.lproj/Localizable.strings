@@ -758,3 +758,11 @@
 "%lld clips were edited with %@, and the edited sound could not be found or made here. They play the original recordings. The edits are kept in the project." = "%2$@で編集したクリップが%1$lld個あります。編集後の音が見つからず、このMacでは作り直せないため、元の録音を再生します。編集内容はプロジェクトに残っています。";
 "%@ has no valid license on this Mac." = "このMacでは%@のライセンスを使えません。";
 "%@ stopped responding. It is not used again until MyDAW is restarted." = "%@が応答しなくなりました。MyDAWを再起動するまで使いません。";
+"Edit with ARA" = "ARAで編集";
+"Remove the Edits" = "編集を取り消す";
+"Edit clips with ARA plug-ins such as Melodyne" = "MelodyneなどのARAプラグインでクリップを編集する";
+"When off, MyDAW does not open ARA plug-ins. Clips already edited still play their edited sound." = "オフにすると、ARAプラグインを開きません。編集済みのクリップは、編集後の音のまま再生します。";
+"MyDAW is waiting for %@, which does not respond." = "%@が応答しないため、MyDAWが止まっています。";
+"You can wait, or restart MyDAW with ARA turned off. After a restart, MyDAW offers the project as it was last autosaved or saved. Changes made since then are lost. ARA can be turned on again in the settings." = "このまま待つか、ARAをオフにしてMyDAWを再起動できます。再起動すると、最後に自動保存または保存した状態からプロジェクトを開き直せます。その後の変更は失われます。ARAは設定でもう一度オンにできます。";
+"Wait" = "待つ";
+"Restart with ARA Off" = "ARAをオフにして再起動";

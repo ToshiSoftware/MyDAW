@@ -5355,6 +5355,11 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
         masterAutomationUnit?.setAnchorFrame(masterAutomationAnchorFrame(position: playheadStartOffset))
     }
 
+    /// See `TrackRenderer.setPreview`.
+    func setARAPreview(_ editor: OpaquePointer?, trackID: UUID?) {
+        for (id, renderer) in trackRenderers { renderer.setPreview(id == trackID ? editor : nil) }
+    }
+
     /// Stops every renderer, reporting render cycles that found no audio
     /// read ahead (the disk could not keep up).
     private func stopRenderers() {

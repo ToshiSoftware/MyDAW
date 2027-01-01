@@ -1,11 +1,15 @@
 #include "ARAHost.h"
 
+#import <AppKit/AppKit.h>
 #import <AudioToolbox/AudioToolbox.h>
+#import <AudioUnit/AUCocoaUIView.h>
 
 #include <algorithm>
 #include <atomic>
 #include <cstring>
 #include <memory>
+#include <os/lock.h>
+#include <pthread.h>
 #include <string>
 #include <vector>
 
@@ -33,6 +37,22 @@ struct MyDAWARAModification {
     std::string objectID;
     ARAAudioModificationRef ref = nullptr;
     std::vector<MyDAWARARenderer*> renderers;
+    std::vector<MyDAWARARegion*> regions;
+    // Its sound has changed since MyDAWARATakeChange was last called.
+    bool isChanged = false;
+};
+
+// A track as the plug-in's window shows it.
+struct MyDAWARATrack {
+    MyDAWARADocument* document = nullptr;
+    ARARegionSequenceRef ref = nullptr;
+};
+
+// A clip on it.
+struct MyDAWARARegion {
+    MyDAWARAModification* modification = nullptr;
+    MyDAWARATrack* track = nullptr;
+    ARAPlaybackRegionRef ref = nullptr;
 };
 
 struct MyDAWARARenderer {
@@ -44,9 +64,44 @@ struct MyDAWARARenderer {
     std::atomic<int64_t> position{0};
 };
 
+// The plug-in's window, and the sound of a note held in it.
+struct MyDAWARAEditor {
+    MyDAWARADocument* document = nullptr;
+    // Held while the unit renders and while what it renders changes. The
+    // audio thread never waits for it.
+    os_unfair_lock lock = OS_UNFAIR_LOCK_INIT;
+    AudioUnit unit = nullptr;
+    const ARAPlugInExtensionInstance* extension = nullptr;
+    MyDAWARATrack* track = nullptr;
+    void* view = nullptr;
+    // Audio thread only.
+    std::vector<float> samples;
+    double rendered = 0;
+    bool isPlaying = false;
+    bool hasChanged = false;
+    double position = 0;
+};
+
 namespace {
 
 constexpr UInt32 blockFrames = 4096;
+
+// The main thread is in a call to a plug-in.
+std::atomic<int> mainCalls{0};
+
+struct MainCall {
+    const bool isMain = pthread_main_np() != 0;
+    MainCall() { if (isMain) ++mainCalls; }
+    ~MainCall() { if (isMain) --mainCalls; }
+};
+
+struct {
+    void (*play)(void);
+    void (*stop)(void);
+    void (*locate)(double);
+} transport {};
+
+void removeRegion(MyDAWARARegion* region);
 
 struct Reader {
     void* host;
@@ -86,6 +141,9 @@ struct MyDAWARADocument {
     // The regions clips are rendered from, apart from any that are shown.
     ARARegionSequenceRef renderSequence = nullptr;
     std::vector<MyDAWARASource*> sources;
+    std::vector<MyDAWARATrack*> tracks;
+    std::vector<ARAContentTempoEntry> tempos {{0.0, 0.0}, {0.5, 1.0}};
+    std::vector<ARAContentBarSignature> bars {{4, 4, 0.0}};
     MyDAWARAOpenReader open = nullptr;
     MyDAWARARead read = nullptr;
     MyDAWARACloseReader close = nullptr;
@@ -98,6 +156,7 @@ namespace {
 template <typename Result, typename Call>
 Result guarded(MyDAWARADocument* document, Result fallback, Call&& call) {
     if (document->isBroken) return fallback;
+    const MainCall mainCall;
     try {
         return call();
     } catch (...) {
@@ -190,9 +249,6 @@ const ARAArchivingControllerInterface archiving {
 
 // MARK: The song (rendering a clip does not depend on it)
 
-const ARAContentTempoEntry tempoEntries[] = {{0.0, 0.0}, {0.5, 1.0}};
-const ARAContentBarSignature barSignature {4, 4, 0.0};
-
 ARABool ARA_CALL hasSongContent(ARAContentAccessControllerHostRef, ARAMusicalContextHostRef, ARAContentType type) {
     return type == kARAContentTypeTempoEntries || type == kARAContentTypeBarSignatures ? kARATrue : kARAFalse;
 }
@@ -219,12 +275,15 @@ bool readsTempos(ARAContentReaderHostRef reader) {
     return reinterpret_cast<intptr_t>(reader) == kARAContentTypeTempoEntries;
 }
 
-ARAInt32 ARA_CALL contentCount(ARAContentAccessControllerHostRef, ARAContentReaderHostRef reader) {
-    return readsTempos(reader) ? 2 : 1;
+ARAInt32 ARA_CALL contentCount(ARAContentAccessControllerHostRef controller, ARAContentReaderHostRef reader) {
+    const auto* document = object<MyDAWARADocument>(controller);
+    return static_cast<ARAInt32>(readsTempos(reader) ? document->tempos.size() : document->bars.size());
 }
 
-const void* ARA_CALL contentEvent(ARAContentAccessControllerHostRef, ARAContentReaderHostRef reader, ARAInt32 index) {
-    return readsTempos(reader) ? static_cast<const void*>(&tempoEntries[index]) : &barSignature;
+const void* ARA_CALL contentEvent(ARAContentAccessControllerHostRef controller, ARAContentReaderHostRef reader, ARAInt32 index) {
+    const auto* document = object<MyDAWARADocument>(controller);
+    const auto at = static_cast<size_t>(index);
+    return readsTempos(reader) ? static_cast<const void*>(&document->tempos[at]) : &document->bars[at];
 }
 
 void ARA_CALL destroyContentReader(ARAContentAccessControllerHostRef, ARAContentReaderHostRef) {}
@@ -243,12 +302,25 @@ void ARA_CALL analysisProgress(ARAModelUpdateControllerHostRef, ARAAudioSourceHo
 }
 
 void ARA_CALL sourceChanged(ARAModelUpdateControllerHostRef, ARAAudioSourceHostRef, const ARAContentTimeRange*, ARAContentUpdateFlags) {}
-void ARA_CALL modificationChanged(ARAModelUpdateControllerHostRef, ARAAudioModificationHostRef, const ARAContentTimeRange*, ARAContentUpdateFlags) {}
+void ARA_CALL modificationChanged(ARAModelUpdateControllerHostRef, ARAAudioModificationHostRef modification, const ARAContentTimeRange*, ARAContentUpdateFlags flags) {
+    if ((flags & kARAContentUpdateSignalScopeRemainsUnchanged) == 0) object<MyDAWARAModification>(modification)->isChanged = true;
+}
 void ARA_CALL regionChanged(ARAModelUpdateControllerHostRef, ARAPlaybackRegionHostRef, const ARAContentTimeRange*, ARAContentUpdateFlags) {}
 void ARA_CALL documentChanged(ARAModelUpdateControllerHostRef) {}
 
 const ARAModelUpdateControllerInterface modelUpdates {
     sizeof(modelUpdates), analysisProgress, sourceChanged, modificationChanged, regionChanged, documentChanged};
+
+// MARK: Requests from the plug-in's window (any thread)
+
+void ARA_CALL startPlayback(ARAPlaybackControllerHostRef) { if (transport.play) transport.play(); }
+void ARA_CALL stopPlayback(ARAPlaybackControllerHostRef) { if (transport.stop) transport.stop(); }
+void ARA_CALL setPosition(ARAPlaybackControllerHostRef, ARATimePosition time) { if (transport.locate) transport.locate(time); }
+// The repeat range is MyDAW's own.
+void ARA_CALL setCycle(ARAPlaybackControllerHostRef, ARATimePosition, ARATimeDuration) {}
+void ARA_CALL enableCycle(ARAPlaybackControllerHostRef, ARABool) {}
+
+const ARAPlaybackControllerInterface playback {sizeof(playback), startPlayback, stopPlayback, setPosition, setCycle, enableCycle};
 
 // MARK: Audio Units
 
@@ -273,6 +345,24 @@ OSStatus transportState1(void* data, Boolean* isPlaying, Boolean* hasChanged, Fl
     return transportState2(data, isPlaying, nullptr, hasChanged, position, isCycling, cycleStart, cycleEnd);
 }
 
+OSStatus editorTransport2(void* data, Boolean* isPlaying, Boolean* isRecording, Boolean* hasChanged,
+                          Float64* position, Boolean* isCycling, Float64* cycleStart, Float64* cycleEnd) {
+    const auto* editor = static_cast<MyDAWARAEditor*>(data);
+    if (isPlaying) *isPlaying = editor->isPlaying;
+    if (isRecording) *isRecording = false;
+    if (hasChanged) *hasChanged = editor->hasChanged;
+    if (position) *position = editor->position;
+    if (isCycling) *isCycling = false;
+    if (cycleStart) *cycleStart = 0;
+    if (cycleEnd) *cycleEnd = 0;
+    return noErr;
+}
+
+OSStatus editorTransport1(void* data, Boolean* isPlaying, Boolean* hasChanged, Float64* position,
+                          Boolean* isCycling, Float64* cycleStart, Float64* cycleEnd) {
+    return editorTransport2(data, isPlaying, nullptr, hasChanged, position, isCycling, cycleStart, cycleEnd);
+}
+
 OSStatus silentInput(void*, AudioUnitRenderActionFlags*, const AudioTimeStamp*, UInt32, UInt32, AudioBufferList* buffers) {
     for (UInt32 index = 0; index < buffers->mNumberBuffers; ++index) {
         if (buffers->mBuffers[index].mData) std::memset(buffers->mBuffers[index].mData, 0, buffers->mBuffers[index].mDataByteSize);
@@ -283,6 +373,22 @@ OSStatus silentInput(void*, AudioUnitRenderActionFlags*, const AudioTimeStamp*, 
 template <typename Value>
 bool set(AudioUnit unit, AudioUnitPropertyID property, AudioUnitScope scope, const Value& value) {
     return AudioUnitSetProperty(unit, property, scope, 0, &value, sizeof(value)) == noErr;
+}
+
+// Formats, buffer size and callbacks, before AudioUnitInitialize.
+bool prepare(AudioUnit unit, double sampleRate, int32_t channels, bool isOffline, const HostCallbackInfo& callbacks) {
+    const AudioStreamBasicDescription format {
+        sampleRate, kAudioFormatLinearPCM,
+        static_cast<AudioFormatFlags>(kAudioFormatFlagsNativeFloatPacked) | kAudioFormatFlagIsNonInterleaved,
+        4, 1, 4, static_cast<UInt32>(channels), 32, 0};
+    set<Float64>(unit, kAudioUnitProperty_SampleRate, kAudioUnitScope_Global, sampleRate);
+    const bool isReady = set(unit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Input, format)
+        && set(unit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Output, format)
+        && set(unit, kAudioUnitProperty_MaximumFramesPerSlice, kAudioUnitScope_Global, blockFrames);
+    set<UInt32>(unit, kAudioUnitProperty_OfflineRender, kAudioUnitScope_Global, isOffline ? 1 : 0);
+    set(unit, kAudioUnitProperty_SetRenderCallback, kAudioUnitScope_Input, AURenderCallbackStruct {silentInput, nullptr});
+    set(unit, kAudioUnitProperty_HostCallbacks, kAudioUnitScope_Global, callbacks);
+    return isReady;
 }
 
 const ARAFactory* factory(AudioUnit unit) {
@@ -365,7 +471,7 @@ MyDAWARADocument* MyDAWARAOpenDocument(uint32_t type, uint32_t subtype, uint32_t
             hostRef<ARAArchivingControllerHostRef>(document), &archiving,
             hostRef<ARAContentAccessControllerHostRef>(document), &contentAccess,
             hostRef<ARAModelUpdateControllerHostRef>(document), &modelUpdates,
-            nullptr, nullptr};
+            hostRef<ARAPlaybackControllerHostRef>(document), &playback};
         const ARADocumentProperties properties {sizeof(properties), "MyDAW"};
         const auto* instance = document->factory->createDocumentControllerWithDocument(&document->host, &properties);
         if (instance == nullptr) {
@@ -392,6 +498,8 @@ MyDAWARADocument* MyDAWARAOpenDocument(uint32_t type, uint32_t subtype, uint32_t
 int MyDAWARACloseDocument(MyDAWARADocument* document) {
     return guarded(document, 0, [&]() -> int {
         while (!document->sources.empty() && !document->isBroken) MyDAWARARemoveSource(document->sources.back());
+        if (document->isBroken) return 0;
+        while (!document->tracks.empty() && !document->isBroken) MyDAWARARemoveTrack(document->tracks.back());
         if (document->isBroken) return 0;
         document->controller->beginEditing(document->ref);
         document->controller->destroyRegionSequence(document->ref, document->renderSequence);
@@ -524,6 +632,7 @@ MyDAWARAModification* MyDAWARAAddModification(MyDAWARASource* source, const char
 void MyDAWARARemoveModification(MyDAWARAModification* modification) {
     guarded(modification->source->document, 0, [&] {
         auto* document = modification->source->document;
+        while (!modification->regions.empty() && !document->isBroken) removeRegion(modification->regions.back());
         while (!modification->renderers.empty() && !document->isBroken) MyDAWARAFreeRenderer(modification->renderers.back());
         if (document->isBroken) return 0;
         document->controller->beginEditing(document->ref);
@@ -534,6 +643,8 @@ void MyDAWARARemoveModification(MyDAWARAModification* modification) {
         return 0;
     });
 }
+
+const char* MyDAWARAObjectID(MyDAWARAModification* modification) { return modification->objectID.c_str(); }
 
 // MARK: Saving and restoring
 
@@ -597,18 +708,8 @@ MyDAWARARenderer* MyDAWARAMakeRenderer(MyDAWARAModification* modification, doubl
         if (isReady) {
             renderer->extension->playbackRendererInterface->addPlaybackRegion(renderer->extension->playbackRendererRef, renderer->region);
             AudioUnit unit = renderer->unit;
-            const AudioStreamBasicDescription format {
-                source->sampleRate, kAudioFormatLinearPCM,
-                static_cast<AudioFormatFlags>(kAudioFormatFlagsNativeFloatPacked) | kAudioFormatFlagIsNonInterleaved,
-                4, 1, 4, static_cast<UInt32>(source->channels), 32, 0};
-            set<Float64>(unit, kAudioUnitProperty_SampleRate, kAudioUnitScope_Global, source->sampleRate);
-            isReady = set(unit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Input, format)
-                && set(unit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Output, format)
-                && set(unit, kAudioUnitProperty_MaximumFramesPerSlice, kAudioUnitScope_Global, blockFrames);
-            set<UInt32>(unit, kAudioUnitProperty_OfflineRender, kAudioUnitScope_Global, 1);
-            set(unit, kAudioUnitProperty_SetRenderCallback, kAudioUnitScope_Input, AURenderCallbackStruct {silentInput, nullptr});
-            set(unit, kAudioUnitProperty_HostCallbacks, kAudioUnitScope_Global,
-                HostCallbackInfo {renderer, nullptr, nullptr, transportState1, transportState2});
+            isReady = prepare(unit, source->sampleRate, source->channels, true,
+                              HostCallbackInfo {renderer, nullptr, nullptr, transportState1, transportState2});
             isReady = isReady && AudioUnitInitialize(unit) == noErr;
             Float64 latency = 0;
             UInt32 size = sizeof(latency);
@@ -676,4 +777,253 @@ int MyDAWARARender(MyDAWARARenderer* renderer, int64_t frames, void* context, My
         }
         return 1;
     });
+}
+
+// MARK: The plug-in's window
+
+void MyDAWARASetTransport(void (*play)(void), void (*stop)(void), void (*locate)(double)) { transport = {play, stop, locate}; }
+int MyDAWARAIsInCall(void) { return mainCalls > 0 ? 1 : 0; }
+
+int MyDAWARATakeChange(MyDAWARAModification* modification) {
+    const bool isChanged = modification->isChanged;
+    modification->isChanged = false;
+    return isChanged ? 1 : 0;
+}
+
+int MyDAWARAIsUnedited(MyDAWARAModification* modification) {
+    auto* document = modification->source->document;
+    return guarded(document, 0, [&]() -> int {
+        const auto* controller = document->controller;
+        return ARA_IMPLEMENTS_FIELD(controller, ARADocumentControllerInterface, isAudioModificationPreservingAudioSourceSignal)
+            && controller->isAudioModificationPreservingAudioSourceSignal(document->ref, modification->ref) != kARAFalse ? 1 : 0;
+    });
+}
+
+void MyDAWARASetSong(MyDAWARADocument* document, const double* times, const double* quarters, int32_t tempoCount,
+                     const double* barQuarters, const int32_t* numerators, const int32_t* denominators, int32_t barCount) {
+    guarded(document, 0, [&] {
+        document->controller->beginEditing(document->ref);
+        document->tempos.clear();
+        for (int32_t index = 0; index < tempoCount; ++index) document->tempos.push_back({times[index], quarters[index]});
+        document->bars.clear();
+        for (int32_t index = 0; index < barCount; ++index) {
+            document->bars.push_back({numerators[index], denominators[index], barQuarters[index]});
+        }
+        document->controller->updateMusicalContextContent(
+            document->ref, document->musicalContext, nullptr, kARAContentUpdateEverythingChanged);
+        document->controller->endEditing(document->ref);
+        return 0;
+    });
+}
+
+MyDAWARATrack* MyDAWARAAddTrack(MyDAWARADocument* document, const char* name) {
+    return guarded(document, static_cast<MyDAWARATrack*>(nullptr), [&]() -> MyDAWARATrack* {
+        auto* track = new MyDAWARATrack;
+        track->document = document;
+        const ARARegionSequenceProperties properties {sizeof(properties), name, 1, document->musicalContext, nullptr};
+        document->controller->beginEditing(document->ref);
+        track->ref = document->controller->createRegionSequence(document->ref, hostRef<ARARegionSequenceHostRef>(track), &properties);
+        document->controller->endEditing(document->ref);
+        document->tracks.push_back(track);
+        return track;
+    });
+}
+
+void MyDAWARARemoveTrack(MyDAWARATrack* track) {
+    auto* document = track->document;
+    guarded(document, 0, [&] {
+        document->controller->beginEditing(document->ref);
+        document->controller->destroyRegionSequence(document->ref, track->ref);
+        document->controller->endEditing(document->ref);
+        erase(document->tracks, track);
+        delete track;
+        return 0;
+    });
+}
+
+namespace {
+
+ARAPlaybackRegionProperties regionProperties(const MyDAWARATrack* track, const double* place, const char* name) {
+    ARAPlaybackRegionProperties properties {};
+    properties.structSize = sizeof(properties);
+    properties.startInModificationTime = place[0];
+    properties.durationInModificationTime = place[1];
+    properties.startInPlaybackTime = place[2];
+    properties.durationInPlaybackTime = place[3];
+    properties.transformationFlags = kARAPlaybackTransformationNoChanges;
+    if (place[1] != place[3]) {
+        if (track->document->factory->supportedPlaybackTransformationFlags & kARAPlaybackTransformationTimestretch) {
+            properties.transformationFlags = kARAPlaybackTransformationTimestretch;
+        } else {
+            properties.durationInPlaybackTime = place[1];
+        }
+    }
+    properties.regionSequenceRef = track->ref;
+    properties.name = name;
+    return properties;
+}
+
+} // namespace
+
+MyDAWARARegion* MyDAWARAPlaceRegion(MyDAWARARegion* region, MyDAWARAModification* modification, MyDAWARATrack* track,
+                                    const double* place, const char* name) {
+    auto* document = track->document;
+    return guarded(document, region, [&]() -> MyDAWARARegion* {
+        const auto properties = regionProperties(track, place, name);
+        document->controller->beginEditing(document->ref);
+        if (region != nullptr) {
+            document->controller->updatePlaybackRegionProperties(document->ref, region->ref, &properties);
+        } else {
+            region = new MyDAWARARegion {modification, track, nullptr};
+            region->ref = document->controller->createPlaybackRegion(
+                document->ref, modification->ref, hostRef<ARAPlaybackRegionHostRef>(region), &properties);
+            modification->regions.push_back(region);
+        }
+        document->controller->endEditing(document->ref);
+        return region;
+    });
+}
+
+namespace {
+
+void removeRegion(MyDAWARARegion* region) {
+    auto* document = region->track->document;
+    guarded(document, 0, [&] {
+        document->controller->beginEditing(document->ref);
+        document->controller->destroyPlaybackRegion(document->ref, region->ref);
+        document->controller->endEditing(document->ref);
+        erase(region->modification->regions, region);
+        delete region;
+        return 0;
+    });
+}
+
+} // namespace
+
+namespace {
+
+// Once the audio thread is out of the unit. False when it does not come back:
+// the plug-in hangs there.
+bool lock(MyDAWARAEditor* editor) {
+    for (int tries = 0; tries < 3000; ++tries) {
+        if (os_unfair_lock_trylock(&editor->lock)) return true;
+        usleep(1000);
+    }
+    editor->document->isBroken = true;
+    return false;
+}
+
+NSView* makeView(AudioUnit unit) {
+    UInt32 size = 0;
+    Boolean isWritable = false;
+    if (AudioUnitGetPropertyInfo(unit, kAudioUnitProperty_CocoaUI, kAudioUnitScope_Global, 0, &size, &isWritable) != noErr
+        || size < sizeof(AudioUnitCocoaViewInfo)) return nil;
+    std::vector<uint8_t> storage(size);
+    auto* info = reinterpret_cast<AudioUnitCocoaViewInfo*>(storage.data());
+    if (AudioUnitGetProperty(unit, kAudioUnitProperty_CocoaUI, kAudioUnitScope_Global, 0, info, &size) != noErr) return nil;
+    NSURL* location = CFBridgingRelease(info->mCocoaAUViewBundleLocation);
+    NSString* name = CFBridgingRelease(info->mCocoaAUViewClass[0]);
+    Class type = [[NSBundle bundleWithURL:location] classNamed:name];
+    if (![type conformsToProtocol:@protocol(AUCocoaUIBase)]) return nil;
+    return [[[type alloc] init] uiViewForAudioUnit:unit withSize:NSMakeSize(1000, 600)];
+}
+
+} // namespace
+
+MyDAWARAEditor* MyDAWARAOpenEditor(MyDAWARADocument* document, double sampleRate) {
+    auto* editor = new MyDAWARAEditor;
+    editor->document = document;
+    editor->samples.resize(blockFrames * 2);
+    const bool isOpen = guarded(document, false, [&]() -> bool {
+        if (AudioComponentInstanceNew(document->component, &editor->unit) != noErr) return false;
+        editor->extension = bind(editor->unit, document, kARAEditorRendererRole | kARAEditorViewRole);
+        if (editor->extension == nullptr || editor->extension->editorViewInterface == nullptr) return false;
+        if (!prepare(editor->unit, sampleRate, 2, false,
+                     HostCallbackInfo {editor, nullptr, nullptr, editorTransport1, editorTransport2})
+            || AudioUnitInitialize(editor->unit) != noErr) return false;
+        NSView* view = makeView(editor->unit);
+        if (view == nil) return false;
+        editor->view = const_cast<void*>(CFBridgingRetain(view));
+        // What clips are rendered from is not for the eye.
+        editor->extension->editorViewInterface->notifyHideRegionSequences(
+            editor->extension->editorViewRef, 1, &document->renderSequence);
+        return true;
+    });
+    if (isOpen) return editor;
+    MyDAWARACloseEditor(editor);
+    return nullptr;
+}
+
+void* MyDAWARAEditorView(MyDAWARAEditor* editor) { return editor->view; }
+
+void MyDAWARAEditorShow(MyDAWARAEditor* editor, MyDAWARATrack* track, MyDAWARARegion* region) {
+    guarded(editor->document, 0, [&] {
+        const auto* extension = editor->extension;
+        const auto* renderer = extension->editorRendererInterface;
+        if (track != editor->track && renderer != nullptr) {
+            if (!lock(editor)) return 0;
+            if (editor->track != nullptr) renderer->removeRegionSequence(extension->editorRendererRef, editor->track->ref);
+            if (track != nullptr) renderer->addRegionSequence(extension->editorRendererRef, track->ref);
+            editor->track = track;
+            os_unfair_lock_unlock(&editor->lock);
+        }
+        if (track != nullptr && region != nullptr) {
+            const ARAViewSelection selection {sizeof(selection), 1, &region->ref, 1, &track->ref, nullptr};
+            extension->editorViewInterface->notifySelection(extension->editorViewRef, &selection);
+        }
+        return 0;
+    });
+}
+
+void MyDAWARACloseEditor(MyDAWARAEditor* editor) {
+    guarded(editor->document, 0, [&] {
+        if (editor->extension != nullptr && editor->track != nullptr) MyDAWARAEditorShow(editor, nullptr, nullptr);
+        if (editor->document->isBroken || !lock(editor)) return 0;
+        AudioUnit unit = editor->unit;
+        editor->unit = nullptr;
+        os_unfair_lock_unlock(&editor->lock);
+        @autoreleasepool {
+            if (editor->view != nullptr) CFRelease(editor->view);
+        }
+        editor->view = nullptr;
+        if (unit != nullptr) {
+            AudioUnitUninitialize(unit);
+            AudioComponentInstanceDispose(unit);
+        }
+        return 0;
+    });
+    // The struct stays: the audio thread may still hold its address.
+}
+
+int MyDAWARAEditorRender(MyDAWARAEditor* editor, int32_t frames, int isPlaying, double position, float* left, float* right) {
+    if (editor->document->isBroken || frames <= 0 || frames > static_cast<int32_t>(blockFrames) || !os_unfair_lock_trylock(&editor->lock)) return 0;
+    const int isHeard = editor->unit == nullptr ? 0 : guarded(editor->document, 0, [&]() -> int {
+        editor->hasChanged = editor->isPlaying != (isPlaying != 0);
+        editor->isPlaying = isPlaying != 0;
+        editor->position = position;
+        struct { AudioBufferList list; AudioBuffer second; } storage;
+        storage.list.mNumberBuffers = 2;
+        float* channels[2] {editor->samples.data(), editor->samples.data() + blockFrames};
+        for (int channel = 0; channel < 2; ++channel) {
+            storage.list.mBuffers[channel] = {1, static_cast<UInt32>(frames) * 4, channels[channel]};
+        }
+        AudioTimeStamp time {};
+        time.mSampleTime = editor->rendered;
+        time.mFlags = kAudioTimeStampSampleTimeValid;
+        editor->rendered += frames;
+        AudioUnitRenderActionFlags flags = 0;
+        if (AudioUnitRender(editor->unit, &flags, &time, 0, static_cast<UInt32>(frames), &storage.list) != noErr || isPlaying) return 0;
+        float* outputs[2] {left, right};
+        bool isSilent = true;
+        for (int channel = 0; channel < 2; ++channel) {
+            const auto* samples = static_cast<const float*>(storage.list.mBuffers[channel].mData);
+            for (int32_t frame = 0; frame < frames; ++frame) {
+                if (samples[frame] != 0) isSilent = false;
+                outputs[channel][frame] += samples[frame];
+            }
+        }
+        return isSilent ? 0 : 1;
+    });
+    os_unfair_lock_unlock(&editor->lock);
+    return isHeard;
 }

@@ -758,3 +758,11 @@
 "%lld clips were edited with %@, and the edited sound could not be found or made here. They play the original recordings. The edits are kept in the project." = "%lld clips were edited with %@, and the edited sound could not be found or made here. They play the original recordings. The edits are kept in the project.";
 "%@ has no valid license on this Mac." = "%@ has no valid license on this Mac.";
 "%@ stopped responding. It is not used again until MyDAW is restarted." = "%@ stopped responding. It is not used again until MyDAW is restarted.";
+"Edit with ARA" = "Edit with ARA";
+"Remove the Edits" = "Remove the Edits";
+"Edit clips with ARA plug-ins such as Melodyne" = "Edit clips with ARA plug-ins such as Melodyne";
+"When off, MyDAW does not open ARA plug-ins. Clips already edited still play their edited sound." = "When off, MyDAW does not open ARA plug-ins. Clips already edited still play their edited sound.";
+"MyDAW is waiting for %@, which does not respond." = "MyDAW is waiting for %@, which does not respond.";
+"You can wait, or restart MyDAW with ARA turned off. After a restart, MyDAW offers the project as it was last autosaved or saved. Changes made since then are lost. ARA can be turned on again in the settings." = "You can wait, or restart MyDAW with ARA turned off. After a restart, MyDAW offers the project as it was last autosaved or saved. Changes made since then are lost. ARA can be turned on again in the settings.";
+"Wait" = "Wait";
+"Restart with ARA Off" = "Restart with ARA Off";

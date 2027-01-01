@@ -10,6 +10,11 @@ private func atomicStore(_ pointer: UnsafeMutablePointer<Int64>, _ value: Int64)
 @_silgen_name("MyDAWMemoryFence")
 private func memoryFence()
 
+@_silgen_name("MyDAWARAEditorRender")
+private func araEditorRender(
+    _ editor: OpaquePointer, _ frames: Int32, _ isPlaying: Int32, _ position: Double,
+    _ left: UnsafeMutablePointer<Float>, _ right: UnsafeMutablePointer<Float>) -> Int32
+
 /// What one track plays, copied from its clips on the main thread so the
 /// streaming thread never touches them.
 struct TrackPlaybackPlan: @unchecked Sendable {
@@ -207,7 +212,8 @@ final class TrackRenderer: @unchecked Sendable {
         case running, anchorGeneration, anchorHost, anchorFrame, renderFrom
         case muted, lastRendered, underruns, resetDone
         case loopSequence, loopOffset, loopStart, loopEnd
-        static let count = 13
+        case preview
+        static let count = 14
     }
     private let fields = UnsafeMutablePointer<Int64>.allocate(capacity: Field.count)
     private let sequences = UnsafeMutablePointer<Int64>.allocate(capacity: TrackRenderer.slotCount)
@@ -267,8 +273,10 @@ final class TrackRenderer: @unchecked Sendable {
                 isSilence.pointee = true
                 return noErr
             }
-            return self.render(isSilence: isSilence, timestamp: timestamp, frameCount: Int(frameCount),
-                               bufferList: bufferList)
+            let status = self.render(isSilence: isSilence, timestamp: timestamp, frameCount: Int(frameCount),
+                                     bufferList: bufferList)
+            self.addPreview(isSilence: isSilence, frameCount: Int(frameCount), bufferList: bufferList)
+            return status
         }
         TrackStreamer.shared.register(self)
     }
@@ -323,6 +331,13 @@ final class TrackRenderer: @unchecked Sendable {
         memoryFence()
         store(.loopSequence, sequence + 2)
         TrackStreamer.shared.wake()
+    }
+
+    /// The window of an ARA plug-in showing clips of this track: a note held
+    /// there is heard through the track, and it follows the transport. The
+    /// editor's memory is never freed, so an address just replaced is no harm.
+    func setPreview(_ editor: OpaquePointer?) {
+        store(.preview, Int64(Int(bitPattern: editor)))
     }
 
     /// Silences the track (the armed track while it records), ramped.
@@ -490,6 +505,17 @@ final class TrackRenderer: @unchecked Sendable {
             }
         }
         return noErr
+    }
+
+    private func addPreview(isSilence: UnsafeMutablePointer<ObjCBool>, frameCount frames: Int, bufferList: UnsafeMutablePointer<AudioBufferList>) {
+        guard let editor = OpaquePointer(bitPattern: Int(load(.preview))) else { return }
+        let buffers = UnsafeMutableAudioBufferListPointer(bufferList)
+        guard buffers.count >= 2,
+              let outLeft = buffers[0].mData?.assumingMemoryBound(to: Float.self),
+              let outRight = buffers[1].mData?.assumingMemoryBound(to: Float.self) else { return }
+        let isPlaying = load(.running) != 0
+        let position = isPlaying ? max(0, renderLoop.position(load(.lastRendered) - Int64(frames))) : 0
+        if araEditorRender(editor, Int32(frames), isPlaying ? 1 : 0, Double(position), outLeft, outRight) != 0 { isSilence.pointee = false }
     }
 
     /// Takes over a changed loop once it is written completely.
