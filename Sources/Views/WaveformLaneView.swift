@@ -26,6 +26,13 @@ public struct WaveformLaneView: View {
         projectState.audioEngine.isRecordingTake(clip.id)
     }
 
+    /// Whether its start and end can be dragged, also where they lie under
+    /// another clip.
+    func isTrimmable(_ clip: AudioClip) -> Bool {
+        !clip.isFileMissing && !isLiveRecordingClip(clip)
+            && projectState.silencePreview?.clipIDs.contains(clip.id) != true
+    }
+
     public var body: some View {
         let rowHeight = TrackHeaderView.rowHeight(for: track, scale: projectState.trackHeightScale)
         ZStack(alignment: .leading) {
@@ -92,7 +99,8 @@ public struct WaveformLaneView: View {
                                 height: rowHeight - 4,
                                 layerSpans: layerSpans,
                                 layerNumber: layerNumbers[clip.id],
-                                crossfades: CrossfadeLayer.layers(under: clip, clips: laneClips, spans: layerSpans)
+                                crossfades: CrossfadeLayer.layers(under: clip, clips: laneClips, spans: layerSpans),
+                                clipsBelow: builtClips.prefix { $0 !== clip }.filter(isTrimmable)
                             )
                         }
                     }
@@ -103,7 +111,8 @@ public struct WaveformLaneView: View {
                 ZStack(alignment: .topLeading) {
                     ForEach(track.midiClips) { clip in
                         MIDIClipView(clip: clip, track: track, projectState: projectState, height: max(1, rowHeight - 4),
-                                     layerNumber: layerNumbers[clip.id])
+                                     layerNumber: layerNumbers[clip.id],
+                                     clipsBelow: Array(track.midiClips.prefix { $0 !== clip }))
                     }
                 }
                 .frame(width: timelineWidth, height: rowHeight, alignment: .topLeading)
@@ -749,6 +758,10 @@ private struct MIDIClipView: View {
     let height: CGFloat
     /// Place in the track's layer order (1 = bottom).
     let layerNumber: Int?
+    /// The clips under this one in the layer order.
+    let clipsBelow: [MIDIClip]
+    /// The edge of a clip below that is being dragged.
+    @State private var coveredTrim: CoveredEdge.ID?
     @State private var dragStartTick: Int?
     @State private var dragTrackDelta = 0
     @State private var trimStartTick: Int?
@@ -789,8 +802,16 @@ private struct MIDIClipView: View {
                 ClipLayerBadge(number: layerNumber, clipWidth: width)
                     .offset(x: 4, y: 3)
             }
-            .overlay(alignment: .leading) { edgeHandle(isStart: true) }
-            .overlay(alignment: .trailing) { edgeHandle(isStart: false) }
+            .overlay(alignment: .topLeading) {
+                ForEach(coveredEdges(width: width)) { edge in
+                    if let target = clipsBelow.first(where: { $0.id == edge.id.clipID }) {
+                        edgeHandle(of: target, isStart: edge.id.isStart, width: edge.width)
+                            .offset(x: edge.x)
+                    }
+                }
+            }
+            .overlay(alignment: .leading) { edgeHandle(of: clip, isStart: true) }
+            .overlay(alignment: .trailing) { edgeHandle(of: clip, isStart: false) }
             .contentShape(Rectangle())
             .gesture(dragGesture)
             // Selected at mouse-down. Tap gestures waited: one for the
@@ -924,10 +945,23 @@ private struct MIDIClipView: View {
         return to - from
     }
 
-    private func edgeHandle(isStart: Bool) -> some View {
+    /// The edges of the clips below that lie under this clip.
+    private func coveredEdges(width: CGFloat) -> [CoveredEdge] {
+        let origin = x(ofTick: clip.startTick)
+        return clipsBelow.flatMap { below in
+            let start = x(ofTick: below.startTick) - origin
+            return CoveredEdge.edges(
+                of: below.id, start: start, end: max(start + 2, x(ofTick: below.endTick) - origin),
+                under: width, handleWidth: Self.edgeWidth, dragged: coveredTrim)
+        }
+    }
+
+    /// The start or end of `target`: this clip, or one below whose edge lies
+    /// under this clip.
+    private func edgeHandle(of target: MIDIClip, isStart: Bool, width: CGFloat = edgeWidth) -> some View {
         Rectangle()
             .fill(Color.white.opacity(0.001))
-            .frame(width: Self.edgeWidth)
+            .frame(width: width)
             .hoverCursor(isStart ? .resizeRight : .resizeLeft)
             .background(TrimCursorTracker(cursor: isStart ? .resizeRight : .resizeLeft))
             .gesture(
@@ -935,27 +969,67 @@ private struct MIDIClipView: View {
                     .onChanged { value in
                         (isStart ? HandleCursor.resizeRight : .resizeLeft).nsCursor.set()
                         if trimStartTick == nil {
-                            projectState.selectMIDIClip(trackId: track.id, clipId: clip.id)
+                            if target !== clip {
+                                coveredTrim = CoveredEdge.ID(clipID: target.id, isStart: isStart)
+                                // Not a click on this clip at mouse-up.
+                                didRangeDrag = true
+                                DragCursor.hold((isStart ? HandleCursor.resizeRight : .resizeLeft).nsCursor) {
+                                    NSEvent.pressedMouseButtons & 1 != 0
+                                }
+                            }
+                            projectState.selectMIDIClip(trackId: track.id, clipId: target.id)
                             projectState.beginClipEdit()
-                            trimStartTick = isStart ? clip.startTick : clip.endTick
+                            trimStartTick = isStart ? target.startTick : target.endTick
                         }
                         let edgeSeconds = projectState.tempoMap.seconds(atTick: trimStartTick ?? 0)
                         let tick = projectState.snappedTick(
                             seconds: edgeSeconds + Double(value.translation.width / projectState.pixelsPerSecond)
                         )
                         if isStart {
-                            projectState.trimMIDIClipStart(clip, to: tick)
+                            projectState.trimMIDIClipStart(target, to: tick)
                         } else {
-                            projectState.trimMIDIClipEnd(clip, to: tick)
+                            projectState.trimMIDIClipEnd(target, to: tick)
                         }
                     }
                     .onEnded { _ in
                         NSCursor.arrow.set()
                         trimStartTick = nil
+                        coveredTrim = nil
                         projectState.endClipEdit()
                         projectState.audioEngine.syncAfterClipEdit(projectState.tracks, fxChannels: projectState.fxChannels)
                     }
             )
+    }
+}
+
+/// The start or end of a clip where it lies under another one. The upper clip
+/// shows a handle there, above its own body and below its own handles: the
+/// lower clip's handle gets no clicks through it.
+private struct CoveredEdge: Identifiable {
+    struct ID: Hashable {
+        let clipID: UUID
+        let isStart: Bool
+    }
+
+    let id: ID
+    /// In the upper clip, from its left edge.
+    let x: CGFloat
+    let width: CGFloat
+
+    /// The edges of a clip from `start` to `end` (points from the upper
+    /// clip's left edge) under an upper clip `upperWidth` wide. The `dragged`
+    /// one stays wherever it goes: without its view the drag would end.
+    static func edges(
+        of clipID: UUID, start: CGFloat, end: CGFloat, under upperWidth: CGFloat,
+        handleWidth: CGFloat, dragged: ID?
+    ) -> [CoveredEdge] {
+        [(true, start), (false, end - handleWidth)].compactMap { isStart, left in
+            let id = ID(clipID: clipID, isStart: isStart)
+            let x = max(0, left)
+            let width = min(upperWidth, left + handleWidth) - x
+            if width > 0 { return CoveredEdge(id: id, x: x, width: width) }
+            return id == dragged ? CoveredEdge(id: id, x: min(x, upperWidth), width: 1) : nil
+        }
     }
 }
 
@@ -1261,6 +1335,10 @@ private struct AudioClipView: View {
     let layerNumber: Int?
     /// The clips below that are heard through this one's fades.
     let crossfades: [CrossfadeLayer]
+    /// The clips under this one in the layer order whose edges can be dragged.
+    let clipsBelow: [AudioClip]
+    /// The edge of a clip below that is being dragged.
+    @State private var coveredTrim: CoveredEdge.ID?
     /// The playhead, passed in for the take being recorded only.
     let liveTime: Double?
 
@@ -1272,6 +1350,7 @@ private struct AudioClipView: View {
         layerSpans: [ClipLayerSpan],
         layerNumber: Int? = nil,
         crossfades: [CrossfadeLayer] = [],
+        clipsBelow: [AudioClip] = [],
         liveTime: Double? = nil
     ) {
         self.clip = clip
@@ -1281,6 +1360,7 @@ private struct AudioClipView: View {
         self.layerSpans = layerSpans
         self.layerNumber = layerNumber
         self.crossfades = crossfades
+        self.clipsBelow = clipsBelow
         self.liveTime = liveTime
     }
 
@@ -1344,6 +1424,7 @@ private struct AudioClipView: View {
                 .onTapGesture {
                     selectOnClick()
                 }
+                .overlay(alignment: .topLeading) { coveredTrimHandles(width: clipWidth) }
                 .offset(x: CGFloat(clip.startTime) * projectState.pixelsPerSecond)
         } else if (clip.hasWaveform || isActiveClip) && !isHiddenBeforePunchIn {
             // Drawn at the waveforms' zoom and track height, then stretched to
@@ -1468,16 +1549,19 @@ private struct AudioClipView: View {
             }
             // Under every handle, so all of them stay visible and usable.
             .overlay(alignment: .topLeading) { layerBadge(clipWidth: clipWidth) }
+            .overlay(alignment: .topLeading) {
+                if !isGeometryPreview { coveredTrimHandles(width: clipWidth) }
+            }
             .overlay(alignment: .leading) {
                 if !isGeometryPreview {
                     trimHandle(cursor: .resizeRight)
-                        .gesture(leftTrimGesture)
+                        .gesture(trimGesture(of: clip, atStart: true))
                 }
             }
             .overlay(alignment: .trailing) {
                 if !isGeometryPreview {
                     trimHandle(cursor: .resizeLeft)
-                        .gesture(rightTrimGesture)
+                        .gesture(trimGesture(of: clip, atStart: false))
                 }
             }
             .overlay(alignment: .top) {
@@ -1797,15 +1881,36 @@ private struct AudioClipView: View {
 
     /// Not drawn: the clip's own edge is the handle, and the pointer turns
     /// into a resize arrow over it. Upper half only in a take.
-    private func trimHandle(cursor: HandleCursor) -> some View {
+    private func trimHandle(cursor: HandleCursor, width: CGFloat = trimHandleWidth) -> some View {
         Color.clear
-            .frame(width: 10)
+            .frame(width: width)
             .frame(maxHeight: .infinity)
             .contentShape(Rectangle())
             .hoverCursor(cursor)
             // Its top is left to the fade dots, which reach over it there.
             .background(TrimCursorTracker(cursor: cursor, resetsOnExit: track.kind != .take).padding(.top, 8))
             .padding(.bottom, track.kind == .take ? height / 2.0 : 0.0)
+    }
+
+    private static let trimHandleWidth: CGFloat = 10
+
+    /// Handles for the start and end of the clips below, where they lie under
+    /// this clip.
+    private func coveredTrimHandles(width: CGFloat) -> some View {
+        let pps = projectState.pixelsPerSecond
+        let edges = clipsBelow.flatMap { below in
+            let start = CGFloat(below.startTime - clip.startTime) * pps
+            return CoveredEdge.edges(
+                of: below.id, start: start, end: start + max(4.0, CGFloat(below.duration) * pps),
+                under: width, handleWidth: Self.trimHandleWidth, dragged: coveredTrim)
+        }
+        return ForEach(edges) { edge in
+            if let target = clipsBelow.first(where: { $0.id == edge.id.clipID }) {
+                trimHandle(cursor: edge.id.isStart ? .resizeRight : .resizeLeft, width: edge.width)
+                    .offset(x: edge.x)
+                    .gesture(trimGesture(of: target, atStart: edge.id.isStart))
+            }
+        }
     }
 
     private var gainHandle: some View {
@@ -1938,37 +2043,33 @@ private struct AudioClipView: View {
             }
     }
 
-    private var leftTrimGesture: some Gesture {
-        DragGesture(minimumDistance: 1, coordinateSpace: .named("timeline"))
+    /// Drags the start or end of `target`: this clip, or one below whose edge
+    /// lies under this clip.
+    private func trimGesture(of target: AudioClip, atStart: Bool) -> some Gesture {
+        let cursor: HandleCursor = atStart ? .resizeRight : .resizeLeft
+        return DragGesture(minimumDistance: 1, coordinateSpace: .named("timeline"))
             .onChanged { value in
                 guard isTrimming || value.distance >= Self.moveStartDistance else { return }
-                HandleCursor.resizeRight.nsCursor.set()
+                cursor.nsCursor.set()
                 if !isTrimming {
-                    projectState.beginClipTrim(clip, on: track, atStart: true)
+                    if target !== clip {
+                        coveredTrim = CoveredEdge.ID(clipID: target.id, isStart: atStart)
+                        // Not a click on this clip at mouse-up.
+                        didRangeDrag = true
+                        DragCursor.hold(cursor.nsCursor) { NSEvent.pressedMouseButtons & 1 != 0 }
+                    }
+                    projectState.beginClipTrim(target, on: track, atStart: atStart)
                     isTrimming = true
                 }
                 // Past the file's first sample (or the minimum length) the
                 // edge stops instead of the clip moving.
-                let time = max(0.0, Double(value.location.x / projectState.pixelsPerSecond))
-                projectState.clipHandleEdit?.trimStart(to: projectState.snappedTimelineTime(time))
-            }
-            .onEnded { _ in
-                resetResizeState()
-                projectState.endClipHandleEdit()
-            }
-    }
-
-    private var rightTrimGesture: some Gesture {
-        DragGesture(minimumDistance: 1, coordinateSpace: .named("timeline"))
-            .onChanged { value in
-                guard isTrimming || value.distance >= Self.moveStartDistance else { return }
-                HandleCursor.resizeLeft.nsCursor.set()
-                if !isTrimming {
-                    projectState.beginClipTrim(clip, on: track, atStart: false)
-                    isTrimming = true
+                let time = projectState.snappedTimelineTime(
+                    max(0.0, Double(value.location.x / projectState.pixelsPerSecond)))
+                if atStart {
+                    projectState.clipHandleEdit?.trimStart(to: time)
+                } else {
+                    projectState.clipHandleEdit?.trimEnd(to: time)
                 }
-                let time = max(0.0, Double(value.location.x / projectState.pixelsPerSecond))
-                projectState.clipHandleEdit?.trimEnd(to: projectState.snappedTimelineTime(time))
             }
             .onEnded { _ in
                 resetResizeState()
@@ -1994,6 +2095,7 @@ private struct AudioClipView: View {
 
     private func resetResizeState() {
         isTrimming = false
+        coveredTrim = nil
         gainStartDB = nil
         fadeInStartDuration = nil
         fadeOutStartDuration = nil

@@ -30,6 +30,7 @@ Released: 2027-01-02
 - When the volume of only one piece of a split clip is changed, the cut now becomes a **crossfade** automatically, so the level no longer jumps.
 - When an older copy of MyDAW was left on the Mac, double-clicking a project file could start that one. The newer one is now chosen.
 - When Repeat is on while recording, its button and the range on the ruler are now shown in grey, as recordings do not repeat.
+- Where clips overlap, the **left and right edges of the lower clip can now be dragged** even where they lie under the upper one. MIDI clips work the same way.
 
 ## Changes in 6.1
 
