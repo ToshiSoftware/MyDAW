@@ -55,6 +55,7 @@ final class OfflineMasterRender: @unchecked Sendable {
     private var isDone = false
     private var written: Int64 = 0
     private var failure: Error?
+    private var cycleStart: TimeInterval?
 
     init(
         engine: AVAudioEngine, file: AVAudioFile, renderers: [TrackRenderer], sampleRate: Double,
@@ -74,6 +75,15 @@ final class OfflineMasterRender: @unchecked Sendable {
     var status: (written: Int64, isDone: Bool, failure: Error?) {
         lock.withLock { (written, isDone, failure) }
     }
+
+    /// How long the cycle under way has taken: milliseconds as a rule, longer
+    /// when a plug-in waits for something in it, or hangs.
+    var cycleAge: TimeInterval {
+        lock.withLock { cycleStart.map { ProcessInfo.processInfo.systemUptime - $0 } ?? 0 }
+    }
+
+    /// The file is of no use any more, its thread hanging until MyDAW ends.
+    func removeFile() { try? FileManager.default.removeItem(at: file.url) }
 
     func start() {
         finished.enter()
@@ -97,10 +107,40 @@ final class OfflineMasterRender: @unchecked Sendable {
         thread.start()
     }
 
-    /// Ends the render; on return its thread no longer touches the engine.
-    func cancelAndWait() {
-        lock.withLock { isCancelled = true }
-        finished.wait()
+    func cancel() { lock.withLock { isCancelled = true } }
+
+    /// Ends the render; once true is returned its thread no longer touches
+    /// the engine. False when it has not ended after `seconds`: a plug-in
+    /// hangs in there, and the engine's lock is held until it returns.
+    /// The main thread goes on meanwhile: offline, an instrument may wait in
+    /// its render for something done there (a singing instrument for its voice).
+    @MainActor func cancelAndWait(atMost seconds: Double) async -> Bool {
+        cancel()
+        return await withCheckedContinuation { continuation in
+            // Both blocks run on the main queue.
+            nonisolated(unsafe) var isAnswered = false
+            let answer = { (hasEnded: Bool) in
+                guard !isAnswered else { return }
+                isAnswered = true
+                continuation.resume(returning: hasEnded)
+            }
+            finished.notify(queue: .main) { answer(true) }
+            if seconds < .infinity {
+                DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { answer(false) }
+            }
+        }
+    }
+
+    /// The same for a caller on the main thread that cannot be suspended.
+    /// False when the render has not ended after `seconds`.
+    func cancelAndWaitRunningMainLoop(atMost seconds: Double) -> Bool {
+        cancel()
+        let end = ProcessInfo.processInfo.systemUptime + seconds
+        while finished.wait(timeout: .now()) == .timedOut {
+            guard ProcessInfo.processInfo.systemUptime < end else { return false }
+            RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: 0.01))
+        }
+        return true
     }
 
     private var cancelled: Bool { lock.withLock { isCancelled } }
@@ -123,9 +163,11 @@ final class OfflineMasterRender: @unchecked Sendable {
             let frames = AVAudioFrameCount(min(Int64(Self.framesPerCycle), total - position))
             var result: Result<AVAudioEngineManualRenderingStatus, Error> = .success(.error)
             let engine = self.engine
+            lock.withLock { cycleStart = ProcessInfo.processInfo.systemUptime }
             let raised = ObjCExceptionCatcher.run {
                 result = Result { try engine.renderOffline(frames, to: buffer) }
             }
+            lock.withLock { cycleStart = nil }
             if let raised { throw Self.error(raised) }
             switch try result.get() {
             case .success:

@@ -20,6 +20,12 @@ public struct ExportSettings: Codable, Equatable {
     public static let sampleRates: [Double] = [44100.0, 48000.0, 96000.0]
     /// MPEG-1 Layer III stops at 48 kHz.
     public static let mp3SampleRates: [Double] = [44100.0, 48000.0]
+    /// "44.1 kHz", "48 kHz".
+    public static func sampleRateLabel(_ rate: Double) -> String {
+        rate.truncatingRemainder(dividingBy: 1000) == 0
+            ? "\(Int(rate / 1000)) kHz"
+            : String(format: "%.1f kHz", rate / 1000)
+    }
     public static let wavBitDepths: [Int] = [16, 24]
     public static let mp3Bitrates: [Int] = [128, 192, 256, 320]
 

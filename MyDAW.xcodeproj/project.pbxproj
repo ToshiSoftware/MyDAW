@@ -33,6 +33,7 @@
 		DAWB01060000000000000001 /* BasePitch.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF01060000000000000001 /* BasePitch.swift */; };
 		DAWB010C0000000000000001 /* ARAClipHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF010C0000000000000001 /* ARAClipHost.swift */; };
 		DAWB010E0000000000000001 /* ARAWatchdog.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF010E0000000000000001 /* ARAWatchdog.swift */; };
+		DAWB01110000000000000001 /* ARATempoBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF01110000000000000001 /* ARATempoBridge.swift */; };
 		DAWB010D0000000000000001 /* ARAClipEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF010D0000000000000001 /* ARAClipEditor.swift */; };
 		DAWB010B0000000000000001 /* ARAPluginCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF010B0000000000000001 /* ARAPluginCatalog.swift */; };
 		DAWB00A50000000000000001 /* TrackRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF00A50000000000000001 /* TrackRenderer.swift */; };
@@ -163,6 +164,7 @@
 		DAWF01060000000000000001 /* BasePitch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BasePitch.swift; sourceTree = "<group>"; };
 		DAWF010C0000000000000001 /* ARAClipHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ARAClipHost.swift; sourceTree = "<group>"; };
 		DAWF010E0000000000000001 /* ARAWatchdog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ARAWatchdog.swift; sourceTree = "<group>"; };
+		DAWF01110000000000000001 /* ARATempoBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ARATempoBridge.swift; sourceTree = "<group>"; };
 		DAWF010D0000000000000001 /* ARAClipEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ARAClipEditor.swift; sourceTree = "<group>"; };
 		DAWF010B0000000000000001 /* ARAPluginCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ARAPluginCatalog.swift; sourceTree = "<group>"; };
 		DAWF00A50000000000000001 /* TrackRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackRenderer.swift; sourceTree = "<group>"; };
@@ -365,6 +367,7 @@
 				DAWF01060000000000000001 /* BasePitch.swift */,
 				DAWF010C0000000000000001 /* ARAClipHost.swift */,
 				DAWF010E0000000000000001 /* ARAWatchdog.swift */,
+				DAWF01110000000000000001 /* ARATempoBridge.swift */,
 				DAWF010D0000000000000001 /* ARAClipEditor.swift */,
 				DAWF010B0000000000000001 /* ARAPluginCatalog.swift */,
 				DAWF00060000000000000001 /* AudioDeviceManager.swift */,
@@ -613,6 +616,7 @@
 				DAWB01060000000000000001 /* BasePitch.swift in Sources */,
 				DAWB010C0000000000000001 /* ARAClipHost.swift in Sources */,
 				DAWB010E0000000000000001 /* ARAWatchdog.swift in Sources */,
+				DAWB01110000000000000001 /* ARATempoBridge.swift in Sources */,
 				DAWB010D0000000000000001 /* ARAClipEditor.swift in Sources */,
 				DAWB010B0000000000000001 /* ARAPluginCatalog.swift in Sources */,
 				DAWB00A50000000000000001 /* TrackRenderer.swift in Sources */,

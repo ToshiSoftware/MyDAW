@@ -36,6 +36,10 @@ MyDAWARADocument* MyDAWARAOpenDocument(
 // Removes what is still in it, renderers included. 0 when the plug-in has
 // failed: the document is then still there and may still read recordings.
 int MyDAWARACloseDocument(MyDAWARADocument* document);
+// A document whose only purpose is to tell the plug-in the song (SetSong),
+// which hands it on to an instrument of its maker. It holds one silent clip,
+// unseen and unheard; without one the instrument does not connect.
+MyDAWARADocument* MyDAWARAOpenBridge(uint32_t type, uint32_t subtype, uint32_t manufacturer);
 // The format the plug-in saves edits in, and whether it reads another one.
 const char* MyDAWARAArchiveID(MyDAWARADocument* document);
 int MyDAWARACanRead(MyDAWARADocument* document, const char* archiveID);

@@ -277,21 +277,10 @@ final class ARAClipEditor: NSObject, NSWindowDelegate {
         guard let project, let document, project.tempoMap != song else { return }
         let map = project.tempoMap
         song = map
-        // Time runs straight between the points: more of them where the
-        // tempo changes gradually.
-        var ticks = Set(map.tempos.map { Double($0.tick) })
-        for (point, next) in zip(map.tempos, map.tempos.dropFirst()) where point.isGradual {
-            let steps = min(256, max(1, (next.tick - point.tick) / MIDITiming.ticksPerBeat))
-            for step in 1..<max(2, steps) { ticks.insert(Double(point.tick) + Double(next.tick - point.tick) * Double(step) / Double(steps)) }
-        }
-        ticks.insert(0)
-        ticks.insert(Double((map.tempos.last?.tick ?? 0) + MIDITiming.ticksPerBeat * 4))
-        let sorted = ticks.sorted(), beat = Double(MIDITiming.ticksPerBeat)
-        let meters = map.meters
+        let line = map.araTimeline(stepsPerBeat: 1, limit: 256)
         araSetSong(
-            document.pointer, sorted.map { map.seconds(atTick: $0) }, sorted.map { $0 / beat }, Int32(sorted.count),
-            meters.map { Double(map.bar($0.bar).startTick) / beat }, meters.map { Int32($0.meter.beatsPerBar) },
-            meters.map { Int32($0.meter.beatUnit) }, Int32(meters.count))
+            document.pointer, line.times, line.quarters, Int32(line.times.count),
+            line.barQuarters, line.numerators, line.denominators, Int32(line.barQuarters.count))
     }
 
     // MARK: The window

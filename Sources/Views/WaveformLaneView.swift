@@ -1889,9 +1889,8 @@ private struct AudioClipView: View {
                 guard isTrimming || value.distance >= Self.moveStartDistance else { return }
                 HandleCursor.resizeRight.nsCursor.set()
                 if !isTrimming {
-                    projectState.beginClipHandleEdit(clip, on: track)
+                    projectState.beginClipTrim(clip, on: track, atStart: true)
                     isTrimming = true
-                    projectState.trimmedClipIDs = projectState.clipHandleEdit?.clipIDs ?? []
                 }
                 // Past the file's first sample (or the minimum length) the
                 // edge stops instead of the clip moving.
@@ -1910,9 +1909,8 @@ private struct AudioClipView: View {
                 guard isTrimming || value.distance >= Self.moveStartDistance else { return }
                 HandleCursor.resizeLeft.nsCursor.set()
                 if !isTrimming {
-                    projectState.beginClipHandleEdit(clip, on: track)
+                    projectState.beginClipTrim(clip, on: track, atStart: false)
                     isTrimming = true
-                    projectState.trimmedClipIDs = projectState.clipHandleEdit?.clipIDs ?? []
                 }
                 let time = max(0.0, Double(value.location.x / projectState.pixelsPerSecond))
                 projectState.clipHandleEdit?.trimEnd(to: projectState.snappedTimelineTime(time))

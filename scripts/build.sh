@@ -11,7 +11,7 @@ echo " Building MyDAW (Mac / Apple Silicon)   "
 echo "========================================"
 
 APP_NAME="MyDAW"
-BASE_VERSION="6.1"
+BASE_VERSION="6.2"
 BUILD_VERSION="${BASE_VERSION}.$(date +%Y%m%d.%H%M)"
 BUILD_DIR="$PROJECT_DIR/build"
 APP_BUNDLE="$BUILD_DIR/$APP_NAME.app"
@@ -110,6 +110,11 @@ cp -R Tools/mydaw-mcp "$CACHE_DIR/Tools/"
 echo "Copying Info.plist and app icon..."
 cp "Info.plist" "$CONTENTS_DIR/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $BUILD_VERSION" "$CONTENTS_DIR/Info.plist"
+# macOS opens .mydaw files with the newest copy of MyDAW on the Mac, told by
+# this number: date and time of the build, e.g. 20270102.953.
+BUILD_TIME="${BUILD_VERSION##*.}"
+BUILD_DATE="${BUILD_VERSION%.*}"
+/usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${BUILD_DATE##*.}.$((10#$BUILD_TIME))" "$CONTENTS_DIR/Info.plist"
 echo "Build version: $BUILD_VERSION"
 # GUI translations (en.lproj / ja.lproj)
 rm -rf "$RESOURCES_DIR"/*.lproj

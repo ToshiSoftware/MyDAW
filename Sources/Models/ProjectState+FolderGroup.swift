@@ -40,13 +40,17 @@ struct ClipHandleEdit {
         }
     }
 
-    var clipIDs: Set<UUID> { Set(members.map(\.clip.id)) }
+    var clipIDs: Set<UUID> { Set((members + neighbours).map(\.clip.id)) }
 
     /// The dragged clip first.
     private let members: [Member]
+    /// The clips joined to the dragged edge: their adjoining edge goes along.
+    private let neighbours: [Member]
+    var hasNeighbours: Bool { !neighbours.isEmpty }
 
-    init(_ clips: [AudioClip]) {
+    init(_ clips: [AudioClip], neighbours: [AudioClip] = []) {
         members = clips.map(Member.init)
+        self.neighbours = neighbours.map(Member.init)
     }
 
     func setFade(atStart: Bool, _ duration: Double) {
@@ -85,9 +89,40 @@ struct ClipHandleEdit {
     /// of the files has, nor closer than the shortest clip to an end.
     func trimStart(to time: Double) {
         guard let dragged = members.first else { return }
-        let lower = members.map { -$0.sourceStart }.max() ?? 0
-        let upper = members.map { $0.duration - AudioClip.minimumDuration }.min() ?? 0
-        let delta = min(upper, max(lower, time - dragged.start))
+        let limits = Self.startLimits(members).clamped(to: Self.endLimits(neighbours))
+        let delta = min(limits.upperBound, max(limits.lowerBound, time - dragged.start))
+        Self.moveStarts(of: members, by: delta)
+        Self.moveEnds(of: neighbours, by: delta)
+    }
+
+    /// Moves the end edges to `time`: no further than the last sample any of
+    /// the files has, nor closer than the shortest clip to a start.
+    func trimEnd(to time: Double) {
+        guard let dragged = members.first else { return }
+        let limits = Self.endLimits(members).clamped(to: Self.startLimits(neighbours))
+        let delta = min(limits.upperBound, max(limits.lowerBound, time - dragged.start - dragged.duration))
+        Self.moveEnds(of: members, by: delta)
+        Self.moveStarts(of: neighbours, by: delta)
+    }
+
+    // How far the edges of all the clips can move, always including 0.
+
+    private static func startLimits(_ members: [Member]) -> ClosedRange<Double> {
+        let lower = members.map { -$0.sourceStart }.max() ?? -.infinity
+        let upper = members.map { $0.duration - AudioClip.minimumDuration }.min() ?? .infinity
+        return min(0, lower)...max(0, upper)
+    }
+
+    private static func endLimits(_ members: [Member]) -> ClosedRange<Double> {
+        let lower = members.map { AudioClip.minimumDuration - $0.duration }.max() ?? -.infinity
+        // A missing file's length is not known.
+        let upper = members.map {
+            $0.clip.originalDuration > 0 ? $0.clip.originalDuration - $0.sourceStart - $0.duration : .infinity
+        }.min() ?? .infinity
+        return min(0, lower)...max(0, upper)
+    }
+
+    private static func moveStarts(of members: [Member], by delta: Double) {
         for member in members {
             member.clip.setTrim(
                 startTime: member.start + delta,
@@ -97,17 +132,7 @@ struct ClipHandleEdit {
         }
     }
 
-    /// Moves the end edges to `time`: no further than the last sample any of
-    /// the files has, nor closer than the shortest clip to a start.
-    func trimEnd(to time: Double) {
-        guard let dragged = members.first else { return }
-        // A missing file's length is not known.
-        let upper = members.map {
-            $0.clip.originalDuration > 0
-                ? max(AudioClip.minimumDuration, $0.clip.originalDuration - $0.sourceStart) - $0.duration : .infinity
-        }.min() ?? 0
-        let lower = members.map { AudioClip.minimumDuration - $0.duration }.max() ?? 0
-        let delta = max(lower, min(upper, time - dragged.start - dragged.duration))
+    private static func moveEnds(of members: [Member], by delta: Double) {
         for member in members {
             member.clip.setTrim(
                 startTime: member.start, sourceStartTime: member.sourceStart, duration: member.duration + delta)
@@ -487,10 +512,44 @@ extension ProjectState {
         selectClip(trackId: track.id, clipId: clip.id)
     }
 
+    /// Starts a drag of a clip's start or end edge. Where the clip was split
+    /// there and the cut has no fade, the other piece's edge goes along, so
+    /// only the place of the cut changes.
+    func beginClipTrim(_ clip: AudioClip, on track: AudioTrack, atStart: Bool) {
+        beginClipHandleEdit(clip, on: track)
+        let edit = ClipHandleEdit(
+            groupClips(of: clip, on: track).map(\.clip),
+            neighbours: joinedClips(to: clip, on: track, atStart: atStart))
+        clipHandleEdit = edit
+        trimmedClipIDs = edit.clipIDs
+    }
+
+    /// The piece of the same recording that goes on where `clip` starts or
+    /// ends, with the clips that go with it in a group; none when its gain is
+    /// another, or there is a fade at the cut on any of the tracks.
+    private func joinedClips(to clip: AudioClip, on track: AudioTrack, atStart: Bool) -> [AudioClip] {
+        func edge(_ clip: AudioClip, atStart: Bool) -> Double {
+            atStart ? clip.startTime : clip.startTime + clip.duration
+        }
+        func hasFade(_ clip: AudioClip, atStart: Bool) -> Bool {
+            (atStart ? clip.fadeInDuration : clip.fadeOutDuration) > 0
+        }
+        guard let neighbour = track.clips.last(where: {
+            $0 !== clip && Self.playsOn($0, clip) && $0.gainDB == clip.gainDB
+                && abs(edge($0, atStart: !atStart) - edge(clip, atStart: atStart)) < 1e-5
+        }) else { return [] }
+        let neighbours = groupClips(of: neighbour, on: track).map(\.clip)
+        guard !groupClips(of: clip, on: track).contains(where: { hasFade($0.clip, atStart: atStart) }),
+              !neighbours.contains(where: { hasFade($0, atStart: !atStart) }) else { return [] }
+        return neighbours
+    }
+
     func endClipHandleEdit() {
+        // A cut moved with both its pieces stays without a fade.
+        let joined = clipHandleEdit.map { $0.hasNeighbours ? $0.clipIDs : [] } ?? []
         clipHandleEdit = nil
         if !trimmedClipIDs.isEmpty { trimmedClipIDs = [] }
-        endClipEdit()
+        endClipEdit(keepingFadesOf: joined)
         audioEngine.syncAfterClipEdit(tracks, fxChannels: fxChannels)
     }
 

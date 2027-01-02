@@ -72,6 +72,7 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
         didSet {
             guard tempoMap != oldValue else { return }
             HostMusicalContext.shared.setTempoMap(tempoMap)
+            araTempoBridge.songChanged()
             if tempoMap.tempos != oldValue.tempos {
                 updateMIDIPlans()
             }
@@ -285,7 +286,18 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
     private var pluginWindows: [UUID: NSWindow] = [:]
     /// Instrument plug-ins by track, with the plug-in ID each one is (or is
     /// being) built for.
-    private var instrumentUnits: [UUID: AVAudioUnit] = [:]
+    private var instrumentUnits: [UUID: AVAudioUnit] = [:] {
+        didSet {
+            araTempoBridge.setInstruments(instrumentUnits.values.map { (ObjectIdentifier($0), $0.audioComponentDescription) })
+        }
+    }
+    private(set) lazy var araTempoBridge = ARATempoBridge(
+        song: { [weak self] in self?.tempoMap ?? TempoMap() },
+        isBusy: { [weak self] in
+            guard let self else { return true }
+            return isPlaying || isRecording || isRenderingOffline
+        },
+        isOn: { ARAClipHost.isOn })
     private var instrumentPluginIDs: [UUID: UUID] = [:]
     private var instrumentGenerations: [UUID: Int] = [:]
     private var instrumentFeeders: [UUID: InstrumentMIDIFeeder] = [:]
@@ -350,6 +362,18 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
     private var restoredPluginStateIDs: Set<UUID> = []
     private var pluginUIRequests: Set<UUID> = []
     private var pendingPluginUIRequests: Set<UUID> = []
+    /// Out of the engine, for the next track that wants one (`parkInstrument`).
+    private var parkedInstruments: [ParkedInstrument] = []
+    private var parkedDisposal: DispatchWorkItem?
+    private struct ParkedInstrument {
+        let unit: AVAudioUnit
+        /// Its own view, which such an instrument makes only once, and the
+        /// (hidden) window it is in.
+        var viewController: NSViewController?
+        var window: NSWindow?
+    }
+    /// The state such an instrument had when it was new.
+    private var blankInstrumentStates: [ObjectIdentifier: [String: Any]] = [:]
     private var hasWarmedUpAudioGraph = false
     private let pluginUIRequestQueue = DispatchQueue(
         label: "MyDAW.plugin-ui-request",
@@ -611,6 +635,23 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
     /// True while the engine is off its output device for an offline export.
     private(set) var isRenderingOffline = false
     private var offlineRender: OfflineMasterRender?
+    /// The plug-ins' states as an offline export began: what is saved while
+    /// it runs, as one that hangs in the render may hang in giving them too.
+    private var offlineExportStates: [UUID: PluginStateDocument]?
+    /// How long a cancelled offline export may take to end before its
+    /// plug-ins count as not responding.
+    static let renderEndPatience = 10.0
+    /// A cancelled offline export does not end. Until it does, nothing may
+    /// call the engine: its lock is held, and the caller would wait for ever.
+    private(set) var isRenderHung = false
+    enum OfflineRenderEnd { case awaited, overdue, reached }
+    /// The end of an offline export's render: waited for (a moment, as a
+    /// rule), then reached, or overdue before that (`isRenderHung`).
+    var onOfflineRenderEnd: ((OfflineRenderEnd) -> Void)?
+    /// How long a plug-in has kept an offline export waiting, again and again
+    /// while it does; 0 when the export goes on.
+    var onOfflineRenderStall: ((TimeInterval) -> Void)?
+    private static let renderStallLimit = 0.3
 
     // Timers
     private var playheadTimer: Timer?
@@ -1110,6 +1151,16 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
             result[state.pluginID] = state.format
         }
         restoredPluginStateIDs.removeAll()
+        // The same project opened again, or a copy of it: its plug-ins are
+        // there already, and stay, but with the settings they have now.
+        for (pluginID, instance) in vst3Instances {
+            if let state = savedPluginStates[pluginID], !instance.restoreState(state) {
+                print("Failed to restore VST3 state for plugin \(pluginID)")
+            }
+        }
+        for (pluginID, audioUnit) in pluginAudioUnits {
+            restoreSavedState(for: pluginID, audioUnit: audioUnit)
+        }
     }
 
     /// A plug-in's state, nil when it raises an exception while giving it
@@ -1189,6 +1240,7 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
             // The project's state must not replace this one afterwards.
             pluginStateRestoreTasks.removeValue(forKey: pluginID)?.cancel()
             restoredPluginStateIDs.insert(pluginID)
+            pluginAudioUnits[pluginID].map { araTempoBridge.instrumentRestored(ObjectIdentifier($0)) }
         }
         return applied
     }
@@ -1213,6 +1265,7 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
     /// A plug-in's state as the project file stores it: the live one, or the
     /// saved one when there is no live instance or it is not restored yet.
     private func currentState(for pluginID: UUID) -> PluginStateDocument? {
+        if let offlineExportStates { return offlineExportStates[pluginID] }
         if let instance = vst3Instances[pluginID], let data = instance.captureState() {
             return PluginStateDocument(pluginID: pluginID, stateData: data, format: "vst3-state")
         }
@@ -1276,6 +1329,10 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
             // Let the running engine render before applying a document state.
             // This avoids racing AU initialization with state restoration.
             try? await Task.sleep(nanoseconds: 500_000_000)
+            // Asking the engine could wait forever then (see checkTrackMeters).
+            while self?.isRenderingOffline == true, !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 100_000_000)
+            }
             guard let self,
                   !Task.isCancelled,
                   let currentAudioUnit = self.pluginAudioUnits[pluginID],
@@ -1329,6 +1386,7 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
                 unit.fullStateForDocument = state
             }
             self.restoredPluginStateIDs.insert(pluginID)
+            self.araTempoBridge.instrumentRestored(ObjectIdentifier(audioUnit))
             print("Restored saved state for plugin \(pluginID)")
             self.pluginStateRestoreTasks.removeValue(forKey: pluginID)
         }
@@ -2219,6 +2277,9 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
     /// keeps advancing — every track's unit must render too, silent or not;
     /// one that stays idle for a second is logged once per playback.
     private func checkTrackMeters(cycles: [UUID: Int]) {
+        // Asking the engine waits for its render, and offline an instrument
+        // may wait in there for the main thread: neither would go on.
+        guard !isRenderingOffline else { return }
         let now = ProcessInfo.processInfo.systemUptime
         let running = engine.isRunning
         if running != wasEngineRunning {
@@ -2341,9 +2402,13 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
         let instrumentIDs = Set(instrumentPlugins.map(\.id))
         let activePluginIDs = Set(allPlugins.map(\.id)).union(instrumentIDs)
         let removedPluginIDs = Set(pluginDescriptors.keys).subtracting(activePluginIDs)
+        let builtInstrumentIDs = Set(instrumentPluginIDs.values)
         for pluginID in removedPluginIDs {
-            closePluginWindow(pluginID: pluginID)
-            pluginViewControllers.removeValue(forKey: pluginID)
+            // An instrument's window goes, or is kept, with the instrument.
+            if !builtInstrumentIDs.contains(pluginID) {
+                closePluginWindow(pluginID: pluginID)
+                pluginViewControllers.removeValue(forKey: pluginID)
+            }
             pluginUIRequests.remove(pluginID)
             pendingPluginUIRequests.remove(pluginID)
         }
@@ -2673,71 +2738,109 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
         noteGraphEvent("instrument load \(desired.name)")
         // On the main thread, as for every AU: an in-process unit runs its
         // constructor on the calling thread, and some need the main one
-        // (Synthesizer V creates a WKWebViewConfiguration there, and WebKit
+        // (a singing instrument creates a WKWebViewConfiguration there, and WebKit
         // traps when it first initializes on any other thread).
         DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            if instrumentGenerations[trackID] == generation,
+               let index = parkedInstruments.firstIndex(where: {
+                   ARATempoPair.index(of: $0.unit.audioComponentDescription) == ARATempoPair.index(of: desired.audioComponentDescription)
+                       && self.blankInstrumentStates[ObjectIdentifier($0.unit)] != nil
+               }) {
+                let parked = parkedInstruments.remove(at: index)
+                finishInstrument(parked.unit, error: nil, desired, generation, for: track, output: output, format: format)
+                adoptEditor(of: parked, for: desired.id, title: desired.name)
+                return
+            }
             AVAudioUnit.instantiate(
                 with: desired.audioComponentDescription,
                 options: [],
                 completionHandler: { audioUnit, error in
                     HostMusicalContext.shared.attach(to: audioUnit?.auAudioUnit)
                     DispatchQueue.main.async {
-                        guard let self,
-                              self.instrumentGenerations[trackID] == generation,
-                              self.trackOutputNodes[trackID] === output else { return }
-                        track.isInstrumentLoading = false
-                        // Instruments have no input; the output bus gets the
-                        // chain format before anything allocates the unit.
-                        let audioUnit = audioUnit.flatMap {
-                            self.acceptsChainFormat($0, format: format, name: desired.name) ? $0 : nil
-                        }
-                        guard let audioUnit else {
-                            self.markPluginUnavailable(desired.id)
-                            print("Failed to load instrument \(desired.name): \(error.map { "\($0)" } ?? "format refused")")
-                            return
-                        }
-                        let wasEngineRunning = self.engine.isRunning
-                        if wasEngineRunning {
-                            self.engine.stop()
-                        }
-                        self.engineAttach(audioUnit)
-                        self.prepareExtraOutputBuses(of: audioUnit, format: format)
-                        self.engineConnect(
-                            audioUnit,
-                            to: output,
-                            fromBus: 0,
-                            toBus: output.nextAvailableInputBus,
-                            format: format
-                        )
-                        self.instrumentUnits[trackID] = audioUnit
-                        self.syncInstrumentOutputs(format: format)
-                        self.unavailablePluginIDs.remove(desired.id)
-                        self.pluginChannelNames[desired.id] = track.name
-                        self.replacePluginAudioUnit(audioUnit, for: desired.id)
-                        if !self.engine.isRunning {
-                            try? self.startEngine()
-                        }
-                        self.restoreSavedState(for: desired.id, audioUnit: audioUnit)
-                        let feeder = self.instrumentFeeders[trackID] ?? InstrumentMIDIFeeder()
-                        self.instrumentFeeders[trackID] = feeder
-                        feeder.attach(to: audioUnit.auAudioUnit, sampleRate: self.hardwareSampleRate)
-                        self.updateLiveMIDITargets()
-                        self.updateLatencyCompensation()
-                        self.retryPendingPluginUIRequest(for: desired.id)
-                        self.noteGraphEvent("instrument ready \(desired.name)")
+                        self.finishInstrument(audioUnit, error: error, desired, generation, for: track, output: output, format: format)
                     }
                 }
             )
         }
     }
 
+    /// Puts an instrument that was built (or parked) into the engine.
+    private func finishInstrument(
+        _ audioUnit: AVAudioUnit?, error: Error?, _ desired: TrackPluginDescriptor, _ generation: Int,
+        for track: AudioTrack, output: AVAudioMixerNode, format: AVAudioFormat
+    ) {
+        let trackID = track.id
+        if let audioUnit, ARATempoPair.index(of: audioUnit.audioComponentDescription) != nil,
+           blankInstrumentStates[ObjectIdentifier(audioUnit)] == nil {
+            let unit = audioUnit.auAudioUnit
+            let (blank, failure) = ObjCExceptionCatcher.value([String: Any]?.none) { unit.fullState }
+            if let failure { noteGraphEvent("reading the blank state failed: \(failure)") }
+            blankInstrumentStates[ObjectIdentifier(audioUnit)] = blank
+        }
+        guard instrumentGenerations[trackID] == generation,
+              trackOutputNodes[trackID] === output else {
+            if let audioUnit { parkInstrument(ParkedInstrument(unit: audioUnit)) }
+            return
+        }
+        track.isInstrumentLoading = false
+        // Instruments have no input; the output bus gets the
+        // chain format before anything allocates the unit.
+        let audioUnit = audioUnit.flatMap {
+            acceptsChainFormat($0, format: format, name: desired.name) ? $0 : nil
+        }
+        guard let audioUnit else {
+            markPluginUnavailable(desired.id)
+            print("Failed to load instrument \(desired.name): \(error.map { "\($0)" } ?? "format refused")")
+            return
+        }
+        let wasEngineRunning = engine.isRunning
+        if wasEngineRunning {
+            engine.stop()
+        }
+        engineAttach(audioUnit)
+        prepareExtraOutputBuses(of: audioUnit, format: format)
+        engineConnect(
+            audioUnit,
+            to: output,
+            fromBus: 0,
+            toBus: output.nextAvailableInputBus,
+            format: format
+        )
+        instrumentUnits[trackID] = audioUnit
+        syncInstrumentOutputs(format: format)
+        unavailablePluginIDs.remove(desired.id)
+        pluginChannelNames[desired.id] = track.name
+        replacePluginAudioUnit(audioUnit, for: desired.id)
+        if !engine.isRunning {
+            try? startEngine()
+        }
+        restoreSavedState(for: desired.id, audioUnit: audioUnit)
+        let feeder = instrumentFeeders[trackID] ?? InstrumentMIDIFeeder()
+        instrumentFeeders[trackID] = feeder
+        feeder.attach(to: audioUnit.auAudioUnit, sampleRate: hardwareSampleRate)
+        updateLiveMIDITargets()
+        updateLatencyCompensation()
+        retryPendingPluginUIRequest(for: desired.id)
+        noteGraphEvent("instrument ready \(desired.name)")
+    }
+
     private func removeInstrument(of trackID: UUID) {
         instrumentGenerations[trackID, default: 0] += 1
         syncedTracks.first(where: { $0.id == trackID })?.isInstrumentLoading = false
+        var parked = instrumentUnits[trackID].map { ParkedInstrument(unit: $0) }
         if let pluginID = instrumentPluginIDs.removeValue(forKey: trackID) {
+            if let unit = parked?.unit, ARATempoPair.index(of: unit.audioComponentDescription) != nil,
+               let viewController = pluginViewControllers[pluginID] {
+                parked?.viewController = viewController
+                parked?.window = pluginWindows.removeValue(forKey: pluginID)
+                parked?.window?.orderOut(nil)
+            }
             closePluginWindow(pluginID: pluginID)
             pluginViewControllers.removeValue(forKey: pluginID)
             pendingPluginUIRequests.remove(pluginID)
+            pluginUIRequests.remove(pluginID)
+            pluginStateRestoreTasks.removeValue(forKey: pluginID)?.cancel()
             pluginAudioUnits.removeValue(forKey: pluginID)
         }
         instrumentFeeders[trackID]?.detach()
@@ -2746,6 +2849,7 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
             instrumentOutputWires = instrumentOutputWires.filter { $0.value.unit != unitID }
             engineDisconnectOutput(unit)
             engineDetach(unit)
+            if let parked { parkInstrument(parked) }
             if let mainDelay = instrumentMainDelayNodes.removeValue(forKey: trackID) {
                 engineDisconnectOutput(mainDelay)
                 engineDetach(mainDelay)
@@ -2753,6 +2857,75 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
         }
         updateLiveMIDITargets()
         updateLatencyCompensation()
+    }
+
+    /// Keeps an instrument of `ARATempoPair` that is out of the engine; others
+    /// are just let go. When one of these singing instruments is disposed of,
+    /// another that stays may still refer to it and crash. So the next track
+    /// takes the parked one over, and they are disposed of only when none is in
+    /// use (before the bridge closes, which waits a little longer).
+    private func parkInstrument(_ parked: ParkedInstrument) {
+        let unit = parked.unit
+        guard ARATempoPair.index(of: unit.audioComponentDescription) != nil else { return }
+        if let blank = blankInstrumentStates[ObjectIdentifier(unit)] {
+            let auAudioUnit = unit.auAudioUnit
+            let isBlank = guardedEngineCall("blank state of a parked instrument") { auAudioUnit.fullState = blank }
+            // It would bring the song of its old track along: not taken over.
+            if !isBlank { blankInstrumentStates[ObjectIdentifier(unit)] = nil }
+        }
+        parkedInstruments.append(parked)
+        disposeOfParkedInstruments(after: 3)
+    }
+
+    /// Whether an instrument of `ARATempoPair` is being built or given its
+    /// saved settings.
+    private func isTempoInstrumentLoading(in tracks: [AudioTrack]) -> Bool {
+        tracks.contains { track in
+            guard track.kind == .instrument, let instrument = track.instrument,
+                  ARATempoPair.index(of: instrument.audioComponentDescription) != nil else { return false }
+            return track.isInstrumentLoading || (pluginAudioUnits[instrument.id] != nil && isPluginStateRestorePending(instrument.id))
+        }
+    }
+
+    private func disposeOfParkedInstruments(after delay: Double) {
+        parkedDisposal?.cancel()
+        let disposal = DispatchWorkItem { [weak self] in
+            guard let self, !parkedInstruments.isEmpty else { return }
+            // The last one in use comes here when it is parked itself.
+            guard !instrumentUnits.values.contains(where: { ARATempoPair.index(of: $0.audioComponentDescription) != nil }) else { return }
+            guard !syncedTracks.contains(where: \.isInstrumentLoading), !isPlaying, !isRecording, !isRenderingOffline else {
+                return disposeOfParkedInstruments(after: 3)
+            }
+            for parked in parkedInstruments {
+                blankInstrumentStates[ObjectIdentifier(parked.unit)] = nil
+                parked.window?.contentViewController = nil
+                parked.window?.close()
+            }
+            parkedInstruments = []
+        }
+        parkedDisposal = disposal
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: disposal)
+    }
+
+    /// The view and window of an instrument another track had.
+    private func adoptEditor(of parked: ParkedInstrument, for pluginID: UUID, title: String) {
+        guard pluginAudioUnits[pluginID] === parked.unit, let viewController = parked.viewController else { return }
+        pluginViewControllers[pluginID] = viewController
+        guard let window = parked.window else { return }
+        window.title = title
+        pluginWindows[pluginID] = window
+        restorePluginWindowFrame(window, pluginID: pluginID)
+        followPluginViewSize(viewController, window: window, pluginID: pluginID, title: title)
+    }
+
+    /// A view that arrives after its instrument was parked, or taken over.
+    private func keepLateEditor(_ viewController: NSViewController, of unit: AVAudioUnit) {
+        if let index = parkedInstruments.firstIndex(where: { $0.unit === unit }) {
+            parkedInstruments[index].viewController = viewController
+        } else if let pluginID = pluginAudioUnits.first(where: { $0.value === unit })?.key,
+                  pluginViewControllers[pluginID] == nil {
+            pluginViewControllers[pluginID] = viewController
+        }
     }
 
     // MARK: - Instrument outputs
@@ -4789,10 +4962,15 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
                 print("AU view controller callback: \(title), returned=\(viewController != nil) [\(pluginID)]")
                 callbackReceived.signal()
                 Task { @MainActor [weak self] in
-                    guard let self,
-                          self.pluginUIRequests.remove(pluginID) != nil else { return }
+                    guard let self else { return }
+                    let isWanted = self.pluginUIRequests.remove(pluginID) != nil
+                    guard isWanted, self.pluginAudioUnits[pluginID] === audioUnit else {
+                        if let viewController { self.keepLateEditor(viewController, of: audioUnit) }
+                        return
+                    }
 
-                    if let viewController {
+                    // One that came late, for the track before this one.
+                    if let viewController = viewController ?? self.pluginViewControllers[pluginID] {
                         self.pluginViewControllers[pluginID] = viewController
                         self.presentPluginViewController(
                             viewController,
@@ -5068,6 +5246,18 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
             guard let self,
                   !Task.isCancelled,
                   self.isStartingPlayback else { return }
+            // A tempo changed a moment ago reaches the instruments first; not
+            // before they have their settings, which bring a tempo of their own.
+            let deadline = Date(timeIntervalSinceNow: 3)
+            while self.isTempoInstrumentLoading(in: tracks), Date() < deadline {
+                try? await Task.sleep(nanoseconds: 50_000_000)
+                guard !Task.isCancelled, self.isStartingPlayback else { return }
+            }
+            let wait = self.araTempoBridge.sendBeforeStart()
+            if wait > 0 {
+                try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+                guard !Task.isCancelled, self.isStartingPlayback else { return }
+            }
             self.startPlaybackTask = nil
             self.beginPlayOrRecord(
                 tracks: tracks,
@@ -5846,6 +6036,13 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
         // are cut back to it and the playhead is left on it.
         let songEndCut = isStoppingAtSongEnd ? songEndTime : nil
 
+        if let offlineRender {
+            // The engine is the render's until that has ended, which a plug-in
+            // may prevent: `renderMasterOffline` does the rest then.
+            offlineRender.cancel()
+            isPlaying = false
+            return
+        }
         stopMetronome()
 
         // 1. Immediately flag recording as stopped
@@ -5972,8 +6169,14 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
     /// `restoresDevices` false leaves the default devices and sample rates
     /// to a relaunched MyDAW that took them over.
     public func shutdown(restoresDevices: Bool = true) {
+        let isFirstCall = !isShutDown
         isShutDown = true
-        offlineRender?.cancelAndWait()
+        if let offlineRender, !offlineRender.cancelAndWaitRunningMainLoop(atMost: isFirstCall && !isRenderHung ? Self.renderEndPatience : 0) {
+            // A plug-in hangs in there: nothing of the engine can be taken
+            // down any more. The process ends with it.
+            offlineRender.removeFile()
+            return leaveDevices(restoring: restoresDevices)
+        }
         startPlaybackTask?.cancel()
         startPlaybackTask = nil
         playbackRetryTask?.cancel()
@@ -5995,17 +6198,22 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
             releaseVST3Instances()
             releaseAudioUnits()
         }
-        if restoresDevices {
+        leaveDevices(restoring: restoresDevices)
+
+        isPlaying = false
+        isRecording = false
+        isRecordPass = false
+    }
+
+    /// Puts the devices' settings back, or leaves that to the next MyDAW.
+    private func leaveDevices(restoring: Bool) {
+        if restoring {
             restoreOriginalDeviceSettings()
         } else {
             originalNominalSampleRates.removeAll()
             originalDefaultDevices = nil
             DeviceSettingsRecord.removeOwn()
         }
-
-        isPlaying = false
-        isRecording = false
-        isRecordPass = false
     }
 
     // VST3 modules must be torn down (instances destroyed, module released so
@@ -6041,6 +6249,8 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
             safeDisconnectNodeInput(node)
             safeDetach(node)
         }
+        parkedDisposal?.cancel()
+        parkedInstruments = []
         pluginAudioUnits.removeAll()
         trackPluginNodes.removeAll()
         fxPluginNodes.removeAll()
@@ -6142,6 +6352,25 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
         let start = max(0.0, startTime)
         let end = max(start + 0.01, endTime)
         syncTracks(tracks, fxChannels: fxChannels)
+        guard isPluginGraphReady(for: tracks, fxChannels: fxChannels) else {
+            throw NSError(domain: "MyDAW.Export", code: 2, userInfo: [NSLocalizedDescriptionKey: String(localized: "Audio plug-ins are still loading. Try again in a moment.")])
+        }
+        // Plug-ins loaded a moment ago get their saved settings first.
+        let restoreDeadline = Date().addingTimeInterval(5)
+        while pluginAudioUnits.keys.contains(where: { isPluginStateRestorePending($0) }), Date() < restoreDeadline {
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
+
+        // As at the start of playback. In real time its new singing has to be
+        // ready as well; offline its render waits for that.
+        let wait = araTempoBridge.sendBeforeStart()
+        if wait > 0 {
+            try await Task.sleep(nanoseconds: UInt64((inRealTime ? wait + 2 : wait) * 1_000_000_000))
+        }
+        // The engine may have been built anew during the waits.
+        guard !isPlaying && !isRecording && !isRenderingOffline else {
+            throw NSError(domain: "MyDAW.Export", code: 1, userInfo: [NSLocalizedDescriptionKey: String(localized: "Stop playback before exporting.")])
+        }
         guard isPluginGraphReady(for: tracks, fxChannels: fxChannels) else {
             throw NSError(domain: "MyDAW.Export", code: 2, userInfo: [NSLocalizedDescriptionKey: String(localized: "Audio plug-ins are still loading. Try again in a moment.")])
         }
@@ -6276,6 +6505,8 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
     ) async throws {
         let rate = hardwareSampleRate
         let previousTime = currentTime
+        offlineExportStates = Dictionary(uniqueKeysWithValues: capturePluginStates(for: Array(pluginDescriptors.keys)).map { ($0.pluginID, $0) })
+        defer { offlineExportStates = nil }
         try enterOfflineRendering()
         defer { leaveOfflineRendering() }
 
@@ -6290,6 +6521,13 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
             stopRenderers()
             isPlaying = false
             currentTime = previousTime
+        }
+        /// What `stop` left to do while the engine was the render's.
+        func finishStop() {
+            stopMetronome()
+            stopRenderers()
+            isRepeatablePass = false
+            transportLoop = .none
         }
 
         do {
@@ -6328,21 +6566,47 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
         )
         offlineRender = render
         render.start()
-        defer {
-            render.cancelAndWait()
-            offlineRender = nil
-            finish()
+        var failure: Error?
+        var isStalled = false
+        do {
+            while true {
+                let status = render.status
+                let cycleAge = render.cycleAge
+                if cycleAge > Self.renderStallLimit {
+                    isStalled = true
+                    onOfflineRenderStall?(cycleAge)
+                } else if isStalled {
+                    isStalled = false
+                    onOfflineRenderStall?(0)
+                }
+                guard playheadTimerGeneration == transportGeneration else { throw MasterExportInterrupted() }
+                if let failure = status.failure { throw failure }
+                let fraction = min(1.0, Double(status.written) / Double(max(1, frameCount)))
+                currentTime = start + (end - start) * fraction
+                progress?(fraction)
+                if status.isDone { break }
+                try await Task.sleep(nanoseconds: 30_000_000)
+            }
+        } catch {
+            failure = error
         }
-        while true {
-            let status = render.status
-            guard playheadTimerGeneration == transportGeneration else { throw MasterExportInterrupted() }
-            if let failure = status.failure { throw failure }
-            let fraction = min(1.0, Double(status.written) / Double(max(1, frameCount)))
-            currentTime = start + (end - start) * fraction
-            progress?(fraction)
-            if status.isDone { return }
-            try await Task.sleep(nanoseconds: 30_000_000)
+        if isStalled { onOfflineRenderStall?(0) }
+        onOfflineRenderEnd?(.awaited)
+        if !(await render.cancelAndWait(atMost: Self.renderEndPatience)) {
+            noteGraphEvent("offline rendering does not end: a plug-in hangs")
+            print("[Engine] a plug-in does not respond: the offline render does not end")
+            isRenderHung = true
+            // The transport counts as stopped, so that the project can be saved.
+            isPlaying = false
+            if playheadTimerGeneration == transportGeneration { currentTime = previousTime }
+            onOfflineRenderEnd?(.overdue)
+            _ = await render.cancelAndWait(atMost: .infinity)
+            isRenderHung = false
         }
+        offlineRender = nil
+        onOfflineRenderEnd?(.reached)
+        if playheadTimerGeneration == transportGeneration { finish() } else if !isShutDown { finishStop() }
+        if let failure { throw failure }
     }
 
     private func enterOfflineRendering() throws {
@@ -6635,7 +6899,7 @@ private func atomicStore(_ pointer: UnsafeMutablePointer<Int64>, _ value: Int64)
 /// they report the timeline time they play, before the plug-ins after them
 /// ask. The transport counts as moving while those reports keep coming;
 /// stopped, the position is the playhead. Plug-ins with a timeline of their
-/// own (Synthesizer V) follow the sample position, not the beat.
+/// own (singing ones) follow the sample position, not the beat.
 /// Values are single 64-bit words, read and written on the render thread.
 public final class HostMusicalContext: @unchecked Sendable {
     public static let shared = HostMusicalContext()
@@ -6684,7 +6948,9 @@ public final class HostMusicalContext: @unchecked Sendable {
         transportStateBlock = { flags, samplePosition, cycleStart, cycleEnd in
             let moving = isMoving()
             flags?.pointee = moving ? [.moving] : []
-            samplePosition?.pointee = max(0, songSeconds(moving) * fields[Field.sampleRate.rawValue])
+            // Negative before the song, as the beat is: a singing instrument keeps a
+            // difference between the two and moves the tempo changes by it.
+            samplePosition?.pointee = songSeconds(moving) * fields[Field.sampleRate.rawValue]
             cycleStart?.pointee = 0
             cycleEnd?.pointee = 0
             return true

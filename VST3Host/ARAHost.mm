@@ -133,6 +133,8 @@ struct MyDAWARADocument {
     AudioComponent component = nullptr;
     // Kept so that the factory stays loaded; never rendered.
     AudioUnit provider = nullptr;
+    // Of a bridge: bound to the document, never rendered either.
+    AudioUnit companion = nullptr;
     const ARAFactory* factory = nullptr;
     ARADocumentControllerHostInstance host {};
     const ARADocumentControllerInterface* controller = nullptr;
@@ -497,6 +499,11 @@ MyDAWARADocument* MyDAWARAOpenDocument(uint32_t type, uint32_t subtype, uint32_t
 
 int MyDAWARACloseDocument(MyDAWARADocument* document) {
     return guarded(document, 0, [&]() -> int {
+        if (document->companion != nullptr) {
+            AudioUnitUninitialize(document->companion);
+            AudioComponentInstanceDispose(document->companion);
+            document->companion = nullptr;
+        }
         while (!document->sources.empty() && !document->isBroken) MyDAWARARemoveSource(document->sources.back());
         if (document->isBroken) return 0;
         while (!document->tracks.empty() && !document->isBroken) MyDAWARARemoveTrack(document->tracks.back());
@@ -900,6 +907,35 @@ void removeRegion(MyDAWARARegion* region) {
 
 } // namespace
 
+// MARK: Bridge
+
+MyDAWARADocument* MyDAWARAOpenBridge(uint32_t type, uint32_t subtype, uint32_t manufacturer) {
+    auto* document = MyDAWARAOpenDocument(
+        type, subtype, manufacturer, [](void* source) { return source; },
+        [](void*, int64_t, int64_t frames, float* const* channels) {
+            std::fill_n(channels[0], frames, 0.0f);
+            return 1;
+        },
+        [](void*) {});
+    if (document == nullptr) return nullptr;
+    constexpr double sampleRate = 48000, seconds = 1;
+    const double place[4] {0, seconds, 0, seconds};
+    auto* source = MyDAWARAAddSource(document, document, "MyDAW", "silence", static_cast<int64_t>(sampleRate * seconds), sampleRate, 1);
+    auto* modification = source != nullptr ? MyDAWARAAddModification(source, "MyDAW", "silence") : nullptr;
+    auto* track = modification != nullptr ? MyDAWARAAddTrack(document, "MyDAW") : nullptr;
+    auto* region = track != nullptr ? MyDAWARAPlaceRegion(nullptr, modification, track, place, "MyDAW") : nullptr;
+    const bool isOpen = region != nullptr && guarded(document, false, [&]() -> bool {
+        if (AudioComponentInstanceNew(document->component, &document->companion) != noErr) return false;
+        const auto* extension = bind(document->companion, document, kARAPlaybackRendererRole | kARAEditorRendererRole | kARAEditorViewRole);
+        if (extension == nullptr || extension->playbackRendererInterface == nullptr) return false;
+        extension->playbackRendererInterface->addPlaybackRegion(extension->playbackRendererRef, region->ref);
+        return prepare(document->companion, sampleRate, 2, false, HostCallbackInfo {}) && AudioUnitInitialize(document->companion) == noErr;
+    });
+    if (isOpen) return document;
+    MyDAWARACloseDocument(document);
+    return nullptr;
+}
+
 namespace {
 
 // Once the audio thread is out of the unit. False when it does not come back:
@@ -996,7 +1032,8 @@ void MyDAWARACloseEditor(MyDAWARAEditor* editor) {
 }
 
 int MyDAWARAEditorRender(MyDAWARAEditor* editor, int32_t frames, int isPlaying, double position, float* left, float* right) {
-    if (editor->document->isBroken || frames <= 0 || frames > static_cast<int32_t>(blockFrames) || !os_unfair_lock_trylock(&editor->lock)) return 0;
+    if (frames <= 0 || frames > static_cast<int32_t>(blockFrames) || !os_unfair_lock_trylock(&editor->lock)) return 0;
+    // A closed editor has no unit, and its document may be gone.
     const int isHeard = editor->unit == nullptr ? 0 : guarded(editor->document, 0, [&]() -> int {
         editor->hasChanged = editor->isPlaying != (isPlaying != 0);
         editor->isPlaying = isPlaying != 0;

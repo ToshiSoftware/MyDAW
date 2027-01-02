@@ -1,6 +1,6 @@
-# MyDAW Project Analysis (v6.1)
+# MyDAW Project Analysis (v6.2)
 
-> Version covered: **6.1** (as of 2027-01-01; the MIDI plan and history in [MIDI_PLAN_en.md](MIDI_PLAN_en.md); external control in [AI_CONTROL_PLAN_en.md](AI_CONTROL_PLAN_en.md), the chat in [AI_CHAT_PLAN_en.md](AI_CHAT_PLAN_en.md))
+> Version covered: **6.2** (as of 2027-01-01; the MIDI plan and history in [MIDI_PLAN_en.md](MIDI_PLAN_en.md); external control in [AI_CONTROL_PLAN_en.md](AI_CONTROL_PLAN_en.md), the chat in [AI_CHAT_PLAN_en.md](AI_CHAT_PLAN_en.md))
 > Japanese edition: [PROJECT_ANALYSIS_jp.md](PROJECT_ANALYSIS_jp.md)
 > Type- and function-level details: [SOURCE_SPECIFICATION_en.md](SOURCE_SPECIFICATION_en.md)
 
@@ -97,6 +97,7 @@ MyDAW/
 │   │   ├── ARAClipHost.swift         ARA documents, analysis and writing the edited sound (V6.1)
 │   │   ├── ARAClipEditor.swift       The ARA plug-in's window (V6.1)
 │   │   ├── ARAWatchdog.swift         Watches for a plug-in that hangs, and restarts (V6.1)
+│   │   ├── ARATempoBridge.swift      Sends the tempo and meter to a singing instrument (V6.2)
 │   │   ├── BasePitch.swift           Detects the base pitch (V6.1)
 │   │   ├── OfflineRendering.swift    Offline export (render thread, virtual host time)
 │   │   ├── ClipAudioProcessing.swift Offline processing (peak measurement, silence detection, reverse, import conversion)
@@ -568,6 +569,15 @@ Plan, findings and test results: `docs/ARA_MELODYNE_PLAN_en.md`. Only Melodyne (
 ### 4.27 Blinking snap buttons (V6.1)
 
 The functions that put a position on the grid call `SnapIndicator.noteSnap()`; if the mouse button is down, the buttons blink until it is let go. No mouse action decides this for itself, so actions that do not snap do not blink. Only the buttons' `SnapBlink` observes the indicator, so no other view is drawn again.
+
+### 4.28 Singing instruments follow the tempo (V6.2)
+
+Plan, findings and test results: `docs/ARA_TEMPO_PLAN_en.md`.
+
+- **Method**: the singing instrument does not read tempo changes during the song from the host. MyDAW opens its separate ARA plug-in without a window and gives it the table of tempos and meters; the plug-ins pass it on between themselves (port 40219 on localhost). The sound still comes from the instrument, so the playback path is unchanged.
+- **When it is sent**: only while stopped, because sending during playback makes a gap. If a change is unsent when playback or an export starts, it is sent first and the start waits until it has arrived (about 0.4 s, or 1 s with a new instrument).
+- **Other apps**: there is one port for the whole Mac. If another app holds it, the bridge is not opened and a notice appears once.
+- **Disposing of instruments**: when one singing instrument is disposed of, another that stays may refer to it and crash. `parkInstrument` keeps removed ones with their view (their settings set back to the state when new), and the next track takes one over, its view too (`adoptEditor`). They are disposed of 3 s after none is in use any more (not while playing, recording, exporting or loading). Other instruments are let go when they are removed, as before. After settings were restored, `instrumentRestored` sends the tempo again, and the start of playback waits for it.
 
 ## 5. Design decisions and lessons learned
 

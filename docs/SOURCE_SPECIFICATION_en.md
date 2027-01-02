@@ -1,6 +1,6 @@
-# MyDAW Source Code Specification (v6.1)
+# MyDAW Source Code Specification (v6.2)
 
-> Version covered: **6.1** (as of 2027-01-01) / Japanese edition: [SOURCE_SPECIFICATION_jp.md](SOURCE_SPECIFICATION_jp.md)
+> Version covered: **6.2** (as of 2027-01-01) / Japanese edition: [SOURCE_SPECIFICATION_jp.md](SOURCE_SPECIFICATION_jp.md)
 > System structure, signal paths and design decisions: [PROJECT_ANALYSIS_en.md](PROJECT_ANALYSIS_en.md)
 
 For every file under `Sources/` and `VST3Host/` (except the built-in effects in `Sources/BuiltIn`, which are copied from MyPlugIn and only summarised in section 3), this document describes responsibilities, types, the contracts of the main properties and methods, threading assumptions and side effects. Private methods are listed only where they are needed to follow the processing flow.
@@ -330,6 +330,13 @@ Piano roll state and edits (@MainActor, `ObservableObject`). The target is `trac
 - `ProjectState`: `canEditWithARA`, `editWithARA`, `setARAEdit` (one undo step each), `removeARAEdits`, `setUsesARA` (the setting).
 - `VST3Host/ARAHost.{h,mm}`: talks to ARA SDK 2.3.0 (`VST3Host/ara`, Apache 2.0). Swift sees C functions; exceptions are caught inside.
 
+### `ARATempoBridge.swift` (new in V6.2)
+
+- `ARATempoPair`: an instrument with its ARA plug-in, their display name and port. `isPortFree` tells whether no other app holds the port.
+- `ARATempoBridge` (`AudioEngineManager.araTempoBridge`): is told about instruments and tempo changes and sends them while stopped. `sendBeforeStart()` sends what is unsent and returns the seconds to wait (called by `startPlayOrRecord` and `exportMasterMix`). `onPortTaken` is called when the port is in use.
+- `FloatingNotice`: a notice window that does not block the app.
+- `ARAWatchdog.during(_:_:)`: watches during one call.
+
 ### `SnapIndicator.swift` (new in V6.1)
 
 - `noteSnap()`: called by `snappedTimelineTime`, `snappedChordBeat`, the piano roll's `snapped` / `snappedDown` and the tempo track's `newTempoTick`. While the mouse button is down it switches `isDimmed` every 0.2 s. `SnapBlink` dims the snap buttons of the transport bar and the piano roll.
@@ -356,7 +363,7 @@ Piano roll state and edits (@MainActor, `ObservableObject`). The target is `trac
 - Structure: `groupFolder(of:)`, `audioTracks(in:)`, `setGroup(_:for:)`, `confirmToggleGroup` (explains the condition, asks), `tracksWithTakes(in:)`, `validateGroups()` (on opening).
 - Aligning: `areClipsAligned`, `alignClips(in:)` (writes `Align_…` files filled with silence; one undo step; changes nothing on an error).
 - Counterparts: `groupLanes(of:)` (the rows operated together; only the track itself outside a group), `groupClips(of:on:)` (the clip itself first), `groupedClips(_:)` (splits a selection into sets).
-- `ClipHandleEdit`: fades, curves, gain (keeps the differences in dB), edges (all stop at the first file end reached).
+- `ClipHandleEdit`: fades, curves, gain (keeps the differences in dB), edges (all stop at the first file end reached). A drag of an edge begins with `beginClipTrim`. Where a clip that goes on in the same file (the other piece of a split) touches that edge at the same gain and neither side of the cut has a fade (on any track of a group), the neighbour's edge moves by the same time. It stops at the limits of both, and `endClipEdit` adds no fade. The external command `clip.trim` moves only the clips it names. When the gain of only one piece of a split changes, `settlePitchSeams` draws out the neighbour into a crossfade, as for a change of pitch (linear unless a shape is set, since both play the same sound). It is taken back once the gains are equal.
 - Moving in and out, pasting: `groupMoveRefusal`, `groupMoveQuestion` (shared by the UI and external control), `confirmMove`, `matchToGroup`, `isPasteBlocked`, `groupPasteLanes`. After recording: `matchRecordedClips`.
 - `GroupMark` (`FolderHeaderView.swift`): the green square before a name; observes the folder itself.
 
@@ -596,7 +603,7 @@ Launch screen: New Project (save panel) and Open Project (⌘O, choose a `.mydaw
 Status bar item “CPU [bar] 34% ● Dropout” observing `AudioLoadMonitor` (only this view redraws, at most 10 Hz). The bar (64 × 7 pt capsule, 0.1 s linear animation) is coloured by interpolating green (0) → yellow (0.6) → orange (0.8) → red (1.0); the percentage can exceed 100. The dropout mark keeps its space while hidden (opacity), so the bar does not shift. The tooltip is an AppKit tooltip (`DynamicToolTip`, `NSViewToolTipOwner`) whose text is built when shown, so the frequent redraws do not keep it from appearing.
 
 ### `TransportBarView.swift`
-- Buttons (left to right): Settings, Undo, Redo, Rewind, Repeat (`setRepeatEnabled`; disabled while recording, V6.1), Play/Pause (Space), Record (records armed tracks; R key), P (enable punch), rollback (↺ with the bar count; toggles `recordRollbackEnabled`, dimmed while punch is on, disabled while playing; help text from `rollbackHelp`), Metronome (can be switched while playing or recording; a right-click (`RightClickCatcher`, a local event monitor) pops up `ClickVolumeFader`, a vertical fader that changes `metronomeVolume` at once, also while playing), Tuner (v3.1; tuning fork, toggles `isTunerVisible`; when opening, an armed selected track's input becomes the tuner's input), Save, Open, Snap, Auto-scroll (`ProjectState.autoScrollEnabled`, kept in UserDefaults `MyDAW.autoScroll`). Tooltips use the standard `.help`. P is disabled while `isRecordPass`, and when punch is on it meanwhile blinks through `Blinking` outside the punch range and stays lit while recording inside it (`isPunchRecording`), like the punch range bar (v3.1).
+- Buttons (left to right): Settings, Undo, Redo, Rewind, Repeat (`setRepeatEnabled`; disabled while recording, and when on, the button and the range on the ruler are then grey, V6.1), Play/Pause (Space), Record (records armed tracks; R key), P (enable punch), rollback (↺ with the bar count; toggles `recordRollbackEnabled`, dimmed while punch is on, disabled while playing; help text from `rollbackHelp`), Metronome (can be switched while playing or recording; a right-click (`RightClickCatcher`, a local event monitor) pops up `ClickVolumeFader`, a vertical fader that changes `metronomeVolume` at once, also while playing), Tuner (v3.1; tuning fork, toggles `isTunerVisible`; when opening, an armed selected track's input becomes the tuner's input), Save, Open, Snap, Auto-scroll (`ProjectState.autoScrollEnabled`, kept in UserDefaults `MyDAW.autoScroll`). Tooltips use the standard `.help`. P is disabled while `isRecordPass`, and when punch is on it meanwhile blinks through `Blinking` outside the punch range and stays lit while recording inside it (`isPunchRecording`), like the punch range bar (v3.1).
 - Displays: TIME (time or bars/beats; since V5.3 a click toggles `showsBeats`, which the ruler follows too, and the separate button is gone), TEMPO (BPM entry 20–400), FORMAT (24-bit WAV and sample rate); the panel is as wide as its contents.
 - When there is not enough width (`TransportBarLayout`, given the width by a `GeometryReader`): the three sliders on the right shrink down to 40, then parts are hidden in the order of `Part`: the waveform, track height and timeline zoom sliders, FORMAT, METER, the zoom buttons, the AI lamp, TEMPO. The buttons on the left, TIME and the chat button always stay. The bar is 62 high. Same rules as the Windows version (only the Mac version hides TEMPO).
 - Right side: timeline zoom, track height scale, waveform vertical scale (the master volume slider was removed in v2.1; the master volume is the mixer's MASTER fader).

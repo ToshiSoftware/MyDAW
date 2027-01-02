@@ -80,8 +80,8 @@ Other ARA plug-ins on this Mac (AU; looked up, not run):
 
 | Plug-in | Treatment |
 |---|---|
-| Synthesizer V Studio 2 ARA Plugin 2.0.4 | Singing synthesis. It makes a voice rather than processing a recording, so it is outside this design |
-| VOCALOID Bridge AU 6.5.0 | The same |
+| ARA plug-in of a singing instrument | Singing synthesis. It makes a voice rather than processing a recording, so it is outside this design |
+| ARA plug-in of another singing synthesizer | The same |
 
 The VST3 versions of Waves (WaveShell) and Ozone 11 also mention ARA; which of their functions support it was not looked into.
 
@@ -237,7 +237,7 @@ Approved (2027-01-01):
 Not included:
 
 - Official support for other plug-ins than Melodyne. They are added to the list once tested.
-- ARA with singing synthesis (Synthesizer V, VOCALOID). Its purpose and use differ, so it would be designed as a separate function.
+- ARA with singing synthesis. Its purpose and use differ, so it would be designed as a separate function.
 - VST3 ARA plug-ins (Mac version).
 - Operating the plug-in through AI commands. ARA gives the host no way to move notes.
 - Editing several tracks together in one window (a function of Melodyne Studio).

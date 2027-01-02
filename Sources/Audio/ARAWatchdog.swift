@@ -52,6 +52,15 @@ final class ARAWatchdog: @unchecked Sendable {
         lock.withLock { isWatching = false }
     }
 
+    /// Watches one call to a plug-in, beside one that is watched all the time.
+    @MainActor
+    func during<Result>(_ plugin: String, _ call: () -> Result) -> Result {
+        let watched = lock.withLock { isWatching ? self.plugin : nil }
+        start(watching: plugin)
+        defer { if let watched { start(watching: watched) } else { stop() } }
+        return call()
+    }
+
     private func beat() { lock.withLock { lastBeat = Self.now } }
 
     private func watch(_ generation: Int) {

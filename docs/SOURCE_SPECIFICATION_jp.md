@@ -1,6 +1,6 @@
-# MyDAW ソースコード仕様書（v6.1）
+# MyDAW ソースコード仕様書（v6.2）
 
-> 対象バージョン: **6.1**（2027-01-01 時点）／ 英語版: [SOURCE_SPECIFICATION_en.md](SOURCE_SPECIFICATION_en.md)
+> 対象バージョン: **6.2**（2027-01-01 時点）／ 英語版: [SOURCE_SPECIFICATION_en.md](SOURCE_SPECIFICATION_en.md)
 > システム全体の構成・信号経路・設計判断: [PROJECT_ANALYSIS_jp.md](PROJECT_ANALYSIS_jp.md)
 
 本書は `Sources/` と `VST3Host/` の各ファイル（MyPlugIn からコピーした `Sources/BuiltIn` の内蔵エフェクトは 3 章で概要のみ）について、責務、型、主要なプロパティとメソッドの契約、スレッド上の前提、副作用を記載します。private なメソッドは、処理の流れを理解するのに必要なものだけを掲載します。
@@ -330,6 +330,13 @@ SMF（Format 0/1、拍単位の分解能）を読み、960 PPQ に直す。`trac
 - `ProjectState`: `canEditWithARA`、`editWithARA`、`setARAEdit`（1 回が 1 つの UNDO）、`removeARAEdits`、`setUsesARA`（設定）。
 - `VST3Host/ARAHost.{h,mm}`: ARA SDK 2.3.0（`VST3Host/ara`、Apache 2.0）とのやり取り。Swift には C の関数として見せ、例外は中で受け止める。
 
+### `ARATempoBridge.swift`（V6.2 新規）
+
+- `ARATempoPair`: 楽器と ARA プラグインの組、表示名、接続口の番号。`isPortFree` は、ほかのアプリが使っていないか。
+- `ARATempoBridge`（`AudioEngineManager.araTempoBridge`）: 楽器とテンポの変更を受け取り、停止中に送る。`sendBeforeStart()` は未送信の変更を送り、待つ秒数を返す（`startPlayOrRecord` と `exportMasterMix` が呼ぶ）。`onPortTaken` は接続口が使われていたとき。
+- `FloatingNotice`: 操作を止めない知らせのウィンドウ。
+- `ARAWatchdog.during(_:_:)`: 1 回の呼び出しの間だけ見張る。
+
 ### `SnapIndicator.swift`（V6.1 新規）
 
 - `noteSnap()`: `snappedTimelineTime`、`snappedChordBeat`、ピアノロールの `snapped`／`snappedDown`、テンポトラックの `newTempoTick` が呼ぶ。マウスのボタンが押されている間、0.2 秒間隔で `isDimmed` を切り替える。`SnapBlink` がトランスポートバーとピアノロールのスナップのボタンを薄くする。
@@ -356,7 +363,7 @@ SMF（Format 0/1、拍単位の分解能）を読み、960 PPQ に直す。`trac
 - 構成: `groupFolder(of:)`、`audioTracks(in:)`、`setGroup(_:for:)`、`confirmToggleGroup`（条件の説明と確認）、`tracksWithTakes(in:)`、`validateGroups()`（開くとき）。
 - そろえ: `areClipsAligned`、`alignClips(in:)`（無音で埋めた `Align_…` を作る。UNDO 1 回分。失敗時は何も変えない）。
 - 相手: `groupLanes(of:)`（一緒に操作する段。グループ外では自分だけ）、`groupClips(of:on:)`（先頭が自分）、`groupedClips(_:)`（まとめごとに分ける）。
-- `ClipHandleEdit`: フェード、カーブ、ゲイン（dB の差を保つ）、端（最初に当たるファイルの端で全員が止まる）。
+- `ClipHandleEdit`: フェード、カーブ、ゲイン（dB の差を保つ）、端（最初に当たるファイルの端で全員が止まる）。端のドラッグは `beginClipTrim` で始める。その端に、同じファイルの続きを鳴らすクリップ（分割の片割れ）が同じゲインで接していて、つなぎ目の両側にフェードがなければ（グループでは全トラックで）、隣の端も同じだけ動く。両方の長さの限界で止まり、`endClipEdit` でフェードは付けない。外部操作の `clip.trim` は指定したクリップだけを動かす。分割の片割れの一方だけゲインが変わると、音程の変更と同じく `settlePitchSeams` が隣を延ばしてクロスフェードにする（同じ音なので、形の指定がなければ直線）。ゲインがそろうと元に戻す。
 - 出し入れと貼り付け: `groupMoveRefusal`、`groupMoveQuestion`（画面と外部操作で共通）、`confirmMove`、`matchToGroup`、`isPasteBlocked`、`groupPasteLanes`。録音後: `matchRecordedClips`。
 - `GroupMark`（`FolderHeaderView.swift`）: 名前の前の緑色の四角。フォルダを直接監視する。
 
@@ -596,7 +603,7 @@ AU のパラメータツリーからスライダー一覧を生成する汎用 U
 ステータスバーの「CPU [バー] 34% ●音飛び」。`AudioLoadMonitor` を監視（再描画はこのビューだけで最大 10 Hz）。バー（64 × 7 pt のカプセル、0.1 秒のリニアアニメーション）の色は緑（0）→黄（0.6）→オレンジ（0.8）→赤（1.0）を補間。数値は 100% を超えることもある。音飛びマークは非表示でも場所を確保（opacity）し、表示がずれない。ツールチップは表示時に文字列を作る AppKit のツールチップ（`DynamicToolTip`、`NSViewToolTipOwner`）で、頻繁な再描画でも表示される。
 
 ### `TransportBarView.swift`
-- ボタン（左から）: 設定、Undo、Redo、Rewind、リピート（`setRepeatEnabled`。録音中は無効、V6.1）、Play／Pause（Space）、Record（armed トラックを録音。R キー）、P（パンチ有効化）、ロールバック（↺ と小節数。`recordRollbackEnabled` を切り替え。パンチ ON の間は薄く表示、再生中は無効。ツールチップは `rollbackHelp`）、メトロノーム（再生・録音中も切り替え可。右クリック（`RightClickCatcher`：ローカルイベントモニター）でクリックの音量の縦フェーダー `ClickVolumeFader` をポップオーバーで開き、`metronomeVolume` を再生中も即時変更）、チューナー（v3.1。音叉。`isTunerVisible` を切り替え。開くとき、選択中のトラックが録音待機ならその入力をチューナーの入力にする）、保存、開く、スナップ、自動スクロール（`ProjectState.autoScrollEnabled`。UserDefaults `MyDAW.autoScroll` に保存）。ツールチップは標準 `.help`。 P は `isRecordPass` の間は無効で、パンチが ON ならその間、パンチ範囲のバーと同じく、範囲外では `Blinking` で点滅し、範囲内の録音中（`isPunchRecording`）は点灯する（v3.1）。
+- ボタン（左から）: 設定、Undo、Redo、Rewind、リピート（`setRepeatEnabled`。録音中は無効で、ON ならボタンとルーラーの範囲をグレーで表示、V6.1）、Play／Pause（Space）、Record（armed トラックを録音。R キー）、P（パンチ有効化）、ロールバック（↺ と小節数。`recordRollbackEnabled` を切り替え。パンチ ON の間は薄く表示、再生中は無効。ツールチップは `rollbackHelp`）、メトロノーム（再生・録音中も切り替え可。右クリック（`RightClickCatcher`：ローカルイベントモニター）でクリックの音量の縦フェーダー `ClickVolumeFader` をポップオーバーで開き、`metronomeVolume` を再生中も即時変更）、チューナー（v3.1。音叉。`isTunerVisible` を切り替え。開くとき、選択中のトラックが録音待機ならその入力をチューナーの入力にする）、保存、開く、スナップ、自動スクロール（`ProjectState.autoScrollEnabled`。UserDefaults `MyDAW.autoScroll` に保存）。ツールチップは標準 `.help`。 P は `isRecordPass` の間は無効で、パンチが ON ならその間、パンチ範囲のバーと同じく、範囲外では `Blinking` で点滅し、範囲内の録音中（`isPunchRecording`）は点灯する（v3.1）。
 - 表示: TIME（時間／小節・拍。V5.3 からクリックで `showsBeats` を切り替え、ルーラーも変わる。専用のボタンは廃止）、TEMPO（BPM 入力 20〜400）、FORMAT（24-bit WAV とサンプルレート）。幅は中身に合わせる。
 - 幅が足りないとき（`TransportBarLayout`。`GeometryReader` で幅を受け取る）: 右側の 3 本のスライダーを 40 まで縮め、それでも足りなければ波形、トラックの高さ、時間軸ズームのスライダー、FORMAT、METER、拡大・縮小ボタン、AI ランプ、TEMPO の順に隠す（`Part` の並び順）。左のボタン、TIME、チャットボタンはいつも残る。バーの高さは 62 で固定。Windows 版と同じ規則（TEMPO を隠すのは Mac 版だけ）。
 - 右側: 時間軸ズーム、トラック高さ倍率、波形縦倍率（v2.1 でマスター音量のスライダーは削除。マスター音量はミキサーの MASTER フェーダーで操作）。

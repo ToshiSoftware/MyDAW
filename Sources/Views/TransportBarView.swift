@@ -171,11 +171,13 @@ public struct TransportBarView: View {
                 projectState.setRepeatEnabled(!projectState.punchRange.repeats)
             } label: {
                 let isOn = projectState.punchRange.repeats
+                // Recordings do not repeat: still on, but grey.
+                let onColor = audioEngine.isRecordPass ? Color.gray : .green
                 Image(systemName: "repeat")
                     .font(.system(size: 11, weight: .black))
                     .foregroundColor(isOn ? .black : .green.opacity(0.75))
                     .frame(width: 34, height: 20)
-                    .background(isOn ? Color.green : Color.white.opacity(0.08))
+                    .background(isOn ? onColor : Color.white.opacity(0.08))
                     .cornerRadius(3)
             }
             .buttonStyle(PlainButtonStyle())
@@ -471,7 +473,7 @@ public struct TransportBarView: View {
                             .font(.system(size: 11, weight: .semibold, design: .monospaced))
                             .foregroundColor(.orange)
 
-                        Text("\(Int(audioEngine.hardwareSampleRate / 1000.0)) kHz")
+                        Text(verbatim: ExportSettings.sampleRateLabel(audioEngine.hardwareSampleRate))
                             .font(.system(size: 10, weight: .bold))
                             .foregroundColor(.white)
                             .padding(.horizontal, 4)
@@ -630,7 +632,7 @@ struct TransportBarLayout {
     private static let timeWidth = textWidth("00:00:00.000", size: 17, weight: .bold)
     private static let beatsWidth = textWidth("0000:00", size: 17, weight: .bold)
     private static let formatWidth = textWidth("24-bit WAV", size: 11, weight: .semibold) + 6
-        + NSAttributedString(string: "192 kHz", attributes: [.font: NSFont.systemFont(ofSize: 10, weight: .bold)]).size().width + 8
+        + NSAttributedString(string: "176.4 kHz", attributes: [.font: NSFont.systemFont(ofSize: 10, weight: .bold)]).size().width + 8
     private static let tempoWidth: CGFloat = 38 + 3 + 25
     /// Two values of two digits, and the slash.
     private static let meterWidth: CGFloat = 50
@@ -1039,7 +1041,7 @@ private struct BufferSettingsView: View {
 
                         Picker("Sample rate", selection: $selectedSampleRate) {
                             ForEach(sampleRates, id: \.self) { rate in
-                                Text("\(Int(rate / 1000.0)) kHz").tag(rate)
+                                Text(verbatim: ExportSettings.sampleRateLabel(rate)).tag(rate)
                             }
                         }
                         .pickerStyle(.menu)
@@ -1131,7 +1133,7 @@ private struct BufferSettingsView: View {
                         }
                         note("In normal recording, the playhead rolls back by this many bars. Recording starts at the current playhead position.")
 
-                        Toggle("Edit clips with ARA plug-ins such as Melodyne", isOn: $usesARA)
+                        Toggle("Use ARA plug-ins for pitch correction, voice synthesis and more", isOn: $usesARA)
                         note("When off, MyDAW does not open ARA plug-ins. Clips already edited still play their edited sound.")
                     }
 

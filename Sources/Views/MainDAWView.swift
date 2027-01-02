@@ -341,6 +341,7 @@ private struct MasterExportDialog: View {
         case .loadingInstruments: return "Waiting for the instruments' sounds to load…"
         case .capturing: return "Exporting master mix…"
         case .converting: return "Converting…"
+        case .cancelling: return "Cancelling…"
         }
     }
 
@@ -553,9 +554,7 @@ private struct MasterExportDialog: View {
     }
 
     private func sampleRateLabel(_ rate: Double) -> String {
-        rate.truncatingRemainder(dividingBy: 1000) == 0
-            ? "\(Int(rate / 1000)) kHz"
-            : String(format: "%.1f kHz", rate / 1000)
+        ExportSettings.sampleRateLabel(rate)
     }
 
     private func label(_ key: LocalizedStringKey) -> some View {

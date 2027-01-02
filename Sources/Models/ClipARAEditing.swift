@@ -45,6 +45,7 @@ extension ProjectState {
     func setUsesARA(_ isOn: Bool) {
         guard isOn != ARAClipHost.isOn else { return }
         ARAClipHost.isOn = isOn
+        audioEngine.araTempoBridge.settingChanged()
         guard isOn, isProjectOpen, !audioEngine.isPlaying, canEditWithARA else { return }
         settleARAClips()
         audioEngine.syncAfterClipEdit(tracks, fxChannels: fxChannels)

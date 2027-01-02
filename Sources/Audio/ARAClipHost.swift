@@ -64,7 +64,7 @@ enum ARAClipError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .notAvailable(let name): String(localized: "\(name) could not be opened.")
-        case .notLicensed(let name): String(localized: "\(name) has no valid license on this Mac.")
+        case .notLicensed(let name): String(localized: "\(name) can't be used on this Mac because its license is not activated.")
         case .stopped(let name): String(localized: "\(name) stopped responding. It is not used again until MyDAW is restarted.")
         case .failed(let name): String(localized: "\(name) could not process the recording.")
         case .tooManyChannels(let url): String(localized: "\(url.lastPathComponent) has more than two channels.")
@@ -482,7 +482,8 @@ enum ARAClipHost {
                         document.abandon()
                         throw ARAClipError.stopped(document.plugin.name)
                     }
-                    usleep(1000)
+                    // The thread may itself wait in the plug-in for this one.
+                    if !RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: 0.005)) { usleep(1000) }
                 }
                 throw error
             }

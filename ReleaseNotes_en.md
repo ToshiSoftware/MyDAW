@@ -6,7 +6,25 @@ Download: [Releases](https://github.com/ToshiSoftware/MyDAW/releases) (`MyDAW.zi
 
 Release dates before 4.0 are estimated from the development records.
 
-## Changes in 6.1 (Unreleased)
+## Changes in 6.2 (Latest)
+
+Released: 2027-01-02
+
+- **Instruments that take the tempo through ARA**, such as singing synthesizers, now follow MyDAW's tempo and time signature automatically, including changes during the song and gradual ones. The ARA plug-in (AU) of the same product has to be installed as well. A tempo entered in the instrument is replaced.
+- Fixed singing synthesizers sometimes singing out of place in fast exports of songs whose tempo changes midway.
+- Fixed fast exports of songs with a singing synthesizer sometimes stopping midway and never finishing.
+- Fixed MyDAW sometimes quitting when one of several tracks with a singing synthesizer was deleted.
+- Fixed 44.1 kHz and 88.2 kHz being shown as "44 kHz" and "88 kHz" in Settings and the transport bar.
+- When a plug-in stops responding and the export cannot be cancelled, MyDAW now offers to save the project and restart. Before, it could freeze without a chance to save.
+- Fixed plug-ins not going back to the saved settings when the open project, or a copy of it made with Save As, was opened again. Later changes to their settings could then be missing from the saved project.
+- Dragging the start or end of a clip where it was split now **moves the neighbouring clip's edge with it**, without adding a fade. If there is a fade at the cut, or the volumes differ, only the dragged edge moves.
+- When the volume of only one piece of a split clip is changed, the cut now becomes a **crossfade** automatically, so the level no longer jumps.
+- When an older copy of MyDAW was left on the Mac, double-clicking a project file could start that one. The newer one is now chosen.
+- When Repeat is on while recording, its button and the range on the ruler are now shown in grey, as recordings do not repeat.
+
+## Changes in 6.1
+
+Released: 2026-12-31
 
 - The **pitch of an audio clip can be changed** without changing its length, in semitones and cents (hundredths of a semitone): Change Pitch… in the right-click menu. Use it to correct notes that are slightly out of tune. The character of a voice can be kept. The recorded files are not changed.
 - Audio clips can be **opened in Melodyne to correct the pitch note by note** (ARA support): Edit with ARA in the right-click menu. This needs the AU version of Melodyne, sold separately. The edits are saved with the project and the recorded files are not changed. It can be turned off in Settings.
@@ -19,7 +37,7 @@ Release dates before 4.0 are estimated from the development records.
 
 **Opening in an older MyDAW**: a project with clips whose pitch was changed gives a warning in MyDAW 6.0 (earlier versions may give none). If you edit it there anyway, the pitch may go back or the sound may shift. The same goes for projects with clips edited in Melodyne; saving one in an older MyDAW loses those edits.
 
-## Changes in 6.0 (Latest)
+## Changes in 6.0
 
 Released: 2026-12-30
 

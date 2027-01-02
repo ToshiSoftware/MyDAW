@@ -18,6 +18,13 @@ enum ExportCommands {
     private static var job: Job?
     private static var task: Task<Void, Never>?
 
+    /// As `export.cancel`, from MyDAW's window.
+    static func cancelJob() {
+        guard job?.done == false else { return }
+        job?.stage = "cancelling"
+        task?.cancel()
+    }
+
     static func jobJSON() -> [String: Any] {
         guard let job else { return ["exporting": false] }
         var entry: [String: Any] = [
@@ -108,10 +115,15 @@ enum ExportCommands {
             },
             ControlCommand(
                 "export.status",
-                "The running or last export: stage (loading_instruments, capturing, converting), progress 0…1, done, error, file.",
+                "The running or last export: stage (loading_instruments, capturing, converting, cancelling, plugin_not_responding), progress 0…1, done, error, file.",
                 attributes: [.core]
-            ) { _ in
-                jobJSON()
+            ) { context in
+                var status = jobJSON()
+                if context.state.audioEngine.isRenderHung {
+                    status["stage"] = "plugin_not_responding"
+                    status["hint"] = CommandRegistry.hungExportHint
+                }
+                return status
             },
             ControlCommand(
                 "export.cancel",
@@ -119,7 +131,7 @@ enum ExportCommands {
                 attributes: []
             ) { _ in
                 guard task != nil, job?.done == false else { throw ControlError(.invalidParams, "No export is running.") }
-                task?.cancel()
+                cancelJob()
                 return ["cancelled": true]
             },
             ControlCommand(

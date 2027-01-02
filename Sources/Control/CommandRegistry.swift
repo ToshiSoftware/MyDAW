@@ -131,6 +131,7 @@ enum ControlSchema {
 /// All commands, and the one-at-a-time execution of requests.
 @MainActor
 public final class CommandRegistry {
+    static let hungExportHint = "MyDAW needs to restart: its window asks the user whether to save the project first. project.save works as well. Should the plug-in respond again, the export ends."
     public private(set) var commands: [String: ControlCommand] = [:]
     public private(set) var order: [String] = []
     /// The request before this one, so requests run in arrival order even
@@ -229,6 +230,10 @@ public final class CommandRegistry {
             if engine.isPlaying {
                 throw ControlError(.engineRunning, "Only possible while the transport is stopped.", hint: "Stop first (transport.stop).")
             }
+        }
+        if engine.isRenderHung,
+           command.attributes.contains(.mutating) || method.hasPrefix("transport.") || method == "export.mix" {
+            throw ControlError(.busy, "A plug-in does not respond, so the cancelled export cannot be ended.", hint: Self.hungExportHint)
         }
         if state.isExportingMasterMix,
            command.attributes.contains(.mutating) || method.hasPrefix("transport.") {

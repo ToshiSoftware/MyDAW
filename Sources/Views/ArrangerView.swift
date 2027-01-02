@@ -1373,7 +1373,9 @@ private struct PunchRangeOverlay: View {
     @State private var dragStartTime: Double?
 
     private var activeColor: Color? {
-        projectState.punchRange.enabled ? .red : (projectState.punchRange.repeats ? .green : nil)
+        if projectState.punchRange.enabled { return .red }
+        // Recordings do not repeat: still on, but grey.
+        return projectState.punchRange.repeats ? (audioEngine.isRecordPass ? .gray : .green) : nil
     }
 
     var body: some View {

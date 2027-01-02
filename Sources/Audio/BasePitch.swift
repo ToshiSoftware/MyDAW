@@ -26,7 +26,7 @@ enum BasePitch {
     /// user; nil also when the pitch moves over more than a semitone and a
     /// half in the middle half of the sections.
     static func steadyPitch(in url: URL, start: Double, duration: Double) -> Double? {
-        guard let file = try? AVAudioFile(forReading: url),
+        guard let file = try? AVAudioFile(forReading: url), (1_000...1_000_000).contains(file.processingFormat.sampleRate),
               let sections = try? sections(of: file, start: start, duration: duration, spacing: 0.04) else { return nil }
         let pitches = pitches(of: sections)
         guard !pitches.isEmpty,
@@ -70,6 +70,8 @@ enum BasePitch {
             vDSP_desamp(mono, vDSP_Stride(factor), filter, &reduced, vDSP_Length(reduced.count), vDSP_Length(filter.count))
             var level: Float = 0
             vDSP_rmsqv(reduced, 1, &level, vDSP_Length(reduced.count))
+            // Broken files hold numbers that are no sound; squared they overflow in the detector.
+            guard level < 1_000_000 else { return (0, nil) }
             return (level, detector.detect(reduced, count: reduced.count)?.frequency)
         }
     }

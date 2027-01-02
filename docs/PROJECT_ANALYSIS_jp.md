@@ -1,6 +1,6 @@
-# MyDAW プロジェクト解析（v6.1）
+# MyDAW プロジェクト解析（v6.2）
 
-> 対象バージョン: **6.1**（2027-01-01 時点。MIDI の計画と経緯は [MIDI_PLAN_jp.md](MIDI_PLAN_jp.md)、外部操作は [AI_CONTROL_PLAN_jp.md](AI_CONTROL_PLAN_jp.md)、チャットは [AI_CHAT_PLAN_jp.md](AI_CHAT_PLAN_jp.md)）
+> 対象バージョン: **6.2**（2027-01-01 時点。MIDI の計画と経緯は [MIDI_PLAN_jp.md](MIDI_PLAN_jp.md)、外部操作は [AI_CONTROL_PLAN_jp.md](AI_CONTROL_PLAN_jp.md)、チャットは [AI_CHAT_PLAN_jp.md](AI_CHAT_PLAN_jp.md)）
 > 英語版: [PROJECT_ANALYSIS_en.md](PROJECT_ANALYSIS_en.md)
 > 型・関数単位の詳細: [SOURCE_SPECIFICATION_jp.md](SOURCE_SPECIFICATION_jp.md)
 
@@ -98,6 +98,7 @@ MyDAW/
 │   │   ├── ARAClipHost.swift         ARA のドキュメント、解析、編集後の音の書き出し（V6.1）
 │   │   ├── ARAClipEditor.swift       ARA プラグインの窓（V6.1）
 │   │   ├── ARAWatchdog.swift         プラグインが固まったときの見張りと再起動（V6.1）
+│   │   ├── ARATempoBridge.swift      歌声音源にテンポと拍子を送る（V6.2）
 │   │   ├── OfflineRendering.swift    オフライン書き出し（描画スレッド、仮想のホスト時刻）
 │   │   ├── ClipAudioProcessing.swift オフライン処理（ピーク測定、無音区間の検出、逆再生、取り込み時の変換）
 │   │   ├── AudioDeviceManager.swift  Core Audio HAL（デバイス・チャンネル・バッファ）
@@ -567,6 +568,15 @@ VST3 は「アプリ内 AUv3」として AVAudioEngine のグラフへ組み込�
 ### 4.27 スナップのボタンの点滅（V6.1）
 
 位置をグリッドに合わせる関数が `SnapIndicator.noteSnap()` を呼び、マウスのボタンが押されていれば、離すまで点滅する。操作ごとに判定を書かないので、スナップが働かない操作では点滅しない。点滅を監視するのはボタンの `SnapBlink` だけで、ほかのビューは描き直さない。
+
+### 4.28 歌声音源のテンポ追従（V6.2）
+
+計画、調査と試験の結果は `docs/ARA_TEMPO_PLAN_jp.md`。
+
+- **方式**: 歌声音源の楽器版は、ホストの途中のテンポの変更を読まない。別に入っている ARA プラグインを MyDAW が画面なしで開き、テンポと拍子の表を渡すと、プラグイン同士の通信（localhost の 40219）で楽器版に届く。音は楽器版から出るので、再生の経路は変わらない。
+- **送る時**: 停止中だけ。再生中に送ると音が途切れる。再生や書き出しを始める前に未送信の変更があれば、送って、届くまで（約 0.4 秒。新しい楽器があれば約 1 秒）待つ。
+- **取り合い**: 接続口は Mac に 1 つ。ほかのアプリが使っていれば開かず、1 回だけ知らせる。
+- **音源の破棄**: 歌声音源を 1 つ破棄すると、残ったほうがそれを参照して落ちることがある。`parkInstrument` が、外した歌声音源を設定と画面ごと取っておき（設定は新品の状態に戻す）、次のトラックが `adoptEditor` で画面も引き継ぐ。破棄は、使っているものがなくなってから 3 秒後（再生、録音、書き出し、読み込みの間は待つ）。ほかの音源はこれまでどおり、外したときに手放す。設定を戻した後は `instrumentRestored` でテンポを送り直し、再生の開始はそれを待つ。
 
 ## 5. 設計判断と得られた知見
 

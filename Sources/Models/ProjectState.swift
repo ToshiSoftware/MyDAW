@@ -726,6 +726,13 @@ public final class ProjectState: ObservableObject {
                 self.presentLater(message)
             }
         }
+        self.audioEngine.araTempoBridge.onPortTaken = { name in
+            FloatingNotice.show(
+                String(localized: "Another app is using the ARA bridge of \(name)."),
+                String(localized: "\(name) may take the tempos of that app's song. Quit that app, then open the project again."))
+        }
+        self.audioEngine.onOfflineRenderStall = { [weak self] in self?.offlineRenderStalled(for: $0) }
+        self.audioEngine.onOfflineRenderEnd = { [weak self] in self?.offlineRenderEnd($0) }
         self.audioEngine.onReturnToRepeatStart = { [weak self] in self?.revealPlayhead(at: $0) }
         self.audioEngine.onReachSongEnd = { [weak self] in
             guard let self else { return }
@@ -888,7 +895,9 @@ public final class ProjectState: ObservableObject {
                 on: track, moved: moved.values.reduce(into: []) { $0.formUnion($1) }, deleted: deleted,
                 keepingFadesOf: chosen, since: snapshot))
         }
-        added.formUnion(settlePitchSeams(on: changed, since: snapshot))
+        let settled = settlePitchSeams(on: changed, since: snapshot)
+        added.formUnion(settled.added)
+        continuous.formUnion(settled.continuous)
         fixFadeShapes(on: changed, since: snapshot, added: added, continuous: continuous)
     }
 
@@ -1074,15 +1083,19 @@ public final class ProjectState: ObservableObject {
         var place = 0.0
     }
 
-    /// Where two pieces of a split meet, the sound goes on. Once the pitch of
-    /// one is changed it no longer does. The other piece is then drawn out
+    /// Where two pieces of a split meet, the sound goes on. Once the pitch or
+    /// the gain of one is changed it no longer does. The other piece is then drawn out
     /// under or over the changed one by the length of a fade, and the upper
     /// one of the two gets that fade: a crossfade. (Fades on both sides of the
     /// seam would leave a gap.) When the sound goes on again, all that is
     /// taken back, or the level would change there for nothing. Returns the
-    /// edges that got a fade.
-    private func settlePitchSeams(on changed: [AudioTrack], since snapshot: ClipEditSnapshot) -> Set<ClipEdge> {
+    /// edges that got a fade, and those of them where only the level changes:
+    /// equal power would add a bump there.
+    private func settlePitchSeams(
+        on changed: [AudioTrack], since snapshot: ClipEditSnapshot
+    ) -> (added: Set<ClipEdge>, continuous: Set<ClipEdge>) {
         var added: Set<ClipEdge> = []
+        var continuous: Set<ClipEdge> = []
         func addFade(to clip: AudioClip, atStart: Bool, length: Double) {
             guard length > 0 else { return }
             if atStart { clip.setFadeInDuration(length) } else { clip.setFadeOutDuration(length) }
@@ -1115,6 +1128,9 @@ public final class ProjectState: ObservableObject {
             case .join:
                 setNeighbours(of: seam, to: seam.place + (seam.isFirstNeighbour ? seam.length : -seam.length))
                 addFade(to: upper, atStart: !seam.isFirstUpper, length: seam.length)
+                if Self.playsOn(first, second) {
+                    continuous.insert(ClipEdge(clipID: upper.id, atStart: !seam.isFirstUpper))
+                }
             case .butt:
                 if first.fadeOutDuration == 0 {
                     addFade(to: first, atStart: false, length: min(fadeSettings.duration(atStart: false), first.duration - first.fadeInDuration))
@@ -1130,18 +1146,24 @@ public final class ProjectState: ObservableObject {
                 removeFade(of: second, atStart: true)
             }
         }
-        return added
+        return (added, continuous)
+    }
+
+    /// Whether two clips play the same file at the same place on the
+    /// timeline, as the pieces of a split do.
+    static func playsOn(_ first: AudioClip, _ second: AudioClip) -> Bool {
+        first.fileURL == second.fileURL
+            && abs((first.startTime - first.sourceStartTime) - (second.startTime - second.sourceStartTime)) < 1e-5
     }
 
     private func pitchSeams(on track: AudioTrack, since snapshot: ClipEditSnapshot) -> [PitchSeam] {
         let before = Dictionary((snapshot.clipsByTrack[track.id] ?? []).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let changed = Set(track.clips.filter { clip in
-            before[clip.id].map { $0.tempo?.pitch != clip.tempo?.pitch || $0.tempo?.ara != clip.tempo?.ara } ?? false
+            before[clip.id].map { $0.tempo?.pitch != clip.tempo?.pitch || $0.tempo?.ara != clip.tempo?.ara || $0.gainDB != clip.gainDB } ?? false
         }.map(\.id))
         guard !changed.isEmpty else { return [] }
         func goesOn(_ first: AudioClip, _ second: AudioClip) -> Bool {
-            first.fileURL == second.fileURL
-                && abs((first.startTime - first.sourceStartTime) - (second.startTime - second.sourceStartTime)) < 1e-5
+            Self.playsOn(first, second) && first.gainDB == second.gainDB
         }
         var found: [PitchSeam] = []
         for (secondLayer, second) in track.clips.enumerated() {
@@ -1151,7 +1173,7 @@ public final class ProjectState: ObservableObject {
                       first.startTime < second.startTime,
                       first.startTime + first.duration < second.startTime + second.duration,
                       let oldFirst = before[first.id], let oldSecond = before[second.id] else { continue }
-                let wentOn = oldFirst.fileURL == oldSecond.fileURL
+                let wentOn = oldFirst.fileURL == oldSecond.fileURL && oldFirst.gainDB == oldSecond.gainDB
                     && abs((oldFirst.startTime - oldFirst.sourceStartTime) - (oldSecond.startTime - oldSecond.sourceStartTime)) < 1e-5
                 let goesOnNow = goesOn(first, second)
                 guard wentOn != goesOnNow else { continue }
@@ -1759,7 +1781,7 @@ public final class ProjectState: ObservableObject {
     public enum MasterExportStage {
         /// `loadingInstruments`: only while one of MyDAW's own instruments is
         /// still reading its sounds.
-        case loadingInstruments, capturing, converting
+        case loadingInstruments, capturing, converting, cancelling
     }
 
     public func beginMasterExportDialog() {
@@ -1902,6 +1924,7 @@ public final class ProjectState: ObservableObject {
             defer {
                 try? FileManager.default.removeItem(at: captureURL)
                 masterExportTask = nil
+                if Task.isCancelled { isShowingMasterExportDialog = false }
             }
             do {
                 try await captureMasterMix(
@@ -1946,10 +1969,107 @@ public final class ProjectState: ObservableObject {
         }
     }
 
+    /// The dialog closes when the export has ended, at once as a rule: until
+    /// then the engine is not free, and the dialog keeps the window from it.
     public func cancelMasterExport() {
         guard isExportingMasterMix else { return }
+        masterExportStage = .cancelling
         masterExportTask?.cancel()
-        isShowingMasterExportDialog = false
+    }
+
+    /// A plug-in keeps an export waiting: a fader moved now would wait for it
+    /// too, perhaps for ever. An export from the dialog has that in front of
+    /// the window; for one started from outside, clicks and keys there are
+    /// dropped, and a sheet follows when it takes longer. Plug-in windows stay
+    /// usable: the plug-in may wait for an answer in its own.
+    private func offlineRenderStalled(for seconds: TimeInterval) {
+        guard seconds > 0 else {
+            renderStallEventMonitor.map(NSEvent.removeMonitor)
+            renderStallEventMonitor = nil
+            if let sheet = renderStallAlert?.window { sheet.sheetParent?.endSheet(sheet, returnCode: .abort) }
+            renderStallAlert = nil
+            return
+        }
+        guard !isShowingMasterExportDialog, let window = UpdateChecker.mainWindow else { return }
+        if renderStallEventMonitor == nil {
+            renderStallEventMonitor = NSEvent.addLocalMonitorForEvents(
+                matching: [.keyDown, .leftMouseDown, .leftMouseDragged, .rightMouseDown, .otherMouseDown, .scrollWheel]
+            ) { [weak window] in $0.window === window ? nil : $0 }
+        }
+        guard seconds > 5, renderStallAlert == nil, window.attachedSheet == nil else { return }
+        let alert = NSAlert()
+        alert.messageText = String(localized: "The export is waiting for a plug-in.")
+        alert.informativeText = String(localized: "When the plug-in responds, the export goes on and this message closes by itself.")
+        alert.addButton(withTitle: String(localized: "Cancel Export"))
+        renderStallAlert = alert
+        alert.beginSheetModal(for: window) { response in
+            if response == .alertFirstButtonReturn { ExportCommands.cancelJob() }
+        }
+    }
+
+    /// Until the render of an export has ended, a control that reaches the
+    /// engine could freeze MyDAW for good: clicks and keys are dropped, for a
+    /// moment as a rule. When a plug-in hangs in there, which only ends with
+    /// the process, an alert takes over that offers to restart.
+    private func offlineRenderEnd(_ end: AudioEngineManager.OfflineRenderEnd) {
+        renderEndEventMonitor.map(NSEvent.removeMonitor)
+        renderEndEventMonitor = nil
+        switch end {
+        case .awaited:
+            renderEndEventMonitor = NSEvent.addLocalMonitorForEvents(
+                matching: [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel]
+            ) { NSApp.modalWindow == nil || NSApp.modalWindow?.isSheet == true ? nil : $0 }
+        case .overdue:
+            askAboutHungExport(after: 0)
+        case .reached:
+            closeHungExportAlert()
+        }
+    }
+
+    private func askAboutHungExport(after delay: Double) {
+        // From a timer, not a task: those could not run under the alert.
+        let timer = Timer(timeInterval: max(0.01, delay), repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.showHungExportAlert() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+    }
+
+    private func showHungExportAlert() {
+        guard audioEngine.isRenderHung, !isRelaunching else { return }
+        // Another question is open, such as the one on quitting.
+        guard NSApp.modalWindow == nil || NSApp.modalWindow?.isSheet == true else { return askAboutHungExport(after: 1) }
+        let alert = NSAlert()
+        alert.messageText = String(localized: "A plug-in does not respond, so the export cannot be ended.")
+        alert.informativeText = String(localized: "MyDAW needs to restart. You can save the project first; the plug-in settings are saved as they were when the export started. If the plug-in responds again, this message closes by itself.")
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: String(localized: "Save and Restart"))
+        alert.addButton(withTitle: String(localized: "Restart Without Saving"))
+        hungExportAlert = alert
+        defer { hungExportAlert = nil }
+        while audioEngine.isRenderHung {
+            switch alert.runModal() {
+            case .alertFirstButtonReturn:
+                // A failed save has said why, and asks again.
+                guard saveProject() else { continue }
+            case .alertSecondButtonReturn:
+                break
+            default:
+                return
+            }
+            return relaunch(projectURL: currentProjectURL, sampleRate: audioEngine.deviceSampleRate)
+        }
+    }
+
+    private func closeHungExportAlert() {
+        guard let alert = hungExportAlert, NSApp.modalWindow === alert.window else { return }
+        NSApp.stopModal(withCode: .abort)
+        // The modal loop looks at that only after an event.
+        if let event = NSEvent.otherEvent(
+            with: .applicationDefined, location: .zero, modifierFlags: [], timestamp: 0,
+            windowNumber: 0, context: nil, subtype: 0, data1: 0, data2: 0
+        ) {
+            NSApp.postEvent(event, atStart: true)
+        }
     }
 
     func managedRecordingURL(for sourceURL: URL) throws -> URL {
@@ -2624,6 +2744,11 @@ public final class ProjectState: ObservableObject {
         while alert.runModal() == .alertFirstButtonReturn, isProjectOpen, !saveProject() {}
         relaunch(projectURL: isProjectOpen ? currentProjectURL : nil, sampleRate: audioEngine.deviceSampleRate)
     }
+
+    private var hungExportAlert: NSAlert?
+    private var renderEndEventMonitor: Any?
+    private var renderStallEventMonitor: Any?
+    private var renderStallAlert: NSAlert?
 
     /// Set while relaunching: the project was already saved or discarded.
     private var skipsQuitConfirmation = false
