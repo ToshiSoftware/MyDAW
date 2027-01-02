@@ -732,9 +732,11 @@ private enum LaneMenu {
 
 /// Menu item that runs a closure. It runs after the menu has closed, so a
 /// command may open a panel or an alert.
-/// A MIDI clip in the arranger: click selects (Shift adds), dragging moves
-/// the selection on the beat grid (Option copies; up or down moves it to
-/// other instrument tracks), the edges trim, right-click has the commands.
+/// A MIDI clip in the arranger: click selects (Shift or Cmd adds), dragging
+/// its upper half moves the selection on the beat grid (Option copies; up or
+/// down moves it to other instrument tracks), dragging its lower half (or
+/// Cmd-drag) selects a time range as on audio clips, the edges trim,
+/// right-click has the commands.
 private struct MIDIClipView: View {
     /// Zoom and track height: observed so this view follows them (see
     /// `ProjectState.timelineGeometry`). Without it the lane's rebuild on a
@@ -750,6 +752,9 @@ private struct MIDIClipView: View {
     @State private var dragStartTick: Int?
     @State private var dragTrackDelta = 0
     @State private var trimStartTick: Int?
+    @State private var isRangeDragging = false
+    /// The press became a range drag, so mouse-up does not select the clip.
+    @State private var didRangeDrag = false
     /// The selection was already changed at mouse-down (or the piano roll
     /// opened), so mouse-up leaves it.
     @State private var handledOnPress = false
@@ -770,6 +775,16 @@ private struct MIDIClipView: View {
         let width = max(2, x(ofTick: clip.endTick) - x(ofTick: clip.startTick))
         MIDIClipPreview(clip: clip, color: track.color, tempoMap: projectState.tempoMap, isSelected: isSelected)
             .frame(width: width, height: height)
+            .overlay {
+                VStack(spacing: 0) {
+                    Color.clear
+                        .contentShape(Rectangle())
+                        .hoverCursor(.openHand)
+                    Color.clear
+                        .contentShape(Rectangle())
+                        .hoverCursor(.iBeam)
+                }
+            }
             .overlay(alignment: .topLeading) {
                 ClipLayerBadge(number: layerNumber, clipWidth: width)
                     .offset(x: 4, y: 3)
@@ -777,7 +792,7 @@ private struct MIDIClipView: View {
             .overlay(alignment: .leading) { edgeHandle(isStart: true) }
             .overlay(alignment: .trailing) { edgeHandle(isStart: false) }
             .contentShape(Rectangle())
-            .gesture(moveGesture)
+            .gesture(dragGesture)
             // Selected at mouse-down. Tap gestures waited: one for the
             // mouse-up, and a single tap next to a double tap also for the
             // double-click interval.
@@ -789,10 +804,12 @@ private struct MIDIClipView: View {
             .allowsHitTesting(canEdit)
     }
 
-    /// Mouse-down: a press on an unselected clip selects it (Shift adds).
+    /// Mouse-down: a press on an unselected clip selects it (Shift adds). Cmd
+    /// waits for mouse-up, as Cmd-drag selects a time range instead.
     /// A double-click opens the piano roll only on a clip that was selected
     /// before it; on an unselected one the second click does nothing.
     private func pressDown() {
+        didRangeDrag = false
         let now = ProcessInfo.processInfo.systemUptime
         if let last = lastPress, now - last.time <= NSEvent.doubleClickInterval {
             lastPress = nil
@@ -804,27 +821,56 @@ private struct MIDIClipView: View {
             return
         }
         lastPress = (now, isSelected)
-        handledOnPress = !isSelected
-        if !isSelected {
-            projectState.selectMIDIClip(trackId: track.id, clipId: clip.id,
-                                        toggle: NSEvent.modifierFlags.contains(.shift))
+        let modifiers = NSEvent.modifierFlags
+        handledOnPress = !isSelected && !modifiers.contains(.command)
+        if handledOnPress {
+            projectState.selectMIDIClip(trackId: track.id, clipId: clip.id, toggle: modifiers.contains(.shift))
         }
     }
 
     /// Mouse-up without a drag on a clip that was already selected: it
-    /// becomes the only selection (Shift removes it), so a press on a
+    /// becomes the only selection (Shift or Cmd removes it), so a press on a
     /// selection can still drag the whole selection.
     private func pressUp(isClick: Bool) {
         defer { handledOnPress = false }
-        guard isClick, !handledOnPress else { return }
-        projectState.selectMIDIClip(trackId: track.id, clipId: clip.id,
-                                    toggle: NSEvent.modifierFlags.contains(.shift))
+        guard isClick, !handledOnPress, !didRangeDrag else { return }
+        selectOnClick()
     }
 
-    private var moveGesture: some Gesture {
-        DragGesture(minimumDistance: 3, coordinateSpace: .named("timelineScroll"))
+    private func selectOnClick() {
+        projectState.selectMIDIClip(trackId: track.id, clipId: clip.id,
+                                    toggle: !NSEvent.modifierFlags.isDisjoint(with: [.command, .shift]))
+    }
+
+    /// Whether `y` (in the timeline) is in the clip's lower half.
+    private func isLowerHalf(_ y: CGFloat) -> Bool {
+        y - projectState.trackTopY(for: track.id) - 2 > height / 2
+    }
+
+    private var dragGesture: some Gesture {
+        // 1 point, so a range starts at once; moving the clip starts later.
+        DragGesture(minimumDistance: 1, coordinateSpace: .named("timelineScroll"))
             .onChanged { value in
+                let pps = projectState.pixelsPerSecond
+                if dragStartTick == nil, !isRangeDragging {
+                    let modifiers = NSEvent.modifierFlags
+                    if modifiers.contains(.command) || isLowerHalf(value.startLocation.y) {
+                        // With a key held a click adds to the selection, so it
+                        // may shake a little.
+                        guard modifiers.isDisjoint(with: [.command, .shift]) || !value.isClick else { return }
+                        isRangeDragging = true
+                        didRangeDrag = true
+                        projectState.beginTimeSelection(
+                            atTime: Double(value.startLocation.x / pps), timelineY: value.startLocation.y)
+                    }
+                }
+                if isRangeDragging {
+                    projectState.updateTimeSelection(
+                        toTime: Double(value.location.x / pps), timelineY: value.location.y)
+                    return
+                }
                 if dragStartTick == nil {
+                    guard !value.isClick else { return }
                     if !isSelected {
                         projectState.selectMIDIClip(
                             trackId: track.id,
@@ -834,6 +880,7 @@ private struct MIDIClipView: View {
                     }
                     projectState.beginMIDIClipDrag(copy: NSEvent.modifierFlags.contains(.option))
                     dragStartTick = clip.startTick
+                    DragCursor.hold(.openHand) { NSEvent.pressedMouseButtons & 1 != 0 }
                 }
                 let startTick = dragStartTick ?? clip.startTick
                 let startSeconds = projectState.tempoMap.seconds(atTick: startTick)
@@ -850,7 +897,15 @@ private struct MIDIClipView: View {
                     ? 0
                     : value.translation.height
             }
-            .onEnded { _ in
+            .onEnded { value in
+                if isRangeDragging {
+                    isRangeDragging = false
+                    projectState.endTimeSelection()
+                    // Hardly moved: a click.
+                    if value.isClick { selectOnClick() }
+                    return
+                }
+                guard dragStartTick != nil else { return }
                 let delta = dragTrackDelta
                 dragStartTick = nil
                 projectState.midiDragVerticalOffset = 0

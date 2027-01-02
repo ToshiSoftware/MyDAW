@@ -1202,7 +1202,8 @@ private struct BufferSettingsView: View {
                         let applied = audioEngine.applyAudioDevices(
                             inputDeviceID: selectedInputDeviceID,
                             outputDeviceID: selectedOutputDeviceID,
-                            sampleRate: selectedSampleRate
+                            sampleRate: selectedSampleRate,
+                            beforeRestart: true
                         )
                         if applied {
                             deviceManager.setSelectedDeviceIDs(

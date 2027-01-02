@@ -28,6 +28,12 @@ struct PianoRollView: View {
                 Rectangle().fill(Color.white.opacity(0.12)).frame(width: 1)
                 VStack(spacing: 0) {
                     PianoRollToolbar(controller: controller, projectState: projectState)
+                    if controller.showsChordLane, let chordTrack = projectState.chordTrack {
+                        PianoRollChordLane(chordTrack: chordTrack, controller: controller, track: track,
+                                           projectState: projectState, tempoMap: projectState.tempoMap)
+                            .padding(.trailing, PanelScrollBar.height)
+                            .background(Color(red: 0.12, green: 0.13, blue: 0.15))
+                    }
                     HStack(spacing: 0) {
                         PianoRollCanvasHost(controller: controller, projectState: projectState, track: track, clip: clip)
                         // Beside the rows only: the ruler and the lane below do not scroll with them.
@@ -203,7 +209,7 @@ private struct PianoRollInspector: View {
 
             section("Default Values")
             caption("Velocity")
-            NumberField(value: $controller.defaultVelocity, range: 1...127)
+            sliderRow(value: $controller.defaultVelocity, range: 1...127)
             // Also the grid for quantize, the pencil and snapping.
             caption("Note Length / Quantize")
             HStack(spacing: 4) {
@@ -222,7 +228,12 @@ private struct PianoRollInspector: View {
                 .frame(width: 84)
             }
             caption("Quantize Strength")
-            NumberField(value: $controller.quantizeStrength, range: 1...100, suffix: "%")
+            sliderRow(value: $controller.quantizeStrength, range: 1...100, suffix: "%")
+            if !controller.isTripletGrid {
+                caption("Quantize Swing")
+                sliderRow(value: $controller.quantizeSwing, range: PianoRollController.quantizeSwingRange, suffix: "%")
+                    .help("Delays every second grid line (0: straight, 33: triplet feel, 50: dotted)")
+            }
 
             Divider()
             section("Note Length Adjustment")
@@ -286,7 +297,21 @@ private struct PianoRollInspector: View {
     }
 
     private func caption(_ key: LocalizedStringKey) -> some View {
-        Text(key).font(.system(size: 10)).foregroundColor(.white.opacity(0.7))
+        Text(key).font(.system(size: 10)).foregroundColor(.white.opacity(0.7)).lineLimit(1).minimumScaleFactor(0.85)
+    }
+
+    /// A slider with its number beside it, to drag or to type.
+    private func sliderRow(value: Binding<Int>, range: ClosedRange<Int>, suffix: String = "") -> some View {
+        HStack(spacing: 6) {
+            Slider(value: Binding(get: { Double(value.wrappedValue) },
+                                  set: { number in
+                                      let whole = Int(number.rounded())
+                                      if whole != value.wrappedValue { value.wrappedValue = whole }
+                                  }),
+                   in: Double(range.lowerBound)...Double(range.upperBound))
+                .controlSize(.mini)
+            NumberField(value: value, range: range, suffix: suffix)
+        }
     }
 
     private func section(_ key: LocalizedStringKey) -> some View {
@@ -414,9 +439,9 @@ private struct PianoRollToolbar: View {
             } label: {
                 Text(verbatim: "Qtz")
                     .font(.system(size: 11, weight: .black))
-                    .foregroundColor(.white.opacity(controller.canQuantize ? 0.9 : 0.35))
+                    .foregroundColor(controller.canQuantize ? .black : .white.opacity(0.35))
                     .frame(width: 52, height: 20)
-                    .background(Color.white.opacity(0.12))
+                    .background(controller.canQuantize ? Color.orange : Color.white.opacity(0.12))
                     .cornerRadius(3)
             }
             .buttonStyle(PlainButtonStyle())
@@ -436,19 +461,26 @@ private struct PianoRollToolbar: View {
             } label: {
                 Image(systemName: controller.auditionsNotes ? "speaker.wave.2.fill" : "speaker.wave.2")
                     .font(.system(size: 11, weight: .semibold))
-                    .foregroundColor(controller.auditionsNotes ? .white : .white.opacity(0.6))
+                    .foregroundColor(controller.auditionsNotes ? .black : .white.opacity(0.6))
                     .frame(width: 26, height: 20)
-                    .background(controller.auditionsNotes ? Color.orange.opacity(0.8) : Color.white.opacity(0.08))
+                    .background(controller.auditionsNotes ? Color.orange : Color.white.opacity(0.08))
                     .cornerRadius(3)
             }
             .buttonStyle(PlainButtonStyle())
             .help(controller.auditionsNotes ? "Audition Notes: On" : "Audition Notes: Off")
             Divider().frame(height: 16).padding(.horizontal, 4)
-            Toggle(isOn: $projectState.snapToGrid) {
+            // Orange while on, as the transport bar's snap button.
+            Button {
+                projectState.snapToGrid.toggle()
+            } label: {
                 Image(systemName: "squareshape.split.3x3")
-                    .font(.system(size: 11))
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(projectState.snapToGrid ? .black : .white.opacity(0.6))
+                    .frame(width: 26, height: 20)
+                    .background(projectState.snapToGrid ? Color.orange : Color.white.opacity(0.08))
+                    .cornerRadius(3)
             }
-            .toggleStyle(.button)
+            .buttonStyle(PlainButtonStyle())
             .modifier(SnapBlink(isSnapping: projectState.snapToGrid))
             .help("Snap to Grid")
             Toggle(isOn: $controller.followsArranger) {
@@ -457,6 +489,20 @@ private struct PianoRollToolbar: View {
             }
             .toggleStyle(.button)
             .help("Follow the Track View (scrolls with the playhead)")
+            Divider().frame(height: 16).padding(.horizontal, 4)
+            // A project without a chord track gets one, in the track view too.
+            let showsChords = controller.showsChordLane && projectState.chordTrack != nil
+            markButton("music.quarternote.3", isOn: showsChords, color: ChordLaneCanvas.boxColor) {
+                controller.showsChordLane = !showsChords
+                if !showsChords, projectState.chordTrack == nil { projectState.showChordTrack() }
+            }
+            .help("Chord Track over the Piano Roll")
+            markButton("music.note", isOn: controller.coloursByChord, color: .systemRed) {
+                controller.marksNotesOutsideChords.toggle()
+            }
+            .disabled(projectState.chordTrack == nil || controller.drumKit != nil)
+            .opacity(projectState.chordTrack == nil || controller.drumKit != nil ? 0.4 : 1)
+            .help("Show Notes Outside the Chord in Red")
             Spacer()
             Button { controller.zoom(by: 1 / 1.5) } label: { Image(systemName: "minus.magnifyingglass") }
                 .buttonStyle(PlainButtonStyle())
@@ -469,6 +515,18 @@ private struct PianoRollToolbar: View {
         .padding(.horizontal, 8)
         .frame(height: 28)
         .background(Color(red: 0.15, green: 0.16, blue: 0.18))
+    }
+
+    private func markButton(_ symbol: String, isOn: Bool, color: NSColor, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundColor(isOn ? .white : .white.opacity(0.6))
+                .frame(width: 26, height: 20)
+                .background(isOn ? Color(nsColor: color).opacity(0.85) : Color.white.opacity(0.08))
+                .cornerRadius(3)
+        }
+        .buttonStyle(PlainButtonStyle())
     }
 }
 
@@ -782,6 +840,11 @@ final class PianoRollCanvas: NSView {
     }
 
     private func updateScroller() {
+        controller.scrollTick = scrollTick
+        if let lane = controller.chordLane {
+            lane.wheelTarget = self
+            lane.show(scrollTick: scrollTick, pixelsPerTick: controller.pixelsPerTick)
+        }
         controller.scrollPosition.report(offset: scrollTick, maximum: scrollableTicks - visibleTicks, page: visibleTicks)
         let height = Double(gridRect.height)
         controller.verticalScrollPosition.report(offset: Double(scrollY),
@@ -861,6 +924,30 @@ final class PianoRollCanvas: NSView {
         return NSColor(hue: 0.33 * (1 - amount), saturation: 0.7, brightness: 0.85, alpha: 1)
     }
 
+    /// The chord track's notes, while the notes are coloured by them.
+    private var chordTones: ChordTones?
+
+    private func refreshChordTones() {
+        guard controller.coloursByChord, let chords = projectState?.chordTrack?.chords else {
+            chordTones = nil
+            return
+        }
+        if chordTones?.chords != chords { chordTones = ChordTones(chords: chords) }
+    }
+
+    /// By velocity; while the chords decide the colour: red outside the
+    /// chord, green in it, blue without a chord, darker when soft.
+    private func color(of note: MIDINote, in clip: MIDIClip) -> NSColor {
+        guard let chordTones, !note.isMuted else { return Self.velocityColor(note.velocity, muted: note.isMuted) }
+        let brightness = 0.6 + 0.35 * CGFloat(note.velocity) / 127
+        switch chordTones.holds(pitch: Int(note.pitch), startTick: clip.timelineTick(ofContentTick: note.startTick),
+                                lengthTicks: note.lengthTicks) {
+        case true?: return NSColor(hue: 0.37, saturation: 0.6, brightness: brightness, alpha: 1)
+        case false?: return NSColor(hue: 0, saturation: 0.8, brightness: brightness, alpha: 1)
+        case nil: return NSColor(hue: 0.58, saturation: 0.35, brightness: brightness, alpha: 1)
+        }
+    }
+
     private static func isBlackKey(_ pitch: Int) -> Bool {
         [1, 3, 6, 8, 10].contains(pitch % 12)
     }
@@ -874,6 +961,7 @@ final class PianoRollCanvas: NSView {
         NSColor(calibratedRed: 0.09, green: 0.10, blue: 0.11, alpha: 1).setFill()
         bounds.fill()
         refreshDrumLayout()
+        refreshChordTones()
         guard let clip, let projectState else { return }
         let grid = gridRect
         let map = projectState.tempoMap
@@ -913,7 +1001,7 @@ final class PianoRollCanvas: NSView {
             let noteRect = rect(ofNote: index, in: clip)
             guard noteRect.intersects(grid) else { continue }
             let note = clip.notes[index]
-            let color = Self.velocityColor(note.velocity, muted: note.isMuted)
+            let color = color(of: note, in: clip)
             drawNote(note, in: noteRect, color: color, alpha: note.isMuted ? 0.25 : 0.9,
                      isSelected: selection.contains(index), font: font)
         }
@@ -1231,7 +1319,7 @@ final class PianoRollCanvas: NSView {
             let barX = x(ofTick: clip.timelineTick(ofContentTick: note.startTick))
             guard barX >= lane.minX - 4, barX <= lane.maxX + 4 else { continue }
             let height = CGFloat(note.velocity) / 127 * max(1, lane.height - 4)
-            let color = Self.velocityColor(note.velocity, muted: note.isMuted)
+            let color = color(of: note, in: clip)
             (selection.contains(index) ? NSColor.white : color).setFill()
             NSRect(x: barX, y: lane.maxY - 2 - height, width: 2, height: height).fill()
             NSBezierPath(ovalIn: NSRect(x: barX - 2, y: lane.maxY - 2 - height - 2, width: 6, height: 4)).fill()
@@ -1640,14 +1728,17 @@ final class PianoRollCanvas: NSView {
         return engine.tempoMap.tick(atSeconds: engine.currentTime)
     }
 
+    private var playheadColor: NSColor {
+        guard let engine = projectState?.audioEngine else { return .systemOrange }
+        return engine.isRecording ? .systemRed : engine.isPlaying ? .systemGreen : .systemOrange
+    }
+
     private func drawPlayhead(projectState: ProjectState) {
         guard let tick = playheadTick else { return }
         let lineX = x(ofTick: tick)
         lastPlayheadX = lineX
         guard lineX >= keyWidth, lineX <= bounds.maxX else { return }
-        let color = projectState.audioEngine.isRecording ? NSColor.systemRed
-            : projectState.audioEngine.isPlaying ? NSColor.systemGreen : NSColor.systemOrange
-        color.setFill()
+        playheadColor.setFill()
         NSRect(x: lineX, y: 0, width: 1, height: bounds.height).fill()
         let marker = NSBezierPath()
         marker.move(to: NSPoint(x: lineX - 5, y: 0))
@@ -1669,9 +1760,13 @@ final class PianoRollCanvas: NSView {
                 if self.followArranger() || self.drawnTempoMap != self.projectState?.tempoMap
                     || self.drawnOtherClips != self.otherClipsState {
                     self.needsDisplay = true
+                } else if let chordTones = self.chordTones, chordTones.chords != self.projectState?.chordTrack?.chords {
+                    // A chord was changed, here or in the track view.
+                    self.needsDisplay = true
                 } else if abs(self.x(ofTick: tick) - self.lastPlayheadX) >= 0.5 {
                     self.needsDisplay = true
                 }
+                self.controller.chordLane?.showPlayhead(atTick: tick, color: self.playheadColor)
             }
         }
     }
@@ -2114,6 +2209,7 @@ final class PianoRollCanvas: NSView {
         }
         needsDisplay = true
         let controller = controller
+        let hasPoints = !controller.selectedLanePoints.isEmpty
         let hasSelection = !controller.selection.isEmpty
         let menu = NSMenu()
         menu.autoenablesItems = false
@@ -2126,11 +2222,11 @@ final class PianoRollCanvas: NSView {
             controller.setSelectionMuted(false)
         })
         menu.addItem(.separator())
-        menu.addItem(ClosureMenuItem(String(localized: "Cut"), symbol: "scissors", enabled: hasSelection,
+        menu.addItem(ClosureMenuItem(String(localized: "Cut"), symbol: "scissors", enabled: hasSelection || hasPoints,
                                      shortcut: .cut) {
             controller.cutSelection()
         })
-        menu.addItem(ClosureMenuItem(String(localized: "Copy"), symbol: "doc.on.doc", enabled: hasSelection,
+        menu.addItem(ClosureMenuItem(String(localized: "Copy"), symbol: "doc.on.doc", enabled: hasSelection || hasPoints,
                                      shortcut: .copy) {
             controller.copySelection()
         })
@@ -2142,7 +2238,8 @@ final class PianoRollCanvas: NSView {
                                      enabled: hasSelection, shortcut: .duplicate) {
             controller.duplicateSelection()
         })
-        menu.addItem(ClosureMenuItem(String(localized: "Delete Notes"), symbol: "trash", enabled: hasSelection,
+        menu.addItem(ClosureMenuItem(hasPoints ? String(localized: "Delete Points") : String(localized: "Delete Notes"),
+                                     symbol: "trash", enabled: hasSelection || hasPoints,
                                      shortcut: .delete) {
             controller.deleteSelection()
         })

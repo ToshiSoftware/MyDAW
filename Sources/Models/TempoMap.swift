@@ -281,6 +281,25 @@ public struct TempoMap: Hashable, Sendable {
         return tick - before < after - tick ? before : after
     }
 
+    /// The line nearest to `tick` when every second line of each bar is late,
+    /// by `swing` percent of a step (0: straight, 33: as triplets, 50:
+    /// dotted). A bar's last line without a partner, and a grid that does not
+    /// fit the bar, stay straight.
+    public func gridLine(nearestToTick tick: Int, step: Int, swing: Int) -> Int {
+        let bar = bar(atTick: tick)
+        guard swing > 0, tick > 0, bar.meter.ticksPerBar % step == 0 else {
+            return gridLine(nearestToTick: tick, step: step)
+        }
+        let pair = bar.startTick + (tick - bar.startTick) / (2 * step) * 2 * step
+        guard pair + 2 * step <= bar.endTick else { return gridLine(nearestToTick: tick, step: step) }
+        // 33 is a third: exactly on the triplet.
+        let delay = swing == 33 ? Double(step) / 3 : Double(step * min(50, swing)) / 100
+        let late = pair + step + Int(delay.rounded())
+        let next = pair + 2 * step
+        if tick < late { return tick - pair < late - tick ? pair : late }
+        return tick - late < next - tick ? late : next
+    }
+
     /// The start of the bar that holds `tick`.
     public func barStart(atTick tick: Int) -> Int { bar(atTick: tick).startTick }
 

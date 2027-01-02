@@ -12,6 +12,98 @@ public struct MIDIClipboardClip {
     var trackOffset: Int
 }
 
+// MARK: - A time range on MIDI clips
+
+extension MIDIClip {
+    /// A range edge this close to an end of the clip counts as that end, so
+    /// a drag that just misses it leaves no sliver.
+    private static let shortestPieceTicks = 10
+
+    /// The part of the clip inside `range`; nil when it is outside.
+    func part(in range: Range<Int>) -> Range<Int>? {
+        guard range.lowerBound < endTick, range.upperBound > startTick else { return nil }
+        let shortest = Self.shortestPieceTicks
+        var start = max(range.lowerBound, startTick)
+        var end = min(range.upperBound, endTick)
+        if start - startTick < shortest { start = startTick }
+        if endTick - end < shortest { end = endTick }
+        guard end - start >= shortest || (start == startTick && end == endTick) else { return nil }
+        return start..<end
+    }
+
+    /// Cuts the clip down to `range` of it, its notes staying in place.
+    func keep(_ range: Range<Int>) {
+        contentOffsetTicks += range.lowerBound - startTick
+        startTick = range.lowerBound
+        lengthTicks = range.count
+    }
+
+    /// A new clip holding `range` of this one.
+    func piece(_ range: Range<Int>) -> MIDIClip {
+        let piece = duplicate(at: startTick)
+        piece.keep(range)
+        return piece
+    }
+}
+
+extension AudioTrack {
+    /// The MIDI inside `range`, as new clips.
+    func midiPieces(in range: Range<Int>) -> [MIDIClip] {
+        midiClips.compactMap { clip in clip.part(in: range).map(clip.piece) }
+    }
+
+    /// Splits the MIDI clips at both edges of `range` and puts the pieces cut
+    /// out on top, as `splitAtTimeSelection` does with audio.
+    func splitMIDI(atEdgesOf range: Range<Int>) {
+        var cut: Set<UUID> = []
+        for clip in midiClips {
+            guard let part = clip.part(in: range), part.count < clip.lengthTicks else { continue }
+            if part.upperBound < clip.endTick {
+                insertMIDIClip(clip.piece(part.upperBound..<clip.endTick), above: clip.id)
+            }
+            if part.lowerBound > clip.startTick {
+                let inside = clip.piece(part)
+                insertMIDIClip(inside, above: clip.id)
+                cut.insert(inside.id)
+                clip.keep(clip.startTick..<part.lowerBound)
+            } else {
+                clip.keep(part)
+                cut.insert(clip.id)
+            }
+        }
+        guard !cut.isEmpty else { return }
+        reorderMIDIClips(ClipLayering.raising(cut, primary: nil, in: midiClips.map(\.id)))
+    }
+
+    /// Removes the MIDI inside `range`.
+    func removeMIDI(in range: Range<Int>) {
+        for clip in midiClips {
+            guard let part = clip.part(in: range) else { continue }
+            if part.lowerBound > clip.startTick {
+                if part.upperBound < clip.endTick {
+                    insertMIDIClip(clip.piece(part.upperBound..<clip.endTick), above: clip.id)
+                }
+                clip.keep(clip.startTick..<part.lowerBound)
+            } else if part.upperBound < clip.endTick {
+                clip.keep(part.upperBound..<clip.endTick)
+            } else {
+                removeMIDIClip(id: clip.id)
+            }
+        }
+    }
+
+    /// Keeps only the MIDI inside `range`.
+    func cropMIDI(to range: Range<Int>) {
+        for clip in midiClips {
+            if let part = clip.part(in: range) {
+                clip.keep(part)
+            } else {
+                removeMIDIClip(id: clip.id)
+            }
+        }
+    }
+}
+
 // MARK: - MIDI clips in the arranger
 
 extension ProjectState {
@@ -25,6 +117,13 @@ extension ProjectState {
     /// Timeline ticks of a time in seconds, on the beat grid while snapping.
     func snappedTick(seconds: Double) -> Int {
         tempoMap.tick(atSeconds: snappedTimelineTime(seconds))
+    }
+
+    /// The time range in ticks.
+    func ticks(of selection: TimeSelection) -> Range<Int> {
+        let map = tempoMap
+        let start = map.tick(atSeconds: selection.start)
+        return start..<max(start, map.tick(atSeconds: selection.end))
     }
 
     // MARK: Selection

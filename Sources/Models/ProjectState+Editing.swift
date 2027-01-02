@@ -214,11 +214,8 @@ extension ProjectState {
 
     public func beginTimeSelection(atTime time: Double, timelineY: CGFloat) {
         guard let index = trackIndex(nearestTimelineY: timelineY) else { return }
-        for track in tracks where !track.selectedClipIDs.isEmpty {
-            track.selectedClipIDs = []
-        }
+        clearClipSelection()
         timeSelectionAnchor = (snappedTimelineTime(time), index)
-        timeSelection = nil
         clearAutomationSelection()
         selectedTrackId = visibleTracks[index].id
     }
@@ -276,17 +273,19 @@ extension ProjectState {
         audioEngine.syncAfterClipEdit(tracks, fxChannels: fxChannels)
     }
 
-    /// Removes the audio inside the selected range (leaving silence).
+    /// Removes the audio and MIDI inside the selected range (leaving silence).
     public func deleteTimeSelection() {
         editTimeSelection { track, selection in
             track.removeAudio(from: selection.start, to: selection.end)
+            track.removeMIDI(in: ticks(of: selection))
         }
     }
 
-    /// Keeps only the audio inside the selected range on its tracks.
+    /// Keeps only the audio and MIDI inside the selected range on its tracks.
     public func cropToTimeSelection() {
         editTimeSelection { track, selection in
             track.cropAudio(from: selection.start, to: selection.end)
+            track.cropMIDI(to: ticks(of: selection))
         }
     }
 
@@ -296,6 +295,7 @@ extension ProjectState {
         guard !audioEngine.isRecording, let selection = timeSelection else { return }
         beginClipEdit()
         for track in selectedRangeTracks {
+            track.splitMIDI(atEdgesOf: ticks(of: selection))
             let before = Set(track.clips.map(\.id))
             _ = track.splitAudio(at: [selection.start, selection.end])
             let cut = track.clips.filter { clip in
@@ -416,10 +416,13 @@ extension ProjectState {
         var copied: [(trackIndex: Int, clip: AudioClip)] = []
         let origin: Double
         let lanes = visibleTracks
+        var copiedMIDI: [(trackIndex: Int, clip: MIDIClip)] = []
         if let selection = timeSelection {
+            let range = ticks(of: selection)
             for track in selectedRangeTracks {
                 guard let index = lanes.firstIndex(where: { $0.id == track.id }) else { continue }
                 copied += track.clipPieces(from: selection.start, to: selection.end).map { (index, $0) }
+                copiedMIDI += track.midiPieces(in: range).map { (index, $0) }
             }
             origin = selection.start
         } else {
@@ -428,14 +431,11 @@ extension ProjectState {
             }
             origin = copied.map(\.clip.startTime).min() ?? 0.0
         }
-        // MIDI clips are copied as clips only (a time range takes audio).
         if timeSelection == nil {
             copySelectedMIDIClips()
-        } else {
-            midiClipboard = []
         }
-        guard let topIndex = copied.map(\.trackIndex).min() else {
-            if !midiClipboard.isEmpty {
+        guard let topIndex = (copied.map(\.trackIndex) + copiedMIDI.map(\.trackIndex)).min() else {
+            if timeSelection == nil, !midiClipboard.isEmpty {
                 clipboard = []
                 let midi = selectedMIDIClips
                 copyAutomationPointsWithClips(
@@ -443,6 +443,20 @@ extension ProjectState {
                     topIndex: lanes.firstIndex { lane in midi.contains { $0.track === lane } } ?? 0)
             }
             return
+        }
+        if let selection = timeSelection {
+            let start = ticks(of: selection).lowerBound
+            midiClipboard = copiedMIDI.map { item in
+                MIDIClipboardClip(
+                    lengthTicks: item.clip.lengthTicks,
+                    contentOffsetTicks: item.clip.contentOffsetTicks,
+                    isMuted: item.clip.isMuted,
+                    notes: item.clip.notes,
+                    events: item.clip.events,
+                    tickOffset: item.clip.startTick - start,
+                    trackOffset: item.trackIndex - topIndex
+                )
+            }
         }
         clipboard = copied.map { item in
             ClipboardClip(

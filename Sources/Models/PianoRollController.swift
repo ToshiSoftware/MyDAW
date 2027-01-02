@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import Combine
 
 /// The piano roll's state and its note edits. It edits one MIDI clip, found
@@ -41,6 +41,20 @@ public final class PianoRollController: ObservableObject {
     let scrollPosition = PanelScrollPosition()
     /// The rows' scroll, in points, for the scroll bar at the right edge.
     let verticalScrollPosition = PanelScrollPosition()
+    /// The chord row over the ruler, scrolled along by the canvas.
+    weak var chordLane: ChordLaneCanvas?
+    /// The canvas's left edge in timeline ticks (not published, as above).
+    var scrollTick: Double = 0
+    /// Shows the chord track over the ruler, when the project has one. Kept
+    /// for the next launch.
+    @Published public var showsChordLane = UserDefaults.standard.object(forKey: PianoRollController.chordLaneKey) as? Bool ?? true {
+        didSet { UserDefaults.standard.set(showsChordLane, forKey: Self.chordLaneKey) }
+    }
+    private static let chordLaneKey = "pianoRoll.chordLane"
+    /// Colours the notes by the chord track: red when not in the chord.
+    @Published public var marksNotesOutsideChords = false
+    /// The same, where it applies: a drum's notes have no pitch to compare.
+    public var coloursByChord: Bool { marksNotesOutsideChords && project?.chordTrack != nil && drumKit == nil }
     @Published public private(set) var clipID: UUID?
     @Published public var tool: Tool = .arrow
     @Published public var lane: Lane = .velocity
@@ -149,6 +163,10 @@ public final class PianoRollController: ObservableObject {
     @Published public private(set) var quantizeKeepsLength = false
     /// How far the quantize moves notes toward the grid, in percent.
     @Published public var quantizeStrength: Int = 100
+    /// How late the quantize puts every second grid line, in percent of a
+    /// step: 0 is straight, 33 a triplet feel, 50 dotted. Not for a triplet grid.
+    @Published public var quantizeSwing: Int = 0
+    public static let quantizeSwingRange = 0...50
 
     public func toggleQuantizeStart() {
         quantizesStart.toggle()
@@ -186,9 +204,10 @@ public final class PianoRollController: ObservableObject {
         let targets = Array(selection)
         let step = gridTicks
         let strength = Double(max(1, min(100, quantizeStrength))) / 100
+        let swing = isTripletGrid ? 0 : quantizeSwing
         let map = project?.tempoMap ?? TempoMap()
         let nearest = { (tick: Int) -> Int in
-            let line = map.gridLine(nearestToTick: tick, step: step)
+            let line = map.gridLine(nearestToTick: tick, step: step, swing: swing)
             return tick + Int((Double(line - tick) * strength).rounded())
         }
         beginEdit()
@@ -221,7 +240,10 @@ public final class PianoRollController: ObservableObject {
     @Published public private(set) var scrollRequest = 0
 
     weak var project: ProjectState?
+    /// What was copied last: notes, or points of the lower lane (their ticks
+    /// from the first one). Never both.
     private var clipboard: [MIDINote] = []
+    private var pointClipboard: (lane: Lane, events: [MIDIChannelEvent])?
     /// The clip as an edit began, to tell whether it changed.
     private var editStartState: (notes: [MIDINote], events: [MIDIChannelEvent], start: Int, length: Int, offset: Int)?
     private var heldAuditions: Set<UInt8> = []
@@ -775,7 +797,7 @@ public final class PianoRollController: ObservableObject {
         return selection.contains { clip.notes.indices.contains($0) && !clip.notes[$0].isMuted }
     }
 
-    public var canPaste: Bool { !clipboard.isEmpty }
+    public var canPaste: Bool { !clipboard.isEmpty || pointClipboard != nil }
 
     /// Selects the notes inside the clip (those a trim hides are left out).
     public func selectAll() {
@@ -786,11 +808,25 @@ public final class PianoRollController: ObservableObject {
 
     // MARK: Clipboard
 
+    /// Copies the selected notes, or the points selected in the lower lane.
     public func copySelection() {
         guard let clip else { return }
+        let points = selectedLanePoints
+        if !points.isEmpty {
+            let events = points.sorted().map { clip.events[$0] }.sorted { $0.tick < $1.tick }
+            let first = events[0].tick
+            clipboard = []
+            pointClipboard = (lane, events.map { event in
+                var copy = event
+                copy.tick -= first
+                return copy
+            })
+            return
+        }
         let notes = validSelection(in: clip).map { clip.notes[$0] }
         guard !notes.isEmpty else { return }
         let origin = notes.map { clip.timelineTick(ofContentTick: $0.startTick) }.min() ?? 0
+        pointClipboard = nil
         clipboard = notes.map { note in
             var copy = note
             copy.startTick = clip.timelineTick(ofContentTick: note.startTick) - origin
@@ -799,14 +835,17 @@ public final class PianoRollController: ObservableObject {
     }
 
     public func cutSelection() {
-        // Points of the lower lane cannot be copied, so not cut either.
-        guard !selection.isEmpty else { return }
+        guard !selection.isEmpty || !selectedLanePoints.isEmpty else { return }
         copySelection()
         deleteSelection()
     }
 
     /// Pastes at the playhead (on the grid); the pasted notes are selected.
     public func paste() {
+        if pointClipboard != nil {
+            pastePoints()
+            return
+        }
         guard let clip, let project, !clipboard.isEmpty else { return }
         let origin = snappedDown(project.tempoMap.tick(atSeconds: project.audioEngine.currentTime))
         beginEdit()
@@ -818,6 +857,36 @@ public final class PianoRollController: ObservableObject {
             added.insert(clip.notes.count - 1)
         }
         selection = added
+        endEdit()
+    }
+
+    /// Pastes the copied points into the lane in view (into their own one from
+    /// the velocity), the first at the playhead (on the grid). The lane's
+    /// points they cover are replaced; what falls outside the clip is left out.
+    private func pastePoints() {
+        guard let clip, let project, let copied = pointClipboard, let length = copied.events.last?.tick else { return }
+        let origin = snappedDown(project.tempoMap.tick(atSeconds: project.audioEngine.currentTime))
+            - clip.startTick + clip.contentOffsetTicks
+        let visible = clip.contentOffsetTicks..<(clip.contentOffsetTicks + clip.lengthTicks)
+        let target = lane == .velocity ? copied.lane : lane
+        let pasted = copied.events.compactMap { event in
+            target.event(tick: origin + event.tick, value: target.value(copied.lane.value(of: event), from: copied.lane),
+                         channel: event.channel)
+        }.filter { visible.contains($0.tick) }
+        guard !pasted.isEmpty else {
+            NSSound.beep()
+            return
+        }
+        beginEdit()
+        lane = target
+        let span = max(origin, visible.lowerBound)...min(origin + length, visible.upperBound - 1)
+        let channels = Set(pasted.map(\.channel))
+        let kept = clip.events.filter { !(target.shows($0) && span.contains($0.tick) && channels.contains($0.channel)) }
+        // In time order; at the same tick the pasted ones come last.
+        let merged = (kept.map { ($0, false) } + pasted.map { ($0, true) }).enumerated()
+            .sorted { ($0.element.0.tick, $0.offset) < ($1.element.0.tick, $1.offset) }.map(\.element)
+        clip.events = merged.map(\.0)
+        selectedLanePoints = Set(merged.indices.filter { merged[$0].1 })
         endEdit()
     }
 
@@ -961,6 +1030,14 @@ extension PianoRollController.Lane {
         case .control: return Int(event.data2)
         case .aftertouch: return Int(event.data1)
         }
+    }
+
+    /// A value of the lane `other` as this lane's: pitch bend has 14 bits,
+    /// its centre against 64.
+    func value(_ value: Int, from other: Self) -> Int {
+        guard maximum != other.maximum else { return value }
+        if maximum < other.maximum { return value >> 7 }
+        return value <= 64 ? value << 7 : 8192 + (value - 64) * 8191 / 63
     }
 
     public func event(tick: Int, value: Int, channel: UInt8) -> MIDIChannelEvent? {

@@ -1022,6 +1022,10 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
     /// them when its render resources are allocated (at start). MyFX units
     /// read MyFXHostContext instead; this is for the others.
     private func startEngine() throws {
+        guard !isWaitingForRestart else {
+            throw NSError(domain: "MyDAW.Engine", code: 2, userInfo: [NSLocalizedDescriptionKey: "MyDAW is about to restart."])
+        }
+        AudioDeviceListWatch.waitUntilQuiet()
         for audioUnit in pluginAudioUnits.values {
             HostMusicalContext.shared.attach(to: audioUnit.auAudioUnit)
         }
@@ -1471,12 +1475,20 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
         tempoMap = tempoMap.withStart(meter: meter)
     }
 
+    /// The devices changed and MyDAW is about to restart: the engine stays
+    /// stopped. Starting it in the middle of the change could hang, and for
+    /// nothing.
+    private var isWaitingForRestart = false
+
+    /// `beforeRestart`: MyDAW restarts next, so the engine is not started.
     public func applyAudioDevices(
         inputDeviceID: AudioDeviceID,
         outputDeviceID: AudioDeviceID,
-        sampleRate: Double? = nil
+        sampleRate: Double? = nil,
+        beforeRestart: Bool = false
     ) -> Bool {
         guard !isPlaying && !isRecording else { return false }
+        AudioDeviceListWatch.waitUntilQuiet()
         engine.stop()
 
         var applied = true
@@ -1500,7 +1512,11 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
         if let sampleRate {
             requestedSampleRate = sampleRate
         }
-        setupEngine()
+        if beforeRestart {
+            isWaitingForRestart = true
+        } else {
+            setupEngine()
+        }
         return true
     }
 
@@ -1741,6 +1757,7 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
             UInt32(MemoryLayout<Float64>.size),
             &value
         )
+        AudioDeviceListWatch.noteChange()
         guard status == noErr else {
             print("Failed to set sample rate \(rate) Hz on device \(deviceID): \(status)")
             return false
@@ -1804,6 +1821,7 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
             UInt32(MemoryLayout<AudioDeviceID>.size),
             &value
         )
+        AudioDeviceListWatch.noteChange()
         if status != noErr {
             print("Failed to set default audio device \(deviceID): \(status)")
         }
@@ -6191,6 +6209,8 @@ public final class AudioEngineManager: NSObject, ObservableObject, NSWindowDeleg
             writersSnapshot.removeAll()
         }
         stopRenderers()
+        // Right after a device change, too: the plug-ins are taken down here.
+        AudioDeviceListWatch.waitUntilQuiet()
         engine.stop()
         // Drained here, not after terminate: (which never returns), so the
         // plug-ins are really disposed while the process still runs.

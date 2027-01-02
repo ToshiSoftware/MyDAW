@@ -135,6 +135,7 @@
 		DAWB010F0000000000000001 /* ClipARAEditing.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF010F0000000000000001 /* ClipARAEditing.swift */; };
 		DAWB01100000000000000001 /* SnapIndicator.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF01100000000000000001 /* SnapIndicator.swift */; };
 		DAWB10010000000000000001 /* ChordTrack.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF10010000000000000001 /* ChordTrack.swift */; };
+		DAWB63010000000000000001 /* ChordTones.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAWF63010000000000000001 /* ChordTones.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -269,6 +270,7 @@
 		DAWF010F0000000000000001 /* ClipARAEditing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipARAEditing.swift; sourceTree = "<group>"; };
 		DAWF01100000000000000001 /* SnapIndicator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SnapIndicator.swift; sourceTree = "<group>"; };
 		DAWF10010000000000000001 /* ChordTrack.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChordTrack.swift; sourceTree = "<group>"; };
+		DAWF63010000000000000001 /* ChordTones.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChordTones.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -313,6 +315,7 @@
 				DAWF00A30000000000000001 /* ProjectState+Folders.swift */,
 				DAWF0E010000000000000001 /* ProjectState+Control.swift */,
 				DAWF10010000000000000001 /* ChordTrack.swift */,
+				DAWF63010000000000000001 /* ChordTones.swift */,
 				DAWF10020000000000000001 /* ProjectState+ChordTrack.swift */,
 				DAWF01010000000000000001 /* ProjectState+TempoMap.swift */,
 				DAWF01040000000000000001 /* ProjectState+FollowTempo.swift */,
@@ -694,6 +697,7 @@
 				DAWB010F0000000000000001 /* ClipARAEditing.swift in Sources */,
 				DAWB01100000000000000001 /* SnapIndicator.swift in Sources */,
 				DAWB10010000000000000001 /* ChordTrack.swift in Sources */,
+				DAWB63010000000000000001 /* ChordTones.swift in Sources */,
 				DAWB0C010000000000000001 /* ControlProtocol.swift in Sources */,
 				DAWB0C020000000000000001 /* ControlReferences.swift in Sources */,
 				DAWB0C030000000000000001 /* CommandRegistry.swift in Sources */,

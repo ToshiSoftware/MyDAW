@@ -39,7 +39,12 @@ enum EditorArrowKeys {
         let box = Unit(unit: unit)
         connection.queue.async {
             _ = ObjCExceptionCatcher.run {
-                let channel = box.unit.messageChannel(for: channelName)
+                // Declared as never nil, but it is when the unit's process
+                // does not answer; called directly, that ends MyDAW.
+                let selector = NSSelectorFromString("messageChannelFor:")
+                guard box.unit.responds(to: selector),
+                      let found = box.unit.perform(selector, with: channelName)?.takeUnretainedValue(),
+                      let channel = found as? AUMessageChannel else { return }
                 // Without this answer the unit does not know the channel.
                 guard channel.callAudioUnit?([:])[wantsKey] is Bool else { return }
                 connection.channel = channel

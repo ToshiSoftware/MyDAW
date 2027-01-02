@@ -209,7 +209,7 @@ GUI 言語（`english = "en"`／`japanese = "ja"`）。`displayName` は各言�
 | `rowTopY(for:)`、`trackTopY(for:)`、`trackID(atTimelineY:)` | `timelineScroll` 座標系での行の位置。`visibleRows`（閉じたフォルダのトラックを除く）で数え、フォルダの行の上では `trackID` は nil |
 | `beginMarquee(at:additive:)`、`updateMarquee(from:to:)`、`endMarquee()` | 枠選択。矩形に触れるクリップを選択（additive なら既存選択に追加） |
 | `beginTimeSelection`、`updateTimeSelection`、`endTimeSelection` | 範囲選択（時刻は拍にスナップ、トラックは隣接範囲） |
-| `deleteTimeSelection`、`cropToTimeSelection`、`splitAtTimeSelection` | 範囲編集（1 回の UNDO 手順） |
+| `deleteTimeSelection`、`cropToTimeSelection`、`splitAtTimeSelection` | 範囲編集（1 回の UNDO 手順）。MIDI クリップも対象（V6.2。`AudioTrack` の `removeMIDI(in:)`、`cropMIDI(to:)`、`splitMIDI(atEdgesOf:)`、コピーは `midiPieces(in:)`。範囲は `ticks(of:)` でティックにし、クリップの端から 10 ティック未満の境目は端とみなす） |
 | `deleteSelectedClips` | 選択クリップをまとめて削除 |
 | `copySelection`、`cutSelection`、`paste()` | クリップボード。ペーストは再生位置と選択トラック基準（足りないトラックは最終トラックへ）。トラックのオフセットは `visibleTracks` で数え、選択トラックが隠れているときはその下で最初に見えるトラックから（`pasteBaseIndex(in:)`） |
 | `menuTargets`、`selectForMenu`、`splittableMenuTargets` | 右クリックの対象: 右クリックしたクリップが選択に含まれていれば選択全体、そうでなければそのクリップ（`selectForMenu` で選択）。`splittableMenuTargets` はそのうち再生位置が内側にあるもの |
@@ -296,7 +296,9 @@ SMF（Format 0/1、拍単位の分解能）を読み、960 PPQ に直す。`trac
 - **編集の枠**: `beginEdit()`／`endEdit()`。終わりに、その編集で追加・変更したノートが入るようクリップを小節単位で広げ（トリムで隠れたノートは対象外）、内容が変わったときだけ再生計画を同期する。
 - **表示するノート**: 開いているクリップの範囲内のノートと、ドラッグ中のノートだけ（`PianoRollCanvas.shownNotes`。クリック、囲み、ベロシティ欄も同じ）。トリムや分割で隠れたノートは描かない（クリップと一緒に動くので、隣のクリップのノートがずれて見えた）。同じトラックの他のクリップ（`otherClips`）のノートは、鳴る位置に灰色で描く（`drawOtherClips`、編集不可）。トラックにクリップがない範囲は行の縞を塗りつぶす（`drawEmptyRanges`）。他のクリップの変化は 1/30 秒のタイマーで見て描き直す。コントローラーの欄にも他のクリップのグラフを灰色で描く（`drawLaneGraph`、開いているクリップの下、編集不可。V5.6）。開いているクリップのトリムや分割で隠れたイベントは薄い灰色の破線（`hiddenLaneEvents`。ノートと違って描く）。
 - **ノート**: `addNote(atTimelineTick:pitch:lengthTicks:velocity:)`、`deleteNotes(_:)`（選択の添字を詰め直す）、`deleteSelection()`、`transposeSelection(by:)`（全体が収まる量まで）、`selectAll()`（見えている範囲のノートだけ）、`setSelectionMuted(_:)`、クリップボード（`copySelection`、`cutSelection`、`paste`＝再生位置のグリッドへ）、`handle(...)`（キーを持つ間の編集キー）。
-- **クォンタイズ**: `quantizesStart`／`quantizesEnd`／`quantizeKeepsLength`（`toggle...` で排他を守る）、`quantize()`（選択のみ。最も近いグリッドへ。終了が開始に届けば 1 グリッドの長さ）。
+- **クォンタイズ**: `quantizesStart`／`quantizesEnd`／`quantizeKeepsLength`（`toggle...` で排他を守る）、`quantize()`（選択のみ。最も近いグリッドへ。終了が開始に届けば 1 グリッドの長さ）。`quantizeSwing`（V6.2、0〜50%。1 グリッドに対する遅れの割合で、33 はちょうど 1/3 とする）は、小節の頭から 2 グリッドずつの組で、2 本目の線を遅らせる（`TempoMap.gridLine(nearestToTick:step:swing:)`）。相手のない最後の線、3 連のグリッド、小節を割り切れないグリッドは跳ねない。`midi.quantize` も同じ関数を使う（`swing`）。
+- **点のコピー**（V6.2）: `copySelection`／`paste` は、下の欄の点が選ばれていれば点を扱う（`pointClipboard`。ノートとは最後にコピーしたほうだけを持つ）。貼り付け先は開いている欄（ベロシティなら元の欄）で、範囲内の同じチャンネルの点を置き換え、クリップの外は捨てる。ピッチベンド（14 ビット）と他（7 ビット）の間は、中央を 64 に合わせて換算する。
+- **コードとの比較**（V6.2）: `marksNotesOutsideChords`、`coloursByChord`。`ChordName.pitchClasses(of:)`（`ChordTones.swift`）がコード名を音の集合に直す（読めなければ nil）。`ChordTones.holds` は、ノートの始まり（60 ティックまでの早めの演奏は許す）のコードで判定する。
 - **移動・複製・強さ**（V5.6）: `moveSelection(byTicks:)`（← →。グリッド、⇧ で小節、⌥ で `fineMoveTicks`＝10）、`duplicateSelection()`（⌘D。長さに応じて小節・拍・グリッド単位の間隔で後ろへ、複製を選択）、`quantizeStrength`（%）。`PianoRollCanvas.takesArrowKeys` が真の間だけ、`MainDAWView` のキー処理は ← を先頭へ戻るに使わず通す。ベロシティ欄の矢印ツールは `velocityBand`（●が枠内のノートを選択）、選択中のノートの●のドラッグは選択全部を同じ比率で変更（`velocityNote` の `originals`＝押した時点の値から計算、1〜127 に制限）、鉛筆は従来のなぞり。
 - **調整**（選択のみ、1 回の UNDO）: `applyLegato()`（次の選択ノートの始まりまで。1/32 未満のずれは和音とみなす）、`applyFixedLength()`、`removeOverlaps()`、`applyFixedVelocity()`、`applyVelocityScale()`、`applyVelocityOffset()`、`applySwing()`（ベロシティと開始を範囲内でランダムに。開始は 1/128 小節単位、ノートはクリップの範囲を出ない。最後に重なり除去）。
 - **試聴**: `audition(pitch:velocity:)`（`auditionsNotes` のときだけ 0.3 秒）、`startAudition`／`stopAudition`（鍵盤。常に鳴る）。エンジンの `sendLiveMIDI` を使う。
@@ -348,7 +350,7 @@ SMF（Format 0/1、拍単位の分解能）を読み、960 PPQ に直す。`trac
 - `ChordEvent`（`id`、`startBeat`、`lengthBeats`、`name`）: 位置と長さは四分音符の拍数。テンポを変えても小節に付いたまま。`ChordTrackDocument` は `ProjectDocument.chordTrack`（無ければ nil）に保存し、読むときに並べ替えと重なりの除去をする。
 - `ChordTrack`（`ObservableObject`）: `chords`、`selectedIDs`、`editingID`。高さは `laneHeight` = 26 で固定。`ProjectState.chordTrack` は 1 プロジェクトに 1 つ。
 - `ProjectState+ChordTrack`: 表示・非表示（コードは残る、V6.0）、`addChord`（1 小節、次のコードまでに切り詰め）、`placeChord`（重なるコードは短くするか消す）、名前の変更、削除。スナップは拍子の拍（4 / 分母）。変更は `beginClipEdit`／`endClipEdit` で取り消しに入る（`ClipEditSnapshot.chords`）。
-- `ChordTrackLane`（`ArrangerView` のルーラーの下、縦スクロールの外）: ヘッダーと `ChordLaneCanvas`（NSView）。選択、移動・長さの変更（空いている範囲に制限）、ダブルクリックで追加・名前の編集（NSTextField）、右クリックのメニュー。`updateNSView` が呼ばれるように、コードと選択は値のコピーで渡す（AI からの変更をすぐに描くため）。
+- `ChordTrackLane`（`ArrangerView` のルーラーの下、縦スクロールの外）: ヘッダーと `ChordLaneCanvas`（NSView）。選択、移動・長さの変更（空いている範囲に制限）、ダブルクリックで追加・名前の編集（NSTextField）、右クリックのメニュー。ピアノロールの上では `PianoRollChordLane` が同じ `ChordLaneCanvas` をティックの目盛り（`Scale.ticks`）で使う（V6.2）。`PianoRollCanvas` が `controller.chordLane` にスクロール・ズーム・再生位置を渡す。2 つのレーンは `ChordTrack` を共有し、もう一方のレーンのクリックでは選択を外さない（`lanes`）。`updateNSView` が呼ばれるように、コードと選択は値のコピーで渡す（AI からの変更をすぐに描くため）。
 
 ### `ProjectState+Takes.swift`、`TakeHeaderView.swift`（V5.2 新規）
 
@@ -408,6 +410,7 @@ AVAudioEngine のグラフ、再生、録音、メトロノーム、メーター
 - **入力の有無**（V5.5）: `hasInput(for:)` は、トラックの入力チャンネルが今の機器にあるかを返す。ないトラックが録音待機中なら、録音を始めずに `onRecordingStartFailed(.missingInputs)` で知らせる（割り当ては変えない）。
 - **トランスポート**: `startPlayOrRecord(tracks:fxChannels:recordArmedTracks:)`（再生／録音開始。再生中なら停止）、`stop(tracks:)`、`rewind(tracks:to:)`、`seek(to:)`、`setPunchRange`（ロールバックの回の間は無視）。`recordRollbackDuration`（秒。`toggleTransport` が設定）: armed トラックがありパンチ範囲がない録音のとき、`beginPlayOrRecord` がその回を「再生位置でパンチイン、パンチアウト +∞」の録音にし（`isRollbackPass`）、再生位置をその分戻す。`stop` で一時的な範囲を消す。`recordingTakePunchIn`／`recordingTakePunchOut`: 録音中のテイクのパンチ範囲（`recordingTakePunchTrim`）。ファイル確定まで保持し、波形レーンはその範囲内だけを描く。`songEndTime`: 再生位置タイマーがこれをまたぐと `onReachSongEnd` を呼びます（それより前から再生を始めた場合のみ）。この停止では、録音したクリップを終了位置で切り揃え、再生位置を終了位置に置きます。
 - **デバイス**: `init(inputDeviceID:outputDeviceID:sampleRate:)`（`--original-*` 引数で前のプロセスの元設定を引き継ぎ、`bindIODevice` のあと、ノードに触れる前にサンプルレートを設定）、`applyAudioDevices(inputDeviceID:outputDeviceID:sampleRate:)`（`setDeviceSampleRate` でデバイスのサンプルレートを設定し、デバイスが変わった場合は `bindIODevice`。成功したレートを `requestedSampleRate` に記録）、`deviceSampleRate`（最後にデバイスへ設定したレート。無ければ `hardwareSampleRate`。動作中のエンジンは変更後もしばらく古いレートを返すため、保存・再起動・設定画面はこちらを使う）、`supportsSampleRate`（`kAudioDevicePropertyAvailableNominalSampleRates`）、`applyInputBufferFrameSize`、`applyAutomaticTimingCompensation`。
+- **エンジンの起動と機器の変化**（V6.2）: `AudioDeviceListWatch` が機器一覧の変化を見張り、`startEngine`・`applyAudioDevices`・`shutdown` は、変化が 0.3 秒収まるまで（最長 2 秒）待つ。別プロセスの AU を確保・解放している最中に変化の通知が届くと、macOS の中でロックの待ち合いになり、固まるため。設定画面からの変更は必ず再起動するので、`beforeRestart: true` でエンジンを起動しない。
 - **プラグイン**: `openPluginUI(pluginID:)`、`isPluginUnavailable`、`capturePluginStates`、`setSavedPluginStates`、`prepareForPluginGraphRestore`、`copyPluginStates(_:)`（元の現在の状態（動いているインスタンスを優先、無ければ保存済みのもの）を、コピーの ID で `savedPluginStates` に入れる。コピーのインスタンスは生成時にこれを読み込む）。
 - **`pluginWindowIdentifier`**（static、v3.0）: すべてのプラグインのウインドウに付ける `NSUserInterfaceItemIdentifier`。`MainDAWView` のモニターが見分けるのに使う。
 - **その他**: `exportMasterMix(to:startTime:endTime:tracks:fxChannels:inRealTime:progress:)`（マスター経路をオフラインまたは実時間でハードウェアのレートの 32-bit float ファイルへ。取り込んだ割合を通知し、レートを返す）、`shutdown()`（エンジン停止、VST3 解放、macOS 既定入出力デバイスの復元）、録音フォルダ関連。
@@ -681,7 +684,7 @@ AU のパラメータツリーからスライダー一覧を生成する汎用 U
 
 ### V4.0（MIDI）で変わった既存のビュー
 - **`TrackHeaderView`**: インストゥルメントトラックでは、モノ／ステレオと I を出さず、入力の代わりに `InstrumentSelector`（音源名で GUI、▼で差し替え）。メーターは `isAudioRecordArmed` で入力／出力を切り替える。
-- **`WaveformLaneView`**: `MIDIClipView`（クリック・⇧、ドラッグ・⌥、上下でトラック移動、両端のトリム、選択中のクリップのダブルクリックでピアノロール。インストゥルメントトラックのレーンの空き部分のダブルクリックで `createMIDIClip`（`SpatialTapGesture(count: 2)`。オーディオトラックでは `including: .subviews` で無効にし、空き部分のシングルタップを待たせない）。選択はマウスを押した時点で行う（`onPress`。選択済みのクリップは離した時点で単独選択にして、複数選択のままドラッグできるようにする。タップジェスチャーは離すまで、ダブルタップと並べると判定時間まで待つため使わない）。オーディオクリップ（`AudioClipView`）も同じく押した時点で選択（⌘ は ⌘ドラッグの範囲選択と区別するため離した時点））、`MIDIClipPreview`（ノートの縮小図）、`MIDIClipDragImage`。右クリックは `LaneMenu.midiClipMenu`。.mid のドロップは SMF の読み込み。
+- **`WaveformLaneView`**: `MIDIClipView`（クリック・⇧／⌘、上半分のドラッグで移動（⌥ でコピー、上下でトラック移動）、下半分のドラッグか ⌘ドラッグで範囲選択（V6.2、`AudioClipView` と同じ）、両端のトリム、選択中のクリップのダブルクリックでピアノロール。インストゥルメントトラックのレーンの空き部分のダブルクリックで `createMIDIClip`（`SpatialTapGesture(count: 2)`。オーディオトラックでは `including: .subviews` で無効にし、空き部分のシングルタップを待たせない）。選択はマウスを押した時点で行う（`onPress`。選択済みのクリップは離した時点で単独選択にして、複数選択のままドラッグできるようにする。タップジェスチャーは離すまで、ダブルタップと並べると判定時間まで待つため使わない）。オーディオクリップ（`AudioClipView`）も同じく押した時点で選択（⌘ は ⌘ドラッグの範囲選択と区別するため離した時点））、`MIDIClipPreview`（ノートの縮小図）、`MIDIClipDragImage`。右クリックは `LaneMenu.midiClipMenu`。.mid のドロップは SMF の読み込み。
 - **`ArrangerView`**: 「インストゥルメントトラックを追加」（＋とヘッダーの右クリック）、別トラックへドラッグ中の MIDI クリップの描画（`midiClipDragPreviews`）、曲の長さに MIDI クリップを含める。
 - **`MixerView`**: 下部パネルの `BottomPanelTab`（ミキサー／ピアノロール）、インストゥルメントの欄（`InstrumentRow`）。パネル全体の右クリック（FX を追加）はミキサー表示のときだけ。
 - **`TransportBarView`**: MIDI 録音の重ね録り／置き換えボタン。録音ボタンの点灯はインストゥルメントトラックの R も数える。

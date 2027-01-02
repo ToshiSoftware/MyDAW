@@ -774,3 +774,10 @@
 "The export is waiting for a plug-in." = "The export is waiting for a plug-in.";
 "When the plug-in responds, the export goes on and this message closes by itself." = "When the plug-in responds, the export goes on and this message closes by itself.";
 "Cancel Export" = "Cancel Export";
+
+/* Chords over the piano roll, quantize swing, copied points */
+"Quantize Swing" = "Quantize Swing";
+"Delays every second grid line (0: straight, 33: triplet feel, 50: dotted)" = "Delays every second grid line (0: straight, 33: triplet feel, 50: dotted)";
+"Chord Track over the Piano Roll" = "Chord Track over the Piano Roll";
+"Show Notes Outside the Chord in Red" = "Show Notes Outside the Chord in Red";
+"Delete Points" = "Delete Points";

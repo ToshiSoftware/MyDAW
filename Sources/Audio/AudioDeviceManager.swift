@@ -335,3 +335,47 @@ public final class AudioDeviceManager: ObservableObject {
         return Int(value)
     }
 }
+
+/// Keeps the engine's start away from changes of the device list (devices
+/// coming or going, and the aggregates AVAudioEngine makes when the default
+/// devices change). macOS passes such a change on to every plug-in running in
+/// a process of its own; while one of them is being allocated or taken down,
+/// the two wait for each other's lock and MyDAW hangs for good.
+enum AudioDeviceListWatch {
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var lastChange: TimeInterval = -.infinity
+    /// Never the main queue, which waits in `waitUntilQuiet`.
+    private static let queue = DispatchQueue(label: "MyDAW.device-list")
+
+    private static let listening: Void = {
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyDevices,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, queue) { @Sendable _, _ in
+            noteChange()
+        }
+    }()
+
+    static func start() { _ = listening }
+
+    /// Also called where MyDAW changes the default devices: what macOS makes
+    /// of it arrives a little later.
+    static func noteChange() {
+        lock.withLock { lastChange = ProcessInfo.processInfo.systemUptime }
+    }
+
+    /// Returns once nothing has changed for a moment; at once normally, and
+    /// in any case after two seconds.
+    static func waitUntilQuiet() {
+        start()
+        let deadline = ProcessInfo.processInfo.systemUptime + 2
+        while true {
+            let now = ProcessInfo.processInfo.systemUptime
+            let rest = lock.withLock { lastChange } + 0.3 - now
+            guard rest > 0, now < deadline else { return }
+            Thread.sleep(forTimeInterval: min(rest, deadline - now))
+        }
+    }
+}

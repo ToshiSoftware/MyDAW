@@ -10,6 +10,15 @@ Release dates before 4.0 are estimated from the development records.
 
 Released: 2027-01-02
 
+- **Copy and paste the dots** of pitch bend and control changes in the piano roll's lower lane (⌘C, ⌘X, ⌘V). The first dot lands on the playhead.
+- Added **swing to the quantize**: Quantize Swing sets how late the off-beats fall (0% straight, 33% a triplet feel, 50% dotted).
+- The default velocity and the quantize strength and swing in the piano roll's left panel now have **sliders**.
+- The **chord track can be shown over the piano roll** and edited there. It is always the same as the one in the track view.
+- Added a button to the piano roll that shows **notes outside the chord in red**.
+- The piano roll's Snap to Grid button is now **orange** while on, like the snap button in the transport bar.
+- The piano roll's Qtz button is now orange whenever there are notes to quantize.
+- **MIDI clips now work like audio clips**: drag the upper half to move the clip, the lower half to select a time range. ⌘T then splits at both ends of the range, and the range can be deleted, copied and so on.
+- Fixed MyDAW sometimes hanging when the input or output device was changed in the settings with a project open.
 - **Instruments that take the tempo through ARA**, such as singing synthesizers, now follow MyDAW's tempo and time signature automatically, including changes during the song and gradual ones. The ARA plug-in (AU) of the same product has to be installed as well. A tempo entered in the instrument is replaced.
 - Fixed singing synthesizers sometimes singing out of place in fast exports of songs whose tempo changes midway.
 - Fixed fast exports of songs with a singing synthesizer sometimes stopping midway and never finishing.

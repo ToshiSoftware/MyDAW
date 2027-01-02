@@ -102,8 +102,79 @@ struct ChordLaneCanvasView: NSViewRepresentable {
         view.projectState = projectState
         view.chordTrack = chordTrack
         view.scrollOffset = scrollOffset
-        view.pixelsPerSecond = pixelsPerSecond
+        view.scale = .seconds(pixelsPerSecond)
         view.tempoMap = tempoMap
+        view.chordsChanged()
+    }
+}
+
+/// The chord track's row over the piano roll's ruler: the same chords, edited
+/// the same way, on the piano roll's own time scale. The roll's canvas
+/// scrolls it along (`PianoRollController.chordLane`).
+struct PianoRollChordLane: View {
+    @ObservedObject var chordTrack: ChordTrack
+    @ObservedObject var controller: PianoRollController
+    /// The drum kit decides how wide the keys are.
+    @ObservedObject var track: AudioTrack
+    let projectState: ProjectState
+    /// Passed so the row is drawn again with them.
+    let tempoMap: TempoMap
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Text("CHORD")
+                .font(.system(size: 9, weight: .bold))
+                .foregroundColor(.white.opacity(0.85))
+                .frame(width: controller.drumKit == nil ? PianoRollCanvas.keyboardWidth : PianoRollCanvas.drumKeyWidth,
+                       height: ChordTrack.laneHeight)
+                .background(LaneMenuMonitor { _ in
+                    let menu = NSMenu()
+                    menu.addItem(hideItem(controller))
+                    return menu
+                })
+                .help("Chord track: double-click the lane to add a chord, double-click a chord to type its name.")
+            PianoRollChordCanvasView(chordTrack: chordTrack, chords: chordTrack.chords, selectedIDs: chordTrack.selectedIDs,
+                                     controller: controller, pixelsPerTick: controller.pixelsPerTick,
+                                     projectState: projectState, tempoMap: tempoMap)
+        }
+        .frame(height: ChordTrack.laneHeight)
+        .background(Color(red: 0.15, green: 0.16, blue: 0.18))
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(Color.white.opacity(0.18)).frame(height: 1).allowsHitTesting(false)
+        }
+    }
+}
+
+/// Hides the row over the piano roll only.
+@MainActor private func hideItem(_ controller: PianoRollController) -> NSMenuItem {
+    ClosureMenuItem(String(localized: "Hide Chord Track"), symbol: "eye.slash", enabled: true) {
+        controller.showsChordLane = false
+    }
+}
+
+private struct PianoRollChordCanvasView: NSViewRepresentable {
+    let chordTrack: ChordTrack
+    let chords: [ChordEvent]
+    let selectedIDs: Set<UUID>
+    let controller: PianoRollController
+    let pixelsPerTick: Double
+    let projectState: ProjectState
+    let tempoMap: TempoMap
+
+    func makeNSView(context: Context) -> ChordLaneCanvas {
+        let view = ChordLaneCanvas()
+        // Chords scrolled off must not show over the header.
+        view.clipsToBounds = true
+        view.hideItem = { [weak controller] in controller.map(hideItem) }
+        controller.chordLane = view
+        return view
+    }
+
+    func updateNSView(_ view: ChordLaneCanvas, context: Context) {
+        view.projectState = projectState
+        view.chordTrack = chordTrack
+        view.tempoMap = tempoMap
+        view.show(scrollTick: controller.scrollTick, pixelsPerTick: pixelsPerTick)
         view.chordsChanged()
     }
 }
@@ -118,8 +189,22 @@ final class ChordLaneCanvas: NSView, NSTextFieldDelegate {
     weak var projectState: ProjectState?
     weak var chordTrack: ChordTrack?
     var scrollOffset: CGFloat = 0
-    var pixelsPerSecond: CGFloat = 80
+    /// The track view's time scale, or the piano roll's.
+    enum Scale: Equatable {
+        case seconds(CGFloat)
+        case ticks(CGFloat)
+    }
+    var scale = Scale.seconds(80)
     var tempoMap = TempoMap()
+    /// The menu's last item when it is not the track view's.
+    var hideItem: (() -> NSMenuItem?)?
+    /// Takes the wheel over the lane (the piano roll's canvas).
+    weak var wheelTarget: NSView?
+    /// The playhead, where the lane draws it itself.
+    private var playhead: (x: CGFloat, color: NSColor)?
+    /// Every chord lane on screen: they show the same chords, so a click in
+    /// one is not outside the other.
+    private static let lanes = NSHashTable<ChordLaneCanvas>.weakObjects()
 
     private enum DragMode { case move, resizeStart, resizeEnd }
     private struct Drag {
@@ -145,7 +230,9 @@ final class ChordLaneCanvas: NSView, NSTextFieldDelegate {
             NSEvent.removeMonitor(mouseMonitor)
             self.mouseMonitor = nil
         }
+        Self.lanes.remove(self)
         guard window != nil else { return }
+        Self.lanes.add(self)
         // A click anywhere else drops the chord selection, so Delete then
         // acts on clips again.
         mouseMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] event in
@@ -153,7 +240,11 @@ final class ChordLaneCanvas: NSView, NSTextFieldDelegate {
             let point = self.convert(event.locationInWindow, from: nil)
             if !self.bounds.contains(point) {
                 onMainThread {
-                    if let chordTrack = self.chordTrack, !chordTrack.selectedIDs.isEmpty {
+                    let isInOtherLane = Self.lanes.allObjects.contains {
+                        $0 !== self && $0.window === window
+                            && $0.visibleRect.contains($0.convert(event.locationInWindow, from: nil))
+                    }
+                    if !isInOtherLane, let chordTrack = self.chordTrack, !chordTrack.selectedIDs.isEmpty {
                         chordTrack.selectedIDs = []
                     }
                     if self.nameField != nil { self.commitName() }
@@ -175,14 +266,61 @@ final class ChordLaneCanvas: NSView, NSTextFieldDelegate {
         }
     }
 
+    // MARK: Over the piano roll
+
+    func show(scrollTick: Double, pixelsPerTick: Double) {
+        let scale = Scale.ticks(CGFloat(pixelsPerTick))
+        let offset = CGFloat(scrollTick * pixelsPerTick)
+        guard scale != self.scale || offset != scrollOffset else { return }
+        self.scale = scale
+        scrollOffset = offset
+        chordsChanged()
+    }
+
+    func showPlayhead(atTick tick: Int, color: NSColor) {
+        guard case .ticks(let pixelsPerTick) = scale else { return }
+        let x = CGFloat(tick) * pixelsPerTick - scrollOffset
+        if let playhead, abs(playhead.x - x) < 0.5, playhead.color == color { return }
+        for lineX in [playhead?.x, x].compactMap({ $0 }) {
+            setNeedsDisplay(NSRect(x: lineX - 1, y: 0, width: 3, height: bounds.height))
+        }
+        playhead = (x, color)
+    }
+
+    override func scrollWheel(with event: NSEvent) {
+        if let wheelTarget { wheelTarget.scrollWheel(with: event) } else { super.scrollWheel(with: event) }
+    }
+
+    override func rightMouseDown(with event: NSEvent) {
+        // Over the piano roll the menu is shown here: the bottom panel's own
+        // must not open.
+        if hideItem != nil, let menu = menu(for: event) {
+            NSMenu.popUpContextMenu(menu, with: event, for: self)
+        } else {
+            super.rightMouseDown(with: event)
+        }
+    }
+
     // MARK: Geometry
 
     private func x(ofBeat beat: Double) -> CGFloat {
-        CGFloat(tempoMap.seconds(atBeat: beat)) * pixelsPerSecond - scrollOffset
+        switch scale {
+        case .seconds(let pixels): return CGFloat(tempoMap.seconds(atBeat: beat)) * pixels - scrollOffset
+        case .ticks(let pixels): return CGFloat(beat * Double(MIDITiming.ticksPerBeat)) * pixels - scrollOffset
+        }
     }
 
     private func beat(atX x: CGFloat) -> Double {
-        tempoMap.beat(atSeconds: Double((x + scrollOffset) / pixelsPerSecond))
+        switch scale {
+        case .seconds(let pixels): return tempoMap.beat(atSeconds: Double((x + scrollOffset) / pixels))
+        case .ticks(let pixels): return Double((x + scrollOffset) / pixels) / Double(MIDITiming.ticksPerBeat)
+        }
+    }
+
+    private var pixelsPerUnit: CGFloat {
+        switch scale {
+        case .seconds(let pixels), .ticks(let pixels): return pixels
+        }
     }
 
     private func rect(of chord: ChordEvent) -> NSRect {
@@ -210,17 +348,23 @@ final class ChordLaneCanvas: NSView, NSTextFieldDelegate {
         bounds.fill()
 
         // Bar lines.
-        if pixelsPerSecond > 0 {
+        if pixelsPerUnit > 0 {
             NSColor.white.withAlphaComponent(0.08).setFill()
-            var bar = tempoMap.bar(atTick: tempoMap.tick(atSeconds: Double(scrollOffset / pixelsPerSecond)))
+            var bar = tempoMap.bar(atTick: Int(saturating: max(0, beat(atX: 0)) * Double(MIDITiming.ticksPerBeat)))
             while true {
-                let lineX = CGFloat(tempoMap.seconds(atTick: bar.startTick)) * pixelsPerSecond - scrollOffset
+                let lineX = x(ofBeat: Double(bar.startTick) / Double(MIDITiming.ticksPerBeat))
                 if lineX > bounds.maxX { break }
                 if lineX >= 0 { NSRect(x: lineX, y: 0, width: 1, height: bounds.height).fill() }
                 bar = tempoMap.bar(bar.index + 1)
             }
         }
 
+        defer {
+            if let playhead {
+                playhead.color.setFill()
+                NSRect(x: playhead.x, y: 0, width: 1, height: bounds.height).fill()
+            }
+        }
         guard let chordTrack else { return }
         let selected = chordTrack.selectedIDs
         for chord in chordTrack.chords {
@@ -234,7 +378,7 @@ final class ChordLaneCanvas: NSView, NSTextFieldDelegate {
             path.lineWidth = isSelected ? 1.5 : 1
             path.stroke()
 
-            guard chordTrack.editingID != chord.id, !chord.name.isEmpty, box.width > 8 else { continue }
+            guard nameField == nil || chordTrack.editingID != chord.id, !chord.name.isEmpty, box.width > 8 else { continue }
             let attributes: [NSAttributedString.Key: Any] = [
                 .font: NSFont.systemFont(ofSize: 12, weight: .bold),
                 .foregroundColor: NSColor.white,
@@ -361,7 +505,7 @@ final class ChordLaneCanvas: NSView, NSTextFieldDelegate {
             })
         }
         menu.addItem(.separator())
-        menu.addItem(ClosureMenuItem(String(localized: "Hide Chord Track"), symbol: "eye.slash", enabled: true) {
+        menu.addItem(hideItem?() ?? ClosureMenuItem(String(localized: "Hide Chord Track"), symbol: "eye.slash", enabled: true) {
             projectState.hideChordTrack()
         })
         return menu

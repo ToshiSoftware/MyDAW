@@ -762,10 +762,11 @@ enum MIDICommands {
             },
             ControlCommand(
                 "midi.quantize",
-                "Moves note starts (and optionally ends) toward a grid, as the piano roll's Quantize: grid \"1/16\", \"1/8t\"…, strength 0-100 %, keep_length keeps each note's length.",
+                "Moves note starts (and optionally ends) toward a grid, as the piano roll's Quantize: grid \"1/16\", \"1/8t\"…, strength 0-100 %, keep_length keeps each note's length, swing 0-50 % delays every second grid line (0 straight, 33 triplet feel, 50 dotted).",
                 properties: clipProperties([
                     "grid": ControlSchema.string("Grid note value, e.g. \"1/16\", \"1/8\", \"1/8t\"."),
                     "strength": ControlSchema.number("Percent of the way to the grid (default 100)."),
+                    "swing": ControlSchema.integer("How late every second grid line falls, in percent of a grid step: 0 (straight, default) to 50 (dotted); 33 is a triplet feel. Not with a triplet or dotted grid."),
                     "start": ControlSchema.boolean("Quantize starts (default true)."),
                     "end": ControlSchema.boolean("Quantize ends (default false)."),
                     "keep_length": ControlSchema.boolean("Keep each note's length (default false)."),
@@ -778,9 +779,16 @@ enum MIDICommands {
                 let params = context.params
                 try notRecording(state)
                 let (track, clip) = try midiClip(params, in: state)
-                guard let step = noteValue(try params.requiredString("grid")) else {
+                let grid = try params.requiredString("grid")
+                guard let step = noteValue(grid) else {
                     throw ControlError.invalid("grid", "a note value like \"1/16\" or \"1/8t\"")
                 }
+                let swing = try params.int("swing") ?? 0
+                guard PianoRollController.quantizeSwingRange.contains(swing) else { throw ControlError.invalid("swing", "from 0 to 50") }
+                if swing > 0, grid.lowercased().contains("t") || grid.contains(".") {
+                    throw ControlError.invalid("swing", "0 with a triplet or dotted grid")
+                }
+                let map = state.tempoMap
                 let strength = (try params.double("strength") ?? 100) / 100
                 guard (0...1).contains(strength) else { throw ControlError.invalid("strength", "from 0 to 100") }
                 let doStart = try params.bool("start") ?? true
@@ -788,7 +796,7 @@ enum MIDICommands {
                 let keepLength = try params.bool("keep_length") ?? false
                 let targets = try noteIndices(params, in: clip)
                 let toward = { (tick: Int) -> Int in
-                    let nearest = max(0, Int((Double(tick) / Double(step)).rounded()) * step)
+                    let nearest = map.gridLine(nearestToTick: tick, step: step, swing: swing)
                     return tick + Int((Double(nearest - tick) * strength).rounded())
                 }
                 editNotes(state, clip) { notes in

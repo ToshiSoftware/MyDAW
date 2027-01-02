@@ -774,3 +774,10 @@
 "The export is waiting for a plug-in." = "書き出しは、プラグインの応答を待っています。";
 "When the plug-in responds, the export goes on and this message closes by itself." = "プラグインが応答すると、書き出しは続き、このメッセージは自動的に閉じます。";
 "Cancel Export" = "書き出しを中止";
+
+/* Chords over the piano roll, quantize swing, copied points */
+"Quantize Swing" = "クォンタイズの裏拍の遅れ（跳ね）";
+"Delays every second grid line (0: straight, 33: triplet feel, 50: dotted)" = "グリッドの裏拍を遅らせます（0：跳ねない、33：3連符の跳ね方、50：付点の跳ね方）";
+"Chord Track over the Piano Roll" = "ピアノロールの上にコードトラックを表示";
+"Show Notes Outside the Chord in Red" = "コードの構成音以外の音符を赤で表示";
+"Delete Points" = "点を削除";
